@@ -41,6 +41,15 @@ describe("Weg B: Ende-zu-Ende-Verschlüsselung der NPL", () => {
     expect(await open(await unlockWithPassphrase(next, "neu"), "aad", sealed)).toEqual({ name: "Max" });
     // Der Wiederherstellungsschlüssel gilt weiter.
     await expect(unlockWithRecoveryKey(next, recoveryKey)).resolves.toBeTruthy();
+    // Gleicher Datenschlüssel, gleiche Kennung: Der Server erkennt, dass nur neu verpackt wurde.
+    expect(next.keyId).toBe(vault.keyId);
+  });
+
+  it("jeder neue Tresor bekommt eine eigene Schlüsselkennung", async () => {
+    const a = await createVault("x", opts);
+    const b = await createVault("x", opts);
+    expect(a.vault.keyId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(a.vault.keyId).not.toBe(b.vault.keyId);
   });
 
   it("vertauschte Zeilen fallen auf: ein Datensatz lässt sich nur unter seiner Kennung öffnen", async () => {

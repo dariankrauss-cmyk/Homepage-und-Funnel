@@ -178,8 +178,10 @@ export function setAppointments(date: DateStr, channel: ChannelId, value: number
   updateDay(date, (d) => ({ ...d, appointments: { ...d.appointments, [channel]: Math.max(0, Math.round(value) || 0) } }));
 }
 
+/** Mandanten und Vertriebspartner sind ganze Zahlen, der Umsatz hat Cent. */
 export function setOutcome(date: DateStr, field: "clients" | "partners" | "revenue", value: number) {
-  updateDay(date, (d) => ({ ...d, [field]: Math.max(0, Number(value) || 0) }));
+  const v = Math.max(0, Number(value) || 0);
+  updateDay(date, (d) => ({ ...d, [field]: field === "revenue" ? Math.round(v * 100) / 100 : Math.round(v) }));
 }
 
 export function setRest(date: DateStr, rest: boolean) {

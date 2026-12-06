@@ -10,10 +10,14 @@ import { Card } from "../ui";
 
 type Status = { kind: "ok" | "bad"; text: string } | null;
 
+/** In der Vorschau auf claude.ai sind Downloads gesperrt; dort wird kopiert statt geladen. */
+const PREVIEW = process.env.NEXT_PUBLIC_COCKPIT_PREVIEW === "1";
+
 export default function DataPage() {
   const s = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>(null);
+  const [copied, setCopied] = useState<Status>(null);
   if (!s) return <p className="muted">Lade deine Daten…</p>;
   const data = s.state.data;
   const dayCount = Object.values(data.days).filter((d) => Object.keys(d.counts).length || d.note || d.rest || d.appointments).length;
@@ -99,7 +103,27 @@ export default function DataPage() {
               Eine JSON-Datei mit allem: Aufgaben samt Fassungen, Tage, Kontakte, Ziele und Reflexionen. Du kannst sie
               jederzeit hier wieder einlesen.
             </p>
-            <button type="button" className="btn sec" onClick={download}>Sicherung (JSON) herunterladen</button>
+            {PREVIEW ? (
+              <>
+                <p className="tiny muted">In dieser Vorschau sind Downloads gesperrt. Kopiere die Sicherung und füge sie in eine Datei ein.</p>
+                <button
+                  type="button" className="btn sec"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(exportBackup());
+                      setCopied({ kind: "ok", text: "Kopiert." });
+                    } catch {
+                      setCopied({ kind: "bad", text: "Der Browser hat das Kopieren verweigert." });
+                    }
+                  }}
+                >
+                  Sicherung kopieren
+                </button>
+                {copied && <p className="tiny" style={{ marginBottom: 0, fontWeight: 600, color: copied.kind === "ok" ? "var(--good)" : "var(--crit)" }}>{copied.text}</p>}
+              </>
+            ) : (
+              <button type="button" className="btn sec" onClick={download}>Sicherung (JSON) herunterladen</button>
+            )}
           </div>
         </Card>
       </div>

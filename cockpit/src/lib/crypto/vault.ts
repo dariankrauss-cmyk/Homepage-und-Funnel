@@ -33,6 +33,8 @@ export class WrongSecretError extends Error {
 
 export interface KeyVault {
   v: 1;
+  /** Kennung des Datenschlüssels. Bleibt beim Passwortwechsel gleich; der Server lässt sie nicht austauschen. */
+  keyId: string;
   kdf: "PBKDF2-SHA256";
   iterations: number;
   salt: string;
@@ -171,6 +173,7 @@ export async function createVault(passphrase: string, opts: { iterations?: numbe
   const extractable = await subtle().generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
   const vault: KeyVault = {
     v: 1,
+    keyId: globalThis.crypto.randomUUID(),
     kdf: "PBKDF2-SHA256",
     iterations,
     salt: toBase64(salt),

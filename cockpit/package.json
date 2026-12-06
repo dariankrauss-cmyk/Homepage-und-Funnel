@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test:db": "bash supabase/tests/run.sh",
+    "preview:build": "node preview/build.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.1",

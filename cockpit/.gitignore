@@ -44,3 +44,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /docs/screenshots/
+
+# Vorschau-Build für claude.ai
+/preview/dist/
