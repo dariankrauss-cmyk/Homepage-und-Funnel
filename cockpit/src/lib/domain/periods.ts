@@ -81,3 +81,44 @@ export function prevDates(dates: readonly DateStr[]): DateStr[] {
   const start = addDays(end, -(dates.length - 1));
   return range(start, end);
 }
+
+function shiftMonths(d: DateStr, n: number): DateStr {
+  const p = parseDate(d);
+  const total = p.getFullYear() * 12 + p.getMonth() + n;
+  const y = Math.floor(total / 12);
+  const m = total - y * 12;
+  return ymd(y, m, Math.min(p.getDate(), daysInMonth(y, m)));
+}
+
+/** Vorperiode im Kalender: gestern, Vorwoche, Vormonat, Vorquartal, Vorjahr; beim freien Zeitraum gleich viele Tage direkt davor. */
+export function prevSpanDates(span: Span, today: DateStr, custom?: CustomRange): DateStr[] {
+  if (span === "custom") return prevDates(spanDates("custom", today, custom));
+  if (span === "today") return [addDays(today, -1)];
+  if (span === "week") return spanDates("week", addDays(today, -7));
+  return spanDates(span, shiftMonths(today, span === "month" ? -1 : span === "quarter" ? -3 : -12));
+}
+
+/** Wie ein Vergleich in der Oberfläche heißt: kurz neben der Zahl, lang als Erklärung. */
+export const COMPARE: Record<Span, { short: string; long: string }> = {
+  today: { short: "gegen gestern", long: "Vergleich mit gestern" },
+  week: { short: "gegen Vorwoche", long: "Vergleich mit der Vorwoche bis zum gleichen Wochentag" },
+  month: { short: "gegen Vormonat", long: "Vergleich mit dem Vormonat bis zum gleichen Tag" },
+  quarter: { short: "gegen Vorquartal", long: "Vergleich mit dem Vorquartal bis zum gleichen Tag" },
+  year: { short: "gegen Vorjahr", long: "Vergleich mit dem Vorjahr bis zum gleichen Tag" },
+  custom: { short: "gegen Zeitraum davor", long: "Vergleich mit gleich vielen Tagen direkt davor" },
+};
+
+/**
+ * Fairer Vergleich von Summen. Im laufenden Zeitraum zählen nur die Tage bis
+ * heute, in der Vorperiode nur die Tage bis zum gleichen Stand. Am Mittwoch
+ * steht also Montag bis Mittwoch gegen Montag bis Mittwoch der Vorwoche, nicht
+ * gegen die ganze Vorwoche.
+ */
+export function comparableDates(span: Span, today: DateStr, custom?: CustomRange): { cur: DateStr[]; prev: DateStr[] } {
+  const cur = spanDates(span, today, custom).filter((d) => d <= today);
+  const prevAll = prevSpanDates(span, today, custom);
+  if (span === "custom") return { cur, prev: prevAll.slice(0, cur.length) };
+  if (span === "today") return { cur, prev: prevAll };
+  const end = span === "week" ? addDays(today, -7) : shiftMonths(today, span === "month" ? -1 : span === "quarter" ? -3 : -12);
+  return { cur, prev: prevAll.filter((d) => d <= end) };
+}

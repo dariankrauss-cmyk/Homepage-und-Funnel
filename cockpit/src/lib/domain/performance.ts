@@ -60,8 +60,29 @@ export function dayDone(L: Ledger, date: DateStr): number {
 export const dayGoalCount = (L: Ledger, date: DateStr): number => tasksOn(L.versions, date).length;
 
 /** Performance eines Tages für Anzeigen: null an Ruhetagen und in der Zukunft. */
+const firstCache = new WeakMap<Days, DateStr | null>();
+
+/** Erster Tag mit einem Eintrag, oder null, wenn es noch keinen gibt. */
+export function firstDay(days: Days): DateStr | null {
+  const hit = firstCache.get(days);
+  if (hit !== undefined) return hit;
+  let first: DateStr | null = null;
+  for (const d of Object.keys(days)) if (first == null || d < first) first = d;
+  firstCache.set(days, first);
+  return first;
+}
+
+/**
+ * Ab diesem Tag zählt die Performance. Tage vor dem ersten Eintrag haben
+ * keine Daten und zählen nicht als 0 %. Heute zählt immer.
+ */
+export function countsFrom(days: Days, today: DateStr): DateStr {
+  const f = firstDay(days);
+  return f != null && f < today ? f : today;
+}
+
 export function shownDayPerf(L: Ledger, date: DateStr, today: DateStr): number | null {
-  if (date > today || isRest(L.days, date)) return null;
+  if (date > today || date < countsFrom(L.days, today) || isRest(L.days, date)) return null;
   return dayPerf(L, date);
 }
 
@@ -71,10 +92,11 @@ export function perfOver(
   today: DateStr,
   filter?: TaskFilter,
 ): { pct: number; days: number } | null {
+  const from = countsFrom(L.days, today);
   let sum = 0;
   let n = 0;
   for (const d of dates) {
-    if (d > today || isRest(L.days, d)) continue;
+    if (d > today || d < from || isRest(L.days, d)) continue;
     const p = dayPerf(L, d, filter);
     if (p == null) continue;
     sum += p;
@@ -156,11 +178,12 @@ export function streak(L: Ledger, today: DateStr): number {
     const p = dayPerf(L, d);
     return p != null && p >= STREAK_THRESHOLD;
   };
+  const from = countsFrom(L.days, today);
   let n = 0;
   let d = today;
   if (hit(today) === false) d = addDays(today, -1);
   let guard = 0;
-  while (guard++ < 800) {
+  while (d >= from && guard++ < 4000) {
     const h = hit(d);
     if (h === null) {
       d = addDays(d, -1);

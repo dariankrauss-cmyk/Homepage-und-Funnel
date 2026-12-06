@@ -11,12 +11,12 @@ import {
   best, countOf, dayDone, dayGoalCount, dayPerf, heatLevel, isRest, perfOver, shownDayPerf, streak,
   sumActivity, sumOutcome, type Ledger,
 } from "@/lib/domain/performance";
-import { monthDates, prevDates, spanDates, spanLabel, SPANS, type CustomRange, type Span } from "@/lib/domain/periods";
+import { comparableDates, COMPARE, monthDates, prevDates, spanDates, spanLabel, SPANS, type CustomRange, type Span } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
 import { currentTaskList, targetOf, tasksOn } from "@/lib/domain/tasks";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import { selectDay } from "@/lib/store/selected-day";
-import { LineChart, Radar, RingWithValue, TargetBars, YearHeatmap } from "../charts";
+import { LineChart, MonthCalendar, Radar, RingWithValue, TargetBars, YearHeatmap } from "../charts";
 import { Card, Empty, Kpi, ProgressRow, Trend } from "../ui";
 
 export default function Dashboard() {
@@ -35,7 +35,8 @@ export default function Dashboard() {
   const m = now.getMonth();
   const range = custom ?? { from: today, to: today };
   const dates = spanDates(span, today, range);
-  const prev = prevDates(dates);
+  const cmp = comparableDates(span, today, range);
+  const vs = COMPARE[span];
   const wk = spanDates("week", today);
   const mNow = monthDates(y, m);
   const pm = m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 };
@@ -52,20 +53,34 @@ export default function Dashboard() {
   const b = best(L, today);
   const st = streak(L, today);
   const act = sumActivity(L.days, dates);
-  const actPrev = sumActivity(L.days, prev);
+  const actCur = sumActivity(L.days, cmp.cur);
+  const actPrev = sumActivity(L.days, cmp.prev);
   const out = sumOutcome(L.days, dates);
-  const outPrev = sumOutcome(L.days, prev);
+  const outCur = sumOutcome(L.days, cmp.cur);
+  const outPrev = sumOutcome(L.days, cmp.prev);
   const due = dueFollowUps(contacts, today).length;
   const overdue = overdueFollowUps(contacts, today).length;
   const ins = insights(L, contacts, today);
   const goalKey = monthKey(y, m);
+  const heatCell = (d: DateStr) => {
+    const rest = isRest(L.days, d);
+    const p = shownDayPerf(L, d, today);
+    return {
+      level: heatLevel(p), rest,
+      text: rest ? "Ruhetag" : p == null ? "keine Daten" : `${pct(p)} · ${dayDone(L, d)}/${dayGoalCount(L, d)}`,
+    };
+  };
+  const openDay = (d: DateStr) => {
+    selectDay(d === today ? null : d);
+    router.push("/cockpit/tag");
+  };
 
   return (
     <>
       <div className="kpis">
         <Kpi
           hero label="Tagesperformance" value={pct(dP)}
-          sub={restToday ? "Ruhetag" : `${done} von ${total} Zielen erreicht`}
+          sub={restToday ? "Ruhetag" : total ? `${done} von ${total} Zielen erreicht` : "Keine Ziele für heute"}
           progress={dP ?? 0} progressClass={dP != null && dP >= 1 ? "good" : ""}
         />
         <Kpi label="Woche" value={pct(wP?.pct)} sub="gegen Vorwoche" trend={<Trend cur={wP?.pct} prev={wPp?.pct} />} progress={wP?.pct ?? 0} />
@@ -95,20 +110,20 @@ export default function Dashboard() {
             <input type="date" aria-label="Bis" value={range.to} style={{ width: "auto" }} onChange={(e) => e.target.value && setCustom({ ...range, to: e.target.value })} />
           </span>
         )}
-        <span className="tiny muted">{spanLabel(span, today, range)}</span>
+        <span className="tiny muted">{spanLabel(span, today, range)} · {vs.long}</span>
       </div>
 
       <div className="kpis">
-        <Kpi area="inp" label="Online-Akquise" value={num(act.online)} trend={<Trend cur={act.online} prev={actPrev.online} />} />
-        <Kpi area="inp" label="Offline-Akquise" value={num(act.offline)} trend={<Trend cur={act.offline} prev={actPrev.offline} />} />
-        <Kpi area="inp" label="TTV" value={num(act.ttv)} trend={<Trend cur={act.ttv} prev={actPrev.ttv} />} />
-        <Kpi area="inp" label="Calls" value={num(act.calls)} trend={<Trend cur={act.calls} prev={actPrev.calls} />} />
+        <Kpi area="inp" label="Online-Akquise" value={num(act.online)} sub={vs.short} trend={<Trend cur={actCur.online} prev={actPrev.online} />} />
+        <Kpi area="inp" label="Offline-Akquise" value={num(act.offline)} sub={vs.short} trend={<Trend cur={actCur.offline} prev={actPrev.offline} />} />
+        <Kpi area="inp" label="TTV" value={num(act.ttv)} sub={vs.short} trend={<Trend cur={actCur.ttv} prev={actPrev.ttv} />} />
+        <Kpi area="inp" label="Calls" value={num(act.calls)} sub={vs.short} trend={<Trend cur={actCur.calls} prev={actPrev.calls} />} />
       </div>
       <div className="kpis" style={{ marginTop: 11 }}>
-        <Kpi area="out" label="Vereinbarte Termine" value={num(out.appointments)} trend={<Trend cur={out.appointments} prev={outPrev.appointments} />} />
-        <Kpi area="out" label="Gewonnene Mandanten" value={num(out.clients)} trend={<Trend cur={out.clients} prev={outPrev.clients} />} />
-        <Kpi area="out" label="Gewonnene Vertriebspartner" value={num(out.partners)} trend={<Trend cur={out.partners} prev={outPrev.partners} />} />
-        <Kpi area="out" label="Umsatz" value={eur(out.revenue)} trend={<Trend cur={out.revenue} prev={outPrev.revenue} />} />
+        <Kpi area="out" label="Vereinbarte Termine" value={num(out.appointments)} sub={vs.short} trend={<Trend cur={outCur.appointments} prev={outPrev.appointments} />} />
+        <Kpi area="out" label="Gewonnene Mandanten" value={num(out.clients)} sub={vs.short} trend={<Trend cur={outCur.clients} prev={outPrev.clients} />} />
+        <Kpi area="out" label="Gewonnene Vertriebspartner" value={num(out.partners)} sub={vs.short} trend={<Trend cur={outCur.partners} prev={outPrev.partners} />} />
+        <Kpi area="out" label="Umsatz" value={eur(out.revenue)} sub={vs.short} trend={<Trend cur={outCur.revenue} prev={outPrev.revenue} />} />
         <Kpi label="Follow-ups" value={String(due)} sub={overdue ? `${overdue} davon überfällig` : "nichts überfällig"} />
       </div>
       <div className="mini muted" style={{ marginTop: 8, display: "flex", gap: 14, flexWrap: "wrap" }}>
@@ -134,7 +149,7 @@ export default function Dashboard() {
           <div className="cb">
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "6px 0" }}>
               <RingWithValue p={dP} size={148} stroke={13} sub={dP == null ? undefined : `${done}/${total}`} />
-              <div className="tiny muted">{restToday ? "Ruhetag – zählt nicht in die Quote" : `${done} von ${total} Zielen`}</div>
+              <div className="tiny muted">{restToday ? "Ruhetag – zählt nicht in die Quote" : total ? `${done} von ${total} Zielen` : "Keine Ziele für heute"}</div>
             </div>
             <div style={{ marginTop: 6 }}>
               <AreaRow label={`Input · ${AREAS.input.desc}`} value={restToday ? null : dayPerf(L, today, (t) => t.area === "input")} />
@@ -157,13 +172,13 @@ export default function Dashboard() {
         <Card title="Soll-Ist im Zeitraum" sub="Summe deiner Aktivitäten gegen die Summe der Tagesziele">
           <div className="cb"><TargetBars rows={targetRows(L, dates, today)} /></div>
         </Card>
-        <Card title="Leistungsbereiche" sub="Zeitraum gegen Vorzeitraum">
+        <Card title="Leistungsbereiche" sub={`Bis heute, ${vs.long}`}>
           <div className="cb">
             <Radar
               axes={[...CATEGORY_ORDER.map((k) => CATEGORIES[k].name), "Output"]}
               series={[
-                { label: "Vorzeitraum", vals: areaValues(L, prev, today, outputPerf(L.days, prev, goals[goalKey])), color: "var(--faint)", fill: 0.05, dash: "4 4" },
-                { label: "Zeitraum", vals: areaValues(L, dates, today, outputPerf(L.days, dates, goals[goalKey])), color: "var(--s2)", fill: 0.18 },
+                { label: "Vorzeitraum", vals: areaValues(L, cmp.prev, today, outputPerf(L.days, cmp.prev, goals[goalKey])), color: "var(--faint)", fill: 0.05, dash: "4 4" },
+                { label: "Zeitraum", vals: areaValues(L, cmp.cur, today, outputPerf(L.days, cmp.cur, goals[goalKey])), color: "var(--s2)", fill: 0.18 },
               ]}
             />
           </div>
@@ -174,23 +189,12 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <Card title={`Disziplin ${y}`} sub="Ein Feld je Tag. Ein Klick öffnet den Tag." className="mt">
+      <Card title={`Disziplin ${y}`} sub="Ein Feld je Tag. Auswählen öffnet den Tag." className="mt">
         <div className="cb">
-          <YearHeatmap
-            year={y} today={today}
-            cell={(d) => {
-              const rest = isRest(L.days, d);
-              const p = shownDayPerf(L, d, today);
-              return {
-                level: heatLevel(p), rest,
-                text: rest ? "Ruhetag" : p == null ? "keine Daten" : `${pct(p)} · ${dayDone(L, d)}/${dayGoalCount(L, d)}`,
-              };
-            }}
-            onPick={(d) => {
-              selectDay(d === today ? null : d);
-              router.push("/cockpit/tag");
-            }}
-          />
+          <div className="yhm">
+            <YearHeatmap year={y} today={today} cell={heatCell} onPick={openDay} />
+          </div>
+          <MonthCalendar today={today} cell={heatCell} onPick={openDay} />
         </div>
       </Card>
     </>

@@ -78,8 +78,33 @@ describe("Fehler 6: kein Nenner heißt „–“, nie eine Null", () => {
     expect(perfOver(L(days), ["2026-12-04", "2026-12-05"], "2026-12-06")).toEqual({ pct: 1, days: 1 });
   });
   it("ein vergangener Arbeitstag ohne Einträge zählt als 0 %", () => {
-    const days: Days = { "2026-12-04": { counts: { online: 10, calls: 3, sport: 1 } } };
-    expect(perfOver(L(days), ["2026-12-03", "2026-12-04"], "2026-12-06")).toEqual({ pct: 0.5, days: 2 });
+    const full = { counts: { online: 10, calls: 3, sport: 1 } };
+    const days: Days = { "2026-12-02": full, "2026-12-04": full };
+    const r = perfOver(L(days), ["2026-12-02", "2026-12-03", "2026-12-04"], "2026-12-06");
+    expect(r?.days).toBe(3);
+    expect(r?.pct).toBeCloseTo(2 / 3, 10);
+  });
+});
+
+describe("Tage vor dem ersten Eintrag", () => {
+  const full = { counts: { online: 10, calls: 3, sport: 1 } };
+  it("haben keine Daten und zählen nicht als 0 %", () => {
+    const days: Days = { "2026-12-03": full };
+    expect(shownDayPerf(L(days), "2026-12-01", "2026-12-06")).toBeNull();
+    expect(perfOver(L(days), range("2026-11-30", "2026-12-06"), "2026-12-06")?.days).toBe(4);
+  });
+  it("ohne jeden Eintrag zählt nur heute", () => {
+    const r = perfOver(L({}), range("2026-11-30", "2026-12-06"), "2026-12-06");
+    expect(r).toEqual({ pct: 0, days: 1 });
+    expect(shownDayPerf(L({}), "2026-12-05", "2026-12-06")).toBeNull();
+  });
+  it("ein Eintrag in der Zukunft versteckt den heutigen Tag nicht", () => {
+    const days: Days = { "2026-12-10": full };
+    expect(shownDayPerf(L(days), "2026-12-06", "2026-12-06")).toBe(0);
+  });
+  it("die Erfolgsserie endet am ersten Eintrag", () => {
+    const days: Days = { "2026-12-04": full, "2026-12-05": full, "2026-12-06": full };
+    expect(streak(L(days), "2026-12-06")).toBe(3);
   });
 });
 

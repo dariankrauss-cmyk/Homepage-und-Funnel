@@ -52,7 +52,9 @@ export default function DayPlanner() {
               <div style={{ fontFamily: "var(--disp)", fontSize: 17, fontWeight: 800, margin: "3px 0 4px" }}>
                 {rest ? "Ruhetag" : day === today ? "Heute" : "Tagesplanung"}
               </div>
-              <div className="tiny muted">{dayDone(L, day)} von {dayGoalCount(L, day)} Zielen</div>
+              <div className="tiny muted">
+                {dayGoalCount(L, day) ? `${dayDone(L, day)} von ${dayGoalCount(L, day)} Zielen` : "Keine Ziele an diesem Tag"}
+              </div>
               {rest && <div className="tiny muted">Ruhetage zählen nicht in die Quote.</div>}
             </div>
           </div>

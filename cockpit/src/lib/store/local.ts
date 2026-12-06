@@ -100,16 +100,20 @@ export function getSnapshot(): StoreSnapshot | null {
 
 export const getServerSnapshot = (): StoreSnapshot | null => null;
 
+/** Änderungen aus anderen Tabs übernehmen. Eine Funktion für alle, damit das Abmelden sie sicher entfernt. */
+function onStorage(e: StorageEvent) {
+  if (e.key !== STORAGE_KEY) return;
+  // Hat dieser Tab ungespeicherte Eingaben, verdrängt ein fremder Stand sie nicht (Fehler 1).
+  if (snapshot?.saveFailed) return;
+  const next = readStorage();
+  if (next) {
+    snapshot = { state: next, saveFailed: false };
+    emit();
+  }
+}
+
 export function subscribe(listener: Listener): () => void {
   listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== STORAGE_KEY) return;
-    const next = readStorage();
-    if (next) {
-      snapshot = { state: next, saveFailed: snapshot?.saveFailed ?? false };
-      emit();
-    }
-  };
   if (listeners.size === 1) window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
@@ -123,7 +127,10 @@ export function subscribe(listener: Listener): () => void {
  * Änderung trotzdem im Speicher dieser Sitzung.
  */
 function update(keys: string[] | ((next: Dataset) => string[]), fn: (data: Dataset) => Dataset) {
-  const base = readStorage() ?? getSnapshot()?.state ?? freshState();
+  // Ist das letzte Speichern gescheitert, ist der Speicher dieser Sitzung neuer
+  // als der Browser-Speicher. Dann zählt er, sonst gingen Eingaben verloren.
+  const mem = getSnapshot();
+  const base = (mem?.saveFailed ? mem.state : readStorage()) ?? mem?.state ?? freshState();
   const data = fn(base.data);
   const touched = typeof keys === "function" ? keys(data) : keys;
   const now = Date.now();

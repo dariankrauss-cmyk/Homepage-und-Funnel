@@ -1,0 +1,36 @@
+import { expect, test as base, type Page } from "@playwright/test";
+
+/** Alle Tests laufen an einem festen Tag: Sonntag, 6. Dezember 2026 (KW 49). */
+export const TODAY = "2026-12-06";
+export const at = (date: string) => new Date(`${date}T10:00:00+01:00`);
+
+/** Jede Seite startet leer, mit fester Uhr, und darf keine Konsolenfehler werfen. */
+export const test = base.extend({
+  page: async ({ page }, run) => {
+    const problems: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
+    });
+    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+    await page.clock.setFixedTime(at(TODAY));
+    await run(page);
+    expect(problems, "Die Konsole bleibt ohne Fehler und Warnungen").toEqual([]);
+  },
+});
+
+export { expect };
+
+export const plus = (page: Page, task: string) => page.locator(`.plus[aria-label="${task} hochzählen"]`);
+export const counter = (page: Page, task: string) => page.locator(".trow", { hasText: task }).locator(".tcnt");
+export const ring = (page: Page) => page.getByRole("region", { name: "Aufgaben des Tages" }).getByRole("img").first();
+export const visible = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
+
+export async function openPlanner(page: Page) {
+  await page.goto("/cockpit/tag");
+  await expect(plus(page, "Online-Akquise")).toBeVisible();
+}
+
+export async function openDay(page: Page, date: string) {
+  await page.getByLabel("Tag wählen").fill(date);
+  await expect(page.getByLabel("Tag wählen")).toHaveValue(date);
+}

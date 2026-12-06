@@ -5,7 +5,7 @@
  * Theme-Tokens. Ohne Daten erscheint ein Leerzustand, nie ein erfundener Wert.
  */
 import { useState } from "react";
-import { addDays, fmtLong, fmtShort, monday, parseDate, ymd, type DateStr } from "@/lib/domain/dates";
+import { addDays, daysInMonth, fmtLong, fmtShort, monday, MONTHS, parseDate, WEEKDAYS, ymd, type DateStr } from "@/lib/domain/dates";
 import { num, pct } from "@/lib/domain/format";
 import { Empty } from "./ui";
 
@@ -270,3 +270,60 @@ export function YearHeatmap(props: {
 /** Kurzlabel eines Tages für Achsen. */
 export const axisLabel = (d: DateStr) => fmtShort(d);
 export const isFuture = (d: DateStr, today: DateStr) => parseDate(d) > parseDate(today);
+
+// ---------- Monatskalender ----------
+
+/**
+ * Für schmale Bildschirme: ein Monat mit Feldern ab 44 px statt der
+ * Jahresübersicht, deren Felder zum Tippen zu klein sind. Künftige Tage sind
+ * keine Schaltflächen.
+ */
+export function MonthCalendar(props: {
+  today: DateStr;
+  cell: (d: DateStr) => { level: 0 | 1 | 2 | 3 | 4 | 5; rest: boolean; text: string };
+  onPick: (d: DateStr) => void;
+}) {
+  const now = parseDate(props.today);
+  const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const isCurrent = ym.y === now.getFullYear() && ym.m === now.getMonth();
+  const shift = (n: number) =>
+    setYm(({ y, m }) => {
+      const t = y * 12 + m + n;
+      return { y: Math.floor(t / 12), m: t - Math.floor(t / 12) * 12 };
+    });
+  const first = ymd(ym.y, ym.m, 1);
+  const lead = (parseDate(first).getDay() + 6) % 7;
+  const days = Array.from({ length: daysInMonth(ym.y, ym.m) }, (_, i) => ymd(ym.y, ym.m, i + 1));
+  const title = `${MONTHS[ym.m]} ${ym.y}`;
+  return (
+    <div className="mcal">
+      <div className="mcal-h">
+        <button type="button" className="btn sec sm" aria-label="Vormonat" onClick={() => shift(-1)}>‹</button>
+        <b aria-live="polite">{title}</b>
+        <button type="button" className="btn sec sm" aria-label="Folgemonat" disabled={isCurrent} onClick={() => shift(1)}>›</button>
+      </div>
+      <div className="mcal-g" role="group" aria-label={`Disziplin ${title}`}>
+        {WEEKDAYS.map((w) => (
+          <span key={w} className="mcal-wd" aria-hidden="true">{w}</span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`l${i}`} aria-hidden="true" />
+        ))}
+        {days.map((d) => {
+          const n = parseDate(d).getDate();
+          if (d > props.today) return <span key={d} className="mcal-c fut" aria-hidden="true">{n}</span>;
+          const c = props.cell(d);
+          const cls = c.rest ? "rest" : c.level ? `l${c.level}` : "";
+          return (
+            <button
+              key={d} type="button" className={`mcal-c ${cls}${d === props.today ? " now" : ""}`}
+              aria-label={`${fmtLong(d)}: ${c.text}`} onClick={() => props.onPick(d)}
+            >
+              {n}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

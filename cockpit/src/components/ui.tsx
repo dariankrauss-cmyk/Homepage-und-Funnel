@@ -96,6 +96,19 @@ export function ProgressRow(props: { label: string; value: number; goal: number;
  * Zahlenfeld mit eigenem Entwurf: Während das Feld den Fokus hat, überschreibt
  * kein Speichervorgang den getippten Wert. Übernommen wird beim Verlassen oder Enter.
  */
+/** Ruft fn auf, wenn die Seite verlassen oder in den Hintergrund geschickt wird. Gibt eine Abmeldung zurück. */
+function onLeave(fn: () => void): () => void {
+  const onVis = () => {
+    if (document.visibilityState === "hidden") fn();
+  };
+  window.addEventListener("pagehide", fn);
+  document.addEventListener("visibilitychange", onVis);
+  return () => {
+    window.removeEventListener("pagehide", fn);
+    document.removeEventListener("visibilitychange", onVis);
+  };
+}
+
 export function NumberField(props: {
   label: string;
   value: number;
@@ -111,6 +124,13 @@ export function NumberField(props: {
     setDraft(null);
     if (v !== props.value) props.onCommit(v);
   };
+  // Wer tippt und dann den Tab schließt oder die App wechselt, verliert nichts.
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
+  const editing = draft != null;
+  useEffect(() => (editing ? onLeave(() => commitRef.current()) : undefined), [editing]);
   return (
     <div>
       <label className={props.hideLabel ? "sr-only" : "fl"}>
@@ -145,17 +165,21 @@ export function NoteField(props: { label: string; initial: string; placeholder?:
   useEffect(() => {
     saveRef.current = props.onSave;
   });
-  const onSave = (v: string) => saveRef.current(v);
-  // Beim Verlassen der Seite nichts verlieren.
-  useEffect(
-    () => () => {
-      if (timer.current != null) {
-        window.clearTimeout(timer.current);
-        saveRef.current(latest.current);
-      }
-    },
-    [],
-  );
+  const flushRef = useRef(() => {
+    if (timer.current == null) return;
+    window.clearTimeout(timer.current);
+    timer.current = null;
+    saveRef.current(latest.current);
+  });
+  // Beim Verlassen der Seite, beim App-Wechsel und beim Abbauen nichts verlieren.
+  useEffect(() => {
+    const flush = flushRef.current;
+    const off = onLeave(flush);
+    return () => {
+      off();
+      flush();
+    };
+  }, []);
   return (
     <textarea
       defaultValue={props.initial}
@@ -166,16 +190,10 @@ export function NoteField(props: { label: string; initial: string; placeholder?:
         if (timer.current != null) window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => {
           timer.current = null;
-          onSave(latest.current);
+          saveRef.current(latest.current);
         }, 600);
       }}
-      onBlur={() => {
-        if (timer.current != null) {
-          window.clearTimeout(timer.current);
-          timer.current = null;
-          onSave(latest.current);
-        }
-      }}
+      onBlur={() => flushRef.current()}
     />
   );
 }
