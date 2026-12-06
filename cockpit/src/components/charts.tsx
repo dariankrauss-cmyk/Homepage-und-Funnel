@@ -1,0 +1,272 @@
+"use client";
+
+/**
+ * Diagramme, handgezeichnet als SVG wie im Prototyp. Farben kommen aus den
+ * Theme-Tokens. Ohne Daten erscheint ein Leerzustand, nie ein erfundener Wert.
+ */
+import { useState } from "react";
+import { addDays, fmtLong, fmtShort, monday, parseDate, ymd, type DateStr } from "@/lib/domain/dates";
+import { num, pct } from "@/lib/domain/format";
+import { Empty } from "./ui";
+
+// ---------- Ring ----------
+
+export function Ring({ p, size, stroke = 8, color }: { p: number | null; size: number; stroke?: number; color?: string }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const col = color ?? (p != null && p >= 1 ? "var(--good)" : p != null && p >= 0.5 ? "var(--teal)" : "var(--warn)");
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label={p == null ? "keine Daten" : pct(p)} style={{ flex: "0 0 auto" }}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--sf3)" strokeWidth={stroke} />
+      {p != null && p > 0 && (
+        <circle
+          cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={`${c * Math.min(p, 1)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      )}
+    </svg>
+  );
+}
+
+export function RingWithValue({ p, size, stroke, sub, fontSize = 31 }: { p: number | null; size: number; stroke?: number; sub?: string; fontSize?: number }) {
+  return (
+    <div style={{ position: "relative", display: "grid", placeItems: "center", flex: "0 0 auto" }}>
+      <Ring p={p} size={size} stroke={stroke} />
+      <div style={{ position: "absolute", textAlign: "center" }}>
+        <div style={{ fontFamily: "var(--disp)", fontSize, fontWeight: 800, letterSpacing: "-.03em", lineHeight: 1 }}>{pct(p)}</div>
+        {sub && <div className="mini muted" style={{ marginTop: 3 }}>{sub}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Linie ----------
+
+export interface Point {
+  k: string;
+  v: number | null;
+}
+
+export function LineChart(props: {
+  points: Point[];
+  max?: number;
+  height?: number;
+  color?: string;
+  area?: boolean;
+  label: string;
+  fmtY?: (v: number) => string;
+  fmtTip?: (v: number) => string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const { points } = props;
+  const W = 760, H = props.height ?? 230, L = 44, R = 16, T = 16, B = 30;
+  const iw = W - L - R, ih = H - T - B;
+  const real = points.filter((p) => p.v != null) as { k: string; v: number }[];
+  if (!real.length) return <Empty title="Noch keine Daten">Sobald du Tage einträgst, erscheint hier die Entwicklung.</Empty>;
+  const max = props.max ?? Math.max(1, ...real.map((p) => p.v));
+  const X = (i: number) => L + (points.length > 1 ? (iw / (points.length - 1)) * i : iw / 2);
+  const Y = (v: number) => T + ih - (v / max) * ih;
+  const color = props.color ?? "var(--s2)";
+  const fmtY = props.fmtY ?? ((v: number) => `${Math.round(v * 100)}%`);
+  const fmtTip = props.fmtTip ?? pct;
+
+  let d = "";
+  let started = false;
+  points.forEach((p, i) => {
+    if (p.v == null) {
+      started = false;
+      return;
+    }
+    d += `${started ? "L" : "M"}${X(i)} ${Y(p.v)} `;
+    started = true;
+  });
+  const idx = real.map((p) => points.indexOf(p));
+  const areaPath = props.area && d
+    ? `M${X(idx[0])} ${T + ih} ${d.replace(/^M/, "L")}L${X(idx[idx.length - 1])} ${T + ih}Z`
+    : null;
+  const last = real[real.length - 1];
+  const li = points.indexOf(last);
+  const step = Math.max(1, Math.ceil(points.length / 8));
+  const colW = iw / Math.max(1, points.length - 1);
+
+  return (
+    <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label={props.label}>
+        {[0, 1, 2, 3, 4].map((k) => {
+          const v = (max * k) / 4;
+          const y = Y(v);
+          return (
+            <g key={k}>
+              <line x1={L} x2={W - R} y1={y} y2={y} stroke={k === 0 ? "var(--axis)" : "var(--grid)"} strokeWidth={1} />
+              <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">{fmtY(v)}</text>
+            </g>
+          );
+        })}
+        {points.map((p, i) =>
+          i % step && i !== points.length - 1 ? null : (
+            <text key={i} x={X(i)} y={H - B + 16} textAnchor="middle" fontSize={11} fill="var(--faint)">{p.k}</text>
+          ),
+        )}
+        {areaPath && <path d={areaPath} fill={color} fillOpacity={0.1} stroke="none" />}
+        <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={X(li)} cy={Y(last.v)} r={4.5} fill={color} stroke="var(--surface)" strokeWidth={2} />
+        {hover != null && points[hover]?.v != null && (
+          <circle cx={X(hover)} cy={Y(points[hover].v!)} r={4} fill="var(--surface)" stroke={color} strokeWidth={2} />
+        )}
+        {points.map((p, i) => (
+          <rect
+            key={i} x={X(i) - colW / 2} y={T} width={colW} height={ih} fill="transparent"
+            onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+          />
+        ))}
+      </svg>
+      {hover != null && (
+        <div
+          className="tip"
+          style={{
+            left: `${Math.min(92, Math.max(8, (X(hover) / W) * 100))}%`,
+            top: `${((points[hover].v == null ? T + ih : Y(points[hover].v!)) / H) * 100}%`,
+          }}
+        >
+          {points[hover].k}: {points[hover].v == null ? "keine Daten" : fmtTip(points[hover].v!)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Soll gegen Ist ----------
+
+export function TargetBars({ rows }: { rows: { name: string; actual: number; target: number }[] }) {
+  if (!rows.length) return <Empty title="Keine Aufgaben">Lege zuerst Aufgaben an.</Empty>;
+  const W = 760, rowH = 34, H = rows.length * rowH + 16, L = 168, R = 70;
+  const iw = W - L - R;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Soll-Ist-Vergleich">
+      {rows.map((r, i) => {
+        const y = i * rowH + 8;
+        const p = r.target > 0 ? Math.min(r.actual / r.target, 1) : 0;
+        const done = r.target > 0 && r.actual >= r.target;
+        return (
+          <g key={i}>
+            <text x={L - 10} y={y + 15} textAnchor="end" fontSize={12} fill="var(--ink2)">
+              {r.name.length > 24 ? `${r.name.slice(0, 23)}…` : r.name}
+            </text>
+            <rect x={L} y={y + 4} width={iw} height={13} rx={6.5} fill="var(--sf3)" />
+            {p > 0 && <rect x={L} y={y + 4} width={Math.max(4, iw * p)} height={13} rx={6.5} fill={done ? "var(--good)" : "var(--s2)"} />}
+            <text x={W - R + 8} y={y + 15} fontSize={12} fontWeight={600} fill={done ? "var(--good)" : "var(--ink)"}>
+              {num(r.actual)} / {num(r.target)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// ---------- Radar ----------
+
+export function Radar({ axes, series }: { axes: string[]; series: { vals: (number | null)[]; color: string; fill?: number; dash?: string; label: string }[] }) {
+  const has = series.some((s) => s.vals.some((v) => v != null && v > 0));
+  if (!has) return <Empty title="Noch kein Profil">Sobald Aufgaben erledigt sind, siehst du hier deine Leistungsbereiche.</Empty>;
+  const W = 420, H = 330, cx = W / 2, cy = H / 2 + 6, R = 108, n = axes.length;
+  const pt = (i: number, r: number) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  };
+  const poly = (vals: (number | null)[]) =>
+    vals.map((v, i) => {
+      const p = pt(i, R * Math.min(v ?? 0, 1));
+      return `${i ? "L" : "M"}${p[0]} ${p[1]}`;
+    }).join(" ") + "Z";
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Leistungsbereiche im Vergleich">
+      {[0.25, 0.5, 0.75, 1].map((f) => (
+        <path key={f} d={poly(axes.map(() => f))} fill="none" stroke="var(--grid)" strokeWidth={1} />
+      ))}
+      {axes.map((a, i) => {
+        const p = pt(i, R);
+        const lp = pt(i, R + 22);
+        return (
+          <g key={a}>
+            <line x1={cx} y1={cy} x2={p[0]} y2={p[1]} stroke="var(--grid)" strokeWidth={1} />
+            <text x={lp[0]} y={lp[1] + 4} textAnchor={lp[0] > cx + 6 ? "start" : lp[0] < cx - 6 ? "end" : "middle"} fontSize={11.5} fill="var(--muted)">{a}</text>
+          </g>
+        );
+      })}
+      {series.map((s) => (
+        <g key={s.label}>
+          <path d={poly(s.vals)} fill={s.color} fillOpacity={s.fill ?? 0.16} stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.dash} />
+          {!s.dash && s.vals.map((v, i) => {
+            const p = pt(i, R * Math.min(v ?? 0, 1));
+            return <circle key={i} cx={p[0]} cy={p[1]} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={1.5} />;
+          })}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+// ---------- Jahres-Heatmap ----------
+
+export function YearHeatmap(props: {
+  year: number;
+  today: DateStr;
+  cell: (d: DateStr) => { level: 0 | 1 | 2 | 3 | 4 | 5; rest: boolean; text: string };
+  onPick: (d: DateStr) => void;
+}) {
+  const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
+  const start = ymd(props.year, 0, 1);
+  const end = ymd(props.year, 11, 31);
+  const weeks: DateStr[][] = [];
+  let d = monday(start);
+  let guard = 0;
+  while (d <= end && guard++ < 60) {
+    const w: DateStr[] = [];
+    for (let i = 0; i < 7; i++) {
+      w.push(d);
+      d = addDays(d, 1);
+    }
+    weeks.push(w);
+  }
+  return (
+    <div style={{ position: "relative" }} onMouseLeave={() => setTip(null)}>
+      <div className="hm" role="grid" aria-label={`Disziplin ${props.year}`}>
+        {weeks.map((w) => (
+          <div className="hmw" key={w[0]} role="row">
+            {w.map((day) => {
+              if (day < start || day > end) return <span key={day} className="hmc off" aria-hidden="true" />;
+              const c = props.cell(day);
+              const cls = c.rest ? "rest" : c.level ? `l${c.level}` : "";
+              const label = `${fmtLong(day)}: ${c.text}`;
+              return (
+                <button
+                  key={day} type="button" role="gridcell" className={`hmc ${cls}`} aria-label={label}
+                  onClick={() => props.onPick(day)}
+                  onMouseEnter={(e) => {
+                    const host = e.currentTarget.closest(".hm")!.parentElement!.getBoundingClientRect();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setTip({ x: ((r.left - host.left + 6) / host.width) * 100, y: ((r.top - host.top) / host.height) * 100, text: `${fmtShort(day)}: ${c.text}` });
+                  }}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {tip && <div className="tip" style={{ left: `${tip.x}%`, top: `${tip.y}%` }}>{tip.text}</div>}
+      <div className="hml" aria-hidden="true">
+        <span>weniger</span>
+        {["var(--sf3)", "var(--f1)", "var(--f2)", "var(--f3)", "var(--f4)", "var(--f5)"].map((c) => <i key={c} style={{ background: c }} />)}
+        <span>mehr</span>
+        <span style={{ marginLeft: 12, display: "inline-flex", gap: 4, alignItems: "center" }}>
+          <i style={{ background: "var(--line)" }} /> Ruhetag
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Kurzlabel eines Tages für Achsen. */
+export const axisLabel = (d: DateStr) => fmtShort(d);
+export const isFuture = (d: DateStr, today: DateStr) => parseDate(d) > parseDate(today);
