@@ -4,7 +4,14 @@
  */
 import { useSyncExternalStore } from "react";
 
-const BY_HASH: Record<string, string> = { "#dashboard": "/cockpit", "#tag": "/cockpit/tag", "#daten": "/cockpit/daten" };
+const BY_HASH: Record<string, string> = {
+  "#dashboard": "/cockpit",
+  "#tag": "/cockpit/tag",
+  "#npl": "/cockpit/npl",
+  "#auswertung": "/cockpit/auswertung",
+  "#ziele": "/cockpit/ziele",
+  "#daten": "/cockpit/daten",
+};
 
 export function toHash(href: string): string {
   const hit = Object.entries(BY_HASH).find(([, path]) => path === href);

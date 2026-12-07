@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 import { contact, seed } from "./seed";
 
 const card = (page: import("@playwright/test").Page, title: string) => page.getByRole("region", { name: title, exact: true });
+const yAxis = (page: import("@playwright/test").Page, chart: string) => page.locator(`svg[aria-label="${chart}"] text[text-anchor="end"]`);
 
 test("Ohne Daten stehen Striche statt Nullen, und jede Fläche sagt, was fehlt", async ({ page }) => {
   await page.goto("/cockpit/auswertung");
@@ -11,6 +12,8 @@ test("Ohne Daten stehen Striche statt Nullen, und jede Fläche sagt, was fehlt",
   await expect(card(page, "Zielerreichungsquote")).toContainText("über 1 Arbeitstag");
   await expect(page.getByText("Noch keine Aktivität", { exact: true })).toBeVisible();
   await expect(page.getByText("Noch keine Kontakte", { exact: true })).toBeVisible();
+  // Die Achse zeigt jeden Wert einmal, nicht fünfmal gerundet „0, 0, 1, 1, 1“.
+  await expect(yAxis(page, "Termine im Verlauf")).toHaveText(["0", "1"]);
 });
 
 test("Quoten nennen Zähler und Nenner, Kanäle und Trichter rechnen nach", async ({ page }) => {
@@ -55,6 +58,7 @@ test("Quoten nennen Zähler und Nenner, Kanäle und Trichter rechnen nach", asyn
   await expect(fun).toHaveText([
     "Kontakte10", "Kontaktiert6 (60 %)", "Gespräche3 (50 %)", "Termine2 (67 %)", "Beratungen1 (50 %)", "Abschlüsse1 (100 %)",
   ]);
+  await expect(yAxis(page, "Termine im Verlauf")).toHaveText(["0", "1", "2", "3"]);
 });
 
 test("Der Zeitraum gilt für Auswertung und Dashboard gemeinsam", async ({ page }) => {

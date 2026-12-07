@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { addDays, fmtLong, isoWeek, monthKey, MONTHS, pad, parseDate, weekdayShort, weekKey, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
-import { perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
+import { countsFrom, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
 import { monthDates, reflectionInfo, spanDates } from "@/lib/domain/periods";
 import { EMPTY_GOAL, type Goal } from "@/lib/domain/quotas";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
@@ -204,10 +204,12 @@ function PastReflections({ reflections, skip }: { reflections: Record<string, st
 
 function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: number; yDates: DateStr[] }) {
   const { L, today, year } = props;
+  const from = countsFrom(L.days, today);
   const rows = MONTHS.map((name, i) => {
     const dates = monthDates(year, i);
-    const future = dates[0] > today;
-    return { name, i, future, perf: perfOver(L, dates, today), act: sumActivity(L.days, dates), out: sumOutcome(L.days, dates) };
+    // Ohne Datengrundlage: Monate in der Zukunft und vor deinem ersten Eintrag.
+    const empty = dates[0] > today || dates[dates.length - 1] < from;
+    return { name, i, empty, perf: perfOver(L, dates, today), act: sumActivity(L.days, dates), out: sumOutcome(L.days, dates) };
   });
   const tot = rows.reduce(
     (t, r) => ({
@@ -219,7 +221,7 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
   const yp = perfOver(L, props.yDates, today);
   const color = (p: number) => (p >= 0.8 ? "var(--good)" : p >= 0.5 ? "var(--ink)" : "var(--crit)");
   return (
-    <Card title={`Monate ${year}`} sub="Zukünftige Monate stehen leer" className="mt">
+    <Card title={`Monate ${year}`} sub="Monate vor deinem ersten Eintrag und in der Zukunft stehen leer" className="mt">
       <div className="scroll">
         <table>
           <thead>
@@ -238,11 +240,11 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
               <tr key={r.name} className={r.i === props.month ? "now" : undefined} aria-current={r.i === props.month ? "date" : undefined}>
                 <td>{r.name}</td>
                 <td className="num" style={{ fontWeight: 700, color: r.perf ? color(r.perf.pct) : undefined }}>{pct(r.perf?.pct)}</td>
-                <td className="num">{r.future ? "–" : num(r.act.total)}</td>
-                <td className="num">{r.future ? "–" : num(r.out.appointments)}</td>
-                <td className="num">{r.future ? "–" : num(r.out.clients)}</td>
-                <td className="num">{r.future ? "–" : num(r.out.partners)}</td>
-                <td className="num">{r.future || !r.out.revenue ? "–" : eur(r.out.revenue)}</td>
+                <td className="num">{r.empty ? "–" : num(r.act.total)}</td>
+                <td className="num">{r.empty ? "–" : num(r.out.appointments)}</td>
+                <td className="num">{r.empty ? "–" : num(r.out.clients)}</td>
+                <td className="num">{r.empty ? "–" : num(r.out.partners)}</td>
+                <td className="num">{r.empty ? "–" : eur(r.out.revenue)}</td>
               </tr>
             ))}
             <tr className="sum">
@@ -252,7 +254,7 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
               <td className="num">{num(tot.appointments)}</td>
               <td className="num">{num(tot.clients)}</td>
               <td className="num">{num(tot.partners)}</td>
-              <td className="num">{tot.revenue ? eur(tot.revenue) : "–"}</td>
+              <td className="num">{eur(tot.revenue)}</td>
             </tr>
           </tbody>
         </table>

@@ -4,10 +4,32 @@
  * Diagramme, handgezeichnet als SVG wie im Prototyp. Farben kommen aus den
  * Theme-Tokens. Ohne Daten erscheint ein Leerzustand, nie ein erfundener Wert.
  */
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { addDays, daysInMonth, fmtLong, fmtShort, monday, MONTHS, parseDate, WEEKDAYS, ymd, type DateStr } from "@/lib/domain/dates";
 import { num, pct } from "@/lib/domain/format";
+import { countAxis } from "@/lib/domain/scale";
 import { Empty } from "./ui";
+
+/**
+ * Breite eines Diagramms in CSS-Pixeln. Die SVG-Fläche bekommt genau diese
+ * Breite, damit Beschriftungen am Handy wie am Rechner gleich groß sind,
+ * statt mit der Fläche zu schrumpfen oder zu wachsen.
+ */
+function useChartWidth(fallback = 760) {
+  const [width, setWidth] = useState(fallback);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 0) setWidth(Math.max(260, w));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 // ---------- Ring ----------
 
@@ -58,17 +80,25 @@ export function LineChart(props: {
   fmtTip?: (v: number) => string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [box, W] = useChartWidth();
   const { points } = props;
-  const W = 760, H = props.height ?? 230, L = 44, R = 16, T = 16, B = 30;
-  const iw = W - L - R, ih = H - T - B;
   const real = points.filter((p) => p.v != null) as { k: string; v: number }[];
   if (!real.length) return <Empty title="Noch keine Daten">Sobald du Tage einträgst, erscheint hier die Entwicklung.</Empty>;
-  const max = props.max ?? Math.max(1, ...real.map((p) => p.v));
-  const X = (i: number) => L + (points.length > 1 ? (iw / (points.length - 1)) * i : iw / 2);
-  const Y = (v: number) => T + ih - (v / max) * ih;
+  // Mit festem Maximum (Prozent) vier gleiche Abschnitte, sonst glatte ganze Schritte.
+  const axis = props.max != null
+    ? { top: props.max, ticks: [0, 1, 2, 3, 4].map((k) => (props.max! * k) / 4) }
+    : countAxis(Math.max(...real.map((p) => p.v)));
+  const max = axis.top;
   const color = props.color ?? "var(--s2)";
   const fmtY = props.fmtY ?? ((v: number) => `${Math.round(v * 100)}%`);
   const fmtTip = props.fmtTip ?? pct;
+  const yLabels = axis.ticks.map(fmtY);
+  // Linker Rand so breit wie die längste Achsenbeschriftung.
+  const L = Math.max(30, Math.ceil(Math.max(...yLabels.map((t) => t.length)) * 6.6) + 12);
+  const H = props.height ?? (W < 520 ? 200 : 230), R = 16, T = 16, B = 30;
+  const iw = W - L - R, ih = H - T - B;
+  const X = (i: number) => L + (points.length > 1 ? (iw / (points.length - 1)) * i : iw / 2);
+  const Y = (v: number) => T + ih - (v / max) * ih;
 
   let d = "";
   let started = false;
@@ -86,24 +116,26 @@ export function LineChart(props: {
     : null;
   const last = real[real.length - 1];
   const li = points.indexOf(last);
-  const step = Math.max(1, Math.ceil(points.length / 8));
+  // So viele Datumsangaben, wie nebeneinander passen (rund 62 px je Angabe).
+  const maxLabels = Math.max(2, Math.min(8, Math.floor(iw / 62)));
+  const step = Math.max(1, Math.ceil((points.length - 1) / (maxLabels - 1)));
+  const showKey = (i: number) => i === points.length - 1 || (i % step === 0 && points.length - 1 - i >= step * 0.6);
   const colW = iw / Math.max(1, points.length - 1);
 
   return (
-    <div style={{ position: "relative" }}>
+    <div ref={box} style={{ position: "relative" }}>
       <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label={props.label}>
-        {[0, 1, 2, 3, 4].map((k) => {
-          const v = (max * k) / 4;
+        {axis.ticks.map((v, k) => {
           const y = Y(v);
           return (
-            <g key={k}>
+            <g key={v}>
               <line x1={L} x2={W - R} y1={y} y2={y} stroke={k === 0 ? "var(--axis)" : "var(--grid)"} strokeWidth={1} />
-              <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">{fmtY(v)}</text>
+              <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">{yLabels[k]}</text>
             </g>
           );
         })}
         {points.map((p, i) =>
-          i % step && i !== points.length - 1 ? null : (
+          !showKey(i) ? null : (
             <text key={i} x={X(i)} y={H - B + 16} textAnchor="middle" fontSize={11} fill="var(--faint)">{p.k}</text>
           ),
         )}
@@ -138,38 +170,52 @@ export function LineChart(props: {
 // ---------- Soll gegen Ist ----------
 
 export function TargetBars({ rows }: { rows: { name: string; actual: number; target: number }[] }) {
+  const [box, W] = useChartWidth();
   if (!rows.length) return <Empty title="Keine Aufgaben">Lege zuerst Aufgaben an.</Empty>;
-  const W = 760, rowH = 34, H = rows.length * rowH + 16, L = 168, R = 70;
+  // Schmal (Handy): Name und Wert über dem Balken, damit er die ganze Breite hat.
+  const stacked = W < 520;
+  const rowH = stacked ? 46 : 34, H = rows.length * rowH + 16;
+  const L = stacked ? 0 : 168, R = stacked ? 0 : 70;
   const iw = W - L - R;
+  const maxChars = stacked ? Math.max(12, Math.floor((W - 90) / 6.8)) : 24;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Soll-Ist-Vergleich">
-      {rows.map((r, i) => {
-        const y = i * rowH + 8;
-        const p = r.target > 0 ? Math.min(r.actual / r.target, 1) : 0;
-        const done = r.target > 0 && r.actual >= r.target;
-        return (
-          <g key={i}>
-            <text x={L - 10} y={y + 15} textAnchor="end" fontSize={12} fill="var(--ink2)">
-              {r.name.length > 24 ? `${r.name.slice(0, 23)}…` : r.name}
-            </text>
-            <rect x={L} y={y + 4} width={iw} height={13} rx={6.5} fill="var(--sf3)" />
-            {p > 0 && <rect x={L} y={y + 4} width={Math.max(4, iw * p)} height={13} rx={6.5} fill={done ? "var(--good)" : "var(--s2)"} />}
-            <text x={W - R + 8} y={y + 15} fontSize={12} fontWeight={600} fill={done ? "var(--good)" : "var(--ink)"}>
-              {num(r.actual)} / {num(r.target)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Soll-Ist-Vergleich">
+        {rows.map((r, i) => {
+          const y = i * rowH + 8;
+          const barY = stacked ? y + 22 : y + 4;
+          const p = r.target > 0 ? Math.min(r.actual / r.target, 1) : 0;
+          const done = r.target > 0 && r.actual >= r.target;
+          return (
+            <g key={i}>
+              <text x={stacked ? 0 : L - 10} y={y + 15} textAnchor={stacked ? "start" : "end"} fontSize={12} fill="var(--ink2)">
+                {r.name.length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : r.name}
+              </text>
+              <rect x={L} y={barY} width={iw} height={13} rx={6.5} fill="var(--sf3)" />
+              {p > 0 && <rect x={L} y={barY} width={Math.max(4, iw * p)} height={13} rx={6.5} fill={done ? "var(--good)" : "var(--s2)"} />}
+              <text
+                x={stacked ? W : W - R + 8} y={y + 15} textAnchor={stacked ? "end" : "start"}
+                fontSize={12} fontWeight={600} fill={done ? "var(--good)" : "var(--ink)"}
+              >
+                {num(r.actual)} / {num(r.target)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
 // ---------- Radar ----------
 
 export function Radar({ axes, series }: { axes: string[]; series: { vals: (number | null)[]; color: string; fill?: number; dash?: string; label: string }[] }) {
+  const [box, W] = useChartWidth(420);
   const has = series.some((s) => s.vals.some((v) => v != null && v > 0));
   if (!has) return <Empty title="Noch kein Profil">Sobald Aufgaben erledigt sind, siehst du hier deine Leistungsbereiche.</Empty>;
-  const W = 420, H = 330, cx = W / 2, cy = H / 2 + 6, R = 108, n = axes.length;
+  // Links und rechts Platz für die längste Beschriftung; am Handy wird das Netz kleiner, nicht die Schrift.
+  const room = 28 + Math.max(...axes.map((a) => a.length)) * 6.9;
+  const R = Math.max(56, Math.min(108, W / 2 - room)), H = 2 * R + 114, cx = W / 2, cy = H / 2 + 6, n = axes.length;
   const pt = (i: number, r: number) => {
     const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
     return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
@@ -180,30 +226,32 @@ export function Radar({ axes, series }: { axes: string[]; series: { vals: (numbe
       return `${i ? "L" : "M"}${p[0]} ${p[1]}`;
     }).join(" ") + "Z";
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Leistungsbereiche im Vergleich">
-      {[0.25, 0.5, 0.75, 1].map((f) => (
-        <path key={f} d={poly(axes.map(() => f))} fill="none" stroke="var(--grid)" strokeWidth={1} />
-      ))}
-      {axes.map((a, i) => {
-        const p = pt(i, R);
-        const lp = pt(i, R + 22);
-        return (
-          <g key={a}>
-            <line x1={cx} y1={cy} x2={p[0]} y2={p[1]} stroke="var(--grid)" strokeWidth={1} />
-            <text x={lp[0]} y={lp[1] + 4} textAnchor={lp[0] > cx + 6 ? "start" : lp[0] < cx - 6 ? "end" : "middle"} fontSize={11.5} fill="var(--muted)">{a}</text>
+    <div ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Leistungsbereiche im Vergleich">
+        {[0.25, 0.5, 0.75, 1].map((f) => (
+          <path key={f} d={poly(axes.map(() => f))} fill="none" stroke="var(--grid)" strokeWidth={1} />
+        ))}
+        {axes.map((a, i) => {
+          const p = pt(i, R);
+          const lp = pt(i, R + 22);
+          return (
+            <g key={a}>
+              <line x1={cx} y1={cy} x2={p[0]} y2={p[1]} stroke="var(--grid)" strokeWidth={1} />
+              <text x={lp[0]} y={lp[1] + 4} textAnchor={lp[0] > cx + 6 ? "start" : lp[0] < cx - 6 ? "end" : "middle"} fontSize={11.5} fill="var(--muted)">{a}</text>
+            </g>
+          );
+        })}
+        {series.map((s) => (
+          <g key={s.label}>
+            <path d={poly(s.vals)} fill={s.color} fillOpacity={s.fill ?? 0.16} stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.dash} />
+            {!s.dash && s.vals.map((v, i) => {
+              const p = pt(i, R * Math.min(v ?? 0, 1));
+              return <circle key={i} cx={p[0]} cy={p[1]} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={1.5} />;
+            })}
           </g>
-        );
-      })}
-      {series.map((s) => (
-        <g key={s.label}>
-          <path d={poly(s.vals)} fill={s.color} fillOpacity={s.fill ?? 0.16} stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.dash} />
-          {!s.dash && s.vals.map((v, i) => {
-            const p = pt(i, R * Math.min(v ?? 0, 1));
-            return <circle key={i} cx={p[0]} cy={p[1]} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={1.5} />;
-          })}
-        </g>
-      ))}
-    </svg>
+        ))}
+      </svg>
+    </div>
   );
 }
 

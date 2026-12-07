@@ -1,4 +1,5 @@
 import { expect, openPlanner, test } from "./fixtures";
+import { seed } from "./seed";
 
 test("Hell und dunkel lassen sich umschalten und bleiben nach dem Neuladen", async ({ page, isMobile }) => {
   await page.emulateMedia({ colorScheme: "light" });
@@ -36,4 +37,32 @@ test("Der Dialog Aufgaben verwalten schließt mit Escape", async ({ page }) => {
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Diagramm-Beschriftungen sind am Handy wie am Rechner gut lesbar", async ({ page }) => {
+  await seed(page, "/cockpit", {
+    days: {
+      "2026-12-01": { counts: { online: 10, calls: 4 }, appointments: { online: 2 } },
+      "2026-12-03": { counts: { online: 6, calls: 6 }, appointments: { calls: 1 }, revenue: 1800 },
+      "2026-12-05": { counts: { online: 12 } },
+    },
+  });
+  const charts: Record<string, string[]> = {
+    "/cockpit": ["Performance-Entwicklung", "Soll-Ist-Vergleich", "Leistungsbereiche im Vergleich"],
+    "/cockpit/auswertung": ["Termine im Verlauf", "Umsatz im Verlauf"],
+  };
+  for (const [path, labels] of Object.entries(charts)) {
+    await page.goto(path);
+    for (const label of labels) {
+      const svg = page.locator(`svg[aria-label="${label}"]`);
+      await expect(svg).toBeVisible();
+      // Schriftgröße auf dem Bildschirm: Angabe im Diagramm mal Maßstab der Fläche.
+      const sizes = await svg.locator("text").evaluateAll((ts) =>
+        ts.map((t) => (t as SVGTextElement).getScreenCTM()!.a * Number(t.getAttribute("font-size"))),
+      );
+      expect(sizes.length, label).toBeGreaterThan(0);
+      expect(Math.min(...sizes), `${label}: kleinste Schrift`).toBeGreaterThanOrEqual(11);
+      expect(Math.max(...sizes), `${label}: größte Schrift`).toBeLessThanOrEqual(13);
+    }
+  }
 });

@@ -8,20 +8,32 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { usePathname } from "next/navigation";
 import Shell from "@/components/Shell";
+import Analytics from "@/components/pages/Analytics";
 import Dashboard from "@/components/pages/Dashboard";
-import DayPlanner from "@/components/pages/DayPlanner";
 import DataPage from "@/components/pages/DataPage";
+import DayPlanner from "@/components/pages/DayPlanner";
+import GoalsPage from "@/components/pages/GoalsPage";
+import NplPage from "@/components/pages/NplPage";
 
-const TITLES: Record<string, string> = { "/cockpit": "Dashboard", "/cockpit/tag": "Tagesplanung", "/cockpit/daten": "Daten" };
+/** Dieselben Seiten wie unter src/app/cockpit, je mit Titel. */
+const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
+  "/cockpit": { title: "Dashboard", Page: Dashboard },
+  "/cockpit/tag": { title: "Tagesplanung", Page: DayPlanner },
+  "/cockpit/npl": { title: "Namensliste", Page: NplPage },
+  "/cockpit/auswertung": { title: "Auswertung", Page: Analytics },
+  "/cockpit/ziele": { title: "Ziele und Reflexion", Page: GoalsPage },
+  "/cockpit/daten": { title: "Daten", Page: DataPage },
+};
 
 function App() {
   const path = usePathname();
+  const { title, Page } = PAGES[path] ?? PAGES["/cockpit"];
   useEffect(() => {
-    document.title = `${TITLES[path] ?? "Dashboard"} · Cockpit (Vorschau)`;
-  }, [path]);
+    document.title = `${title} · Cockpit (Vorschau)`;
+  }, [title]);
   return (
     <Shell>
-      {path === "/cockpit/tag" ? <DayPlanner /> : path === "/cockpit/daten" ? <DataPage /> : <Dashboard />}
+      <Page key={path} />
     </Shell>
   );
 }

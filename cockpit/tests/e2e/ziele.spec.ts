@@ -72,6 +72,12 @@ test("Monatstabelle markiert den laufenden Monat und summiert das Jahr", async (
   const table = page.getByRole("region", { name: "Monate 2026" });
   await expect(table.locator("tr[aria-current=date]")).toContainText("Dezember");
   await expect(table.locator("tr", { hasText: "März" })).toContainText("4");
+  // Vor dem ersten Eintrag gibt es keine Datengrundlage: Striche statt Nullen.
+  await expect(table.locator("tr", { hasText: "Februar" }).locator("td.num")).toHaveText(["–", "–", "–", "–", "–", "–"]);
+  // Ab dem ersten Eintrag zählt auch ein Monat ohne Aktivität, mit echten Nullen.
+  await expect(table.locator("tr", { hasText: "April" }).locator("td.num").nth(1)).toHaveText("0");
+  await expect(table.locator("tr", { hasText: "April" }).locator("td.num").nth(5)).toHaveText("0 €");
+  await expect(table.locator("tr", { hasText: "Mai" }).locator("td.num").nth(0)).not.toHaveText("–");
   const sum = table.locator("tr.sum");
   await expect(sum.locator("td").nth(2)).toHaveText("10");
   await expect(sum.locator("td").nth(3)).toHaveText("3");
