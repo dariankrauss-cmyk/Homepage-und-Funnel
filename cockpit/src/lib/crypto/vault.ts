@@ -1,17 +1,20 @@
 /**
- * Ende-zu-Ende-Verschlüsselung der NPL (Weg B).
+ * Ende-zu-Ende-Verschlüsselung (Weg B): Kontakte der NPL, Tagesnotizen und
+ * Wochen- und Monatsrückblicke.
  *
- * - Ein zufälliger Datenschlüssel (AES-GCM, 256 Bit) verschlüsselt die Kontakte.
+ * - Ein zufälliger Datenschlüssel (AES-GCM, 256 Bit) verschlüsselt diese Daten,
+ *   bevor sie das Gerät verlassen. In der App sind sie ganz normal lesbar.
  * - Er wird zweimal verpackt gespeichert: mit einem Schlüssel aus dem
- *   Kontakt-Passwort (PBKDF2-SHA256) und mit einem aus dem
+ *   Tresor-Passwort (PBKDF2-SHA256) und mit einem aus dem
  *   Wiederherstellungsschlüssel (HKDF-SHA256). Der Server bekommt nur diese
  *   verpackten Fassungen und sieht nie den Datenschlüssel.
- * - Das Kontakt-Passwort ist bewusst NICHT das Anmeldepasswort: das
+ * - Das Tresor-Passwort ist bewusst NICHT das Anmeldepasswort: das
  *   Anmeldepasswort kennt der Anmeldedienst, und mit Magic Link gibt es gar
  *   keins. Ein Schlüssel daraus würde die Aussage „wir können deine Kontakte
- *   nicht lesen“ falsch machen.
- * - Jeder Datensatz wird an Nutzer und Kontakt-Kennung gebunden (AAD), damit
- *   sich verschlüsselte Zeilen nicht unbemerkt vertauschen lassen.
+ *   und Notizen nicht lesen“ falsch machen.
+ * - Jeder Datensatz wird an Nutzer, Art und Kennung gebunden (AAD), damit sich
+ *   verschlüsselte Zeilen nicht unbemerkt vertauschen lassen: eine Notiz vom
+ *   Montag lässt sich nicht als Notiz vom Dienstag oder als Kontakt ausgeben.
  *
  * Läuft im Browser und in Node 22 (WebCrypto).
  */
@@ -197,8 +200,8 @@ export async function unlockWithRecoveryKey(vault: KeyVault, recoveryKey: string
 }
 
 /**
- * Neues Kontakt-Passwort setzen, mit dem alten Passwort oder dem
- * Wiederherstellungsschlüssel. Die Kontakte selbst bleiben unverändert,
+ * Neues Tresor-Passwort setzen, mit dem alten Passwort oder dem
+ * Wiederherstellungsschlüssel. Kontakte und Notizen bleiben unverändert,
  * nur die Verpackung des Datenschlüssels wird erneuert.
  */
 export async function changePassphrase(
@@ -244,3 +247,9 @@ export async function open<T = unknown>(dataKey: CryptoKey, aad: string, sealed:
 
 /** Bindet einen Kontakt an Nutzer und Kennung. */
 export const contactAad = (userId: string, contactId: string) => `contact:${userId}:${contactId}`;
+
+/** Bindet eine Tagesnotiz an Nutzer und Tag ("2026-12-06"). */
+export const noteAad = (userId: string, day: string) => `note:${userId}:${day}`;
+
+/** Bindet einen Rückblick an Nutzer und Zeitraum ("2026-W49", "M2026-12"). */
+export const reflectionAad = (userId: string, period: string) => `reflection:${userId}:${period}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  changePassphrase, contactAad, createVault, fromBase64, open, seal, unlockWithPassphrase,
+  changePassphrase, contactAad, createVault, fromBase64, noteAad, open, reflectionAad, seal, unlockWithPassphrase,
   unlockWithRecoveryKey, WrongSecretError,
 } from "./vault";
 
@@ -17,7 +17,7 @@ describe("Weg B: Ende-zu-Ende-Verschlüsselung der NPL", () => {
     expect(await open(dataKey, contactAad("u1", "k1"), sealed)).toEqual({ name: "Erika Mustermann", reach: "0170 123" });
   });
 
-  it("mit dem Kontakt-Passwort lässt sich der Tresor öffnen, mit einem falschen nicht", async () => {
+  it("mit dem Tresor-Passwort lässt sich der Tresor öffnen, mit einem falschen nicht", async () => {
     const { vault, dataKey } = await createVault("geheim", opts);
     const sealed = await seal(dataKey, "aad", { n: 1 });
     expect(await open(await unlockWithPassphrase(vault, "geheim"), "aad", sealed)).toEqual({ n: 1 });
@@ -57,6 +57,28 @@ describe("Weg B: Ende-zu-Ende-Verschlüsselung der NPL", () => {
     const sealed = await seal(dataKey, contactAad("u1", "k1"), { name: "A" });
     await expect(open(dataKey, contactAad("u1", "k2"), sealed)).rejects.toBeInstanceOf(WrongSecretError);
     await expect(open(dataKey, contactAad("u2", "k1"), sealed)).rejects.toBeInstanceOf(WrongSecretError);
+  });
+
+  it("Tagesnotizen und Rückblicke: lesbar für dich, nicht vertauschbar zwischen Tagen oder Arten", async () => {
+    const { dataKey } = await createVault("geheim", opts);
+    const note = await seal(dataKey, noteAad("u1", "2026-12-07"), "Rückruf bei Erika");
+    expect(JSON.stringify(note)).not.toContain("Erika");
+    expect(await open(dataKey, noteAad("u1", "2026-12-07"), note)).toBe("Rückruf bei Erika");
+    await expect(open(dataKey, noteAad("u1", "2026-12-08"), note)).rejects.toBeInstanceOf(WrongSecretError);
+    await expect(open(dataKey, reflectionAad("u1", "2026-12-07"), note)).rejects.toBeInstanceOf(WrongSecretError);
+    const week = await seal(dataKey, reflectionAad("u1", "2026-W49"), "Mehr Calls am Vormittag");
+    expect(await open(dataKey, reflectionAad("u1", "2026-W49"), week)).toBe("Mehr Calls am Vormittag");
+    await expect(open(dataKey, reflectionAad("u1", "M2026-12"), week)).rejects.toBeInstanceOf(WrongSecretError);
+  });
+
+  it("das Chiffrat passt zu den Prüfregeln der Datenbank", async () => {
+    const { dataKey } = await createVault("geheim", opts);
+    // Notizen dürfen in der App 20.000 Zeichen haben. Auch im ungünstigsten Fall (drei Byte je
+    // Zeichen, etwa chinesische Schrift) bleibt das Chiffrat unter der Grenze von 120.000 Zeichen.
+    const sealed = await seal(dataKey, noteAad("u1", "2026-12-07"), "漢".repeat(20000));
+    expect(sealed.iv).toMatch(/^[A-Za-z0-9+/]{16}$/);
+    expect(sealed.ct).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
+    expect(sealed.ct.length).toBeLessThanOrEqual(120000);
   });
 
   it("der Datenschlüssel lässt sich nicht aus dem Browser exportieren", async () => {

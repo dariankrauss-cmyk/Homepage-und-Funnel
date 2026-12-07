@@ -11,8 +11,10 @@
 --   als Lesezeiger für den Abgleich und lässt sich von außen nicht setzen.
 -- * Gelöscht wird über deleted = true (Grabstein), damit andere Geräte davon
 --   erfahren. Endgültig gelöscht wird nur mit dem ganzen Konto.
--- * Kontakte (NPL) liegen nur verschlüsselt vor (Weg B). Der Server kennt
---   weder Namen noch Telefonnummern noch den Schlüssel.
+-- * Kontakte (NPL), Tagesnotizen und Rückblicke liegen nur verschlüsselt vor
+--   (Weg B). Der Server kennt weder Namen noch Telefonnummern noch Notizen
+--   noch den Schlüssel. Zahlen (Zähler, Termine, Umsatz, Ziele) bleiben lesbar,
+--   damit Auswertungen und spätere Team-Kennzahlen ohne Schlüssel gehen.
 -- * Teams (Meilenstein 7) und Grenzen je Tarif (Meilenstein 4) folgen in
 --   eigenen Migrationen.
 -- =============================================================================
@@ -41,14 +43,14 @@ end;
 $$;
 
 -- Der Datenschlüssel für Weg B darf nur neu verpackt, nie ersetzt werden.
--- Sonst wären alle damit verschlüsselten Kontakte verloren.
+-- Sonst wären alle damit verschlüsselten Kontakte und Notizen verloren.
 create or replace function private.keep_key() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
   if new.key_id <> old.key_id then
-    raise exception 'Der Kontakt-Schlüssel lässt sich nicht austauschen, nur neu verpacken.'
+    raise exception 'Der Tresor-Schlüssel lässt sich nicht austauschen, nur neu verpacken.'
       using errcode = '23514';
   end if;
   return new;
@@ -70,6 +72,19 @@ as $$
        or e.v::numeric <> trunc(e.v::numeric)
   );
 $$;
+
+-- Verschlüsselter Inhalt: 12 Byte Startwert (16 Zeichen Base64) und Chiffrat in Base64.
+create or replace function private.is_iv(t text) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$ select t ~ '^[A-Za-z0-9+/]{16}$' $$;
+
+create or replace function private.is_ciphertext(t text, max_len integer) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$ select t ~ '^[A-Za-z0-9+/]+={0,2}$' and char_length(t) <= max_len $$;
 
 revoke all on function private.sync_guard(), private.keep_key() from public;
 
@@ -127,12 +142,19 @@ create table public.days (
   partners     integer not null default 0 check (partners >= 0),
   revenue      numeric(14, 2) not null default 0 check (revenue >= 0),
   rest         boolean not null default false,
-  note         text not null default '' check (char_length(note) <= 20000),
+  -- Tagesnotiz, verschlüsselt wie die Kontakte. Ohne Notiz sind alle drei leer.
+  note_key_id  uuid,
+  note_iv      text check (private.is_iv(note_iv)),
+  note_ct      text check (private.is_ciphertext(note_ct, 120000)),
   deleted      boolean not null default false,
   updated_at   timestamptz not null,
   device_id    text not null check (char_length(device_id) <= 64),
   received_at  timestamptz not null default now(),
-  primary key (user_id, day)
+  primary key (user_id, day),
+  constraint days_notiz check (
+    (note_key_id is null and note_iv is null and note_ct is null)
+    or (note_key_id is not null and note_iv is not null and note_ct is not null)
+  )
 );
 
 -- ---------- Kontakte, nur verschlüsselt (Weg B) ----------
@@ -143,8 +165,8 @@ create table public.contacts (
   -- Mit welchem Datenschlüssel verschlüsselt wurde (siehe key_vault).
   key_id      uuid not null,
   -- AES-GCM: 12 Byte Startwert und Chiffrat, beides Base64.
-  iv          text check (iv ~ '^[A-Za-z0-9+/]{16}$'),
-  ciphertext  text check (ciphertext ~ '^[A-Za-z0-9+/]+={0,2}$' and char_length(ciphertext) <= 200000),
+  iv          text check (private.is_iv(iv)),
+  ciphertext  text check (private.is_ciphertext(ciphertext, 200000)),
   deleted     boolean not null default false,
   updated_at  timestamptz not null,
   device_id   text not null check (char_length(device_id) <= 64),
@@ -158,7 +180,7 @@ create table public.contacts (
 );
 
 -- ---------- Schlüsselablage für Weg B ----------
--- Enthält den Datenschlüssel nur verpackt: einmal mit dem Kontakt-Passwort,
+-- Enthält den Datenschlüssel nur verpackt: einmal mit dem Tresor-Passwort,
 -- einmal mit dem Wiederherstellungsschlüssel. Ohne eins von beiden ist er wertlos.
 
 create table public.key_vault (
@@ -170,11 +192,12 @@ create table public.key_vault (
   received_at timestamptz not null default now()
 );
 
--- ---------- Monatsziele und Reflexionen ----------
+-- ---------- Ziele und Rückblicke ----------
 
 create table public.goals (
   user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  month        text not null check (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  -- "2026-12" für einen Monat, "2026" für ein Jahr.
+  period       text not null check (period ~ '^[0-9]{4}(-(0[1-9]|1[0-2]))?$'),
   appointments integer not null default 0 check (appointments >= 0),
   clients      integer not null default 0 check (clients >= 0),
   partners     integer not null default 0 check (partners >= 0),
@@ -182,18 +205,26 @@ create table public.goals (
   updated_at   timestamptz not null,
   device_id    text not null check (char_length(device_id) <= 64),
   received_at  timestamptz not null default now(),
-  primary key (user_id, month)
+  primary key (user_id, period)
 );
 
+-- Wochen- und Monatsrückblicke, verschlüsselt wie die Kontakte.
 create table public.reflections (
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  period      text not null check (char_length(period) between 1 and 20),
-  body        text not null default '' check (char_length(body) <= 20000),
+  -- "2026-W49" für eine Woche, "M2026-12" für einen Monat.
+  period      text not null check (period ~ '^([0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])|M[0-9]{4}-(0[1-9]|1[0-2]))$'),
+  key_id      uuid not null,
+  iv          text check (private.is_iv(iv)),
+  ciphertext  text check (private.is_ciphertext(ciphertext, 120000)),
   deleted     boolean not null default false,
   updated_at  timestamptz not null,
   device_id   text not null check (char_length(device_id) <= 64),
   received_at timestamptz not null default now(),
-  primary key (user_id, period)
+  primary key (user_id, period),
+  constraint reflections_inhalt check (
+    (deleted and iv is null and ciphertext is null)
+    or (not deleted and iv is not null and ciphertext is not null)
+  )
 );
 
 -- ---------- Abgleich: Stempel, Reihenfolge, Lesezeiger ----------

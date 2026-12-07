@@ -17,8 +17,9 @@ end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'A', false) \gset
 
-insert into public.days (day, counts, appointments, revenue, note, updated_at, device_id)
-values ('2026-12-06', '{"online": 3, "calls": 1}', '{"online": 1}', 1200, 'Rückruf Montag', '2026-12-06T10:00:00Z', 'gerät-a');
+insert into public.days (day, counts, appointments, revenue, note_key_id, note_iv, note_ct, updated_at, device_id)
+values ('2026-12-06', '{"online": 3, "calls": 1}', '{"online": 1}', 1200,
+        :'K1', 'BBBBBBBBBBBBBBBB', 'UvxjrWRJKqM=', '2026-12-06T10:00:00Z', 'gerät-a');
 
 do $$ begin
   assert (select count(*) from public.days) = 1, 'A sieht den eigenen Tag';
@@ -75,6 +76,22 @@ begin
     exception when check_violation then null;
     end;
   end loop;
+end $$;
+
+-- Tagesnotizen nur als Chiffrat, und nur vollständig.
+do $$ begin
+  begin
+    insert into public.days (day, note_key_id, note_iv, note_ct, updated_at, device_id)
+    values ('2026-12-09', '11111111-1111-4111-8111-111111111111', 'Rückruf Montag', 'bei Erika', now(), 'gerät-a');
+    raise exception 'FEHLER: Tagesnotiz im Klartext angenommen';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.days (day, note_iv, note_ct, updated_at, device_id)
+    values ('2026-12-09', 'BBBBBBBBBBBBBBBB', 'UvxjrWRJKqM=', now(), 'gerät-a');
+    raise exception 'FEHLER: Tagesnotiz ohne Schlüsselkennung angenommen';
+  exception when check_violation then null;
+  end;
 end $$;
 
 -- Löschen ist für Nutzer nicht vorgesehen, nur Grabsteine.
@@ -135,9 +152,36 @@ do $$ begin
   end;
 end $$;
 
--- Ziele, Reflexionen, Aufgaben: eigene Zeilen gehen.
-insert into public.goals (month, appointments, updated_at, device_id) values ('2026-12', 20, now(), 'gerät-a');
-insert into public.reflections (period, body, updated_at, device_id) values ('2026-W49', 'Gute Woche', now(), 'gerät-a');
+-- Ziele für Monat und Jahr, Rückblicke nur als Chiffrat, Aufgaben: eigene Zeilen gehen.
+insert into public.goals (period, appointments, updated_at, device_id)
+values ('2026-12', 20, now(), 'gerät-a'), ('2026', 200, now(), 'gerät-a');
+insert into public.reflections (period, key_id, iv, ciphertext, updated_at, device_id)
+values ('2026-W49', :'K1', 'CCCCCCCCCCCCCCCC', 'R3V0ZSBXb2NoZQ==', now(), 'gerät-a'),
+       ('M2026-12', :'K1', 'DDDDDDDDDDDDDDDD', 'TW9uYXQ=', now(), 'gerät-a');
+do $$ begin
+  begin
+    insert into public.goals (period, updated_at, device_id) values ('Dezember', now(), 'gerät-a');
+    raise exception 'FEHLER: Ziel mit unbekanntem Zeitraum angenommen';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.reflections (period, key_id, iv, ciphertext, updated_at, device_id)
+    values ('2026-W50', '11111111-1111-4111-8111-111111111111', 'Gute Woche', 'viel geschafft', now(), 'gerät-a');
+    raise exception 'FEHLER: Rückblick im Klartext angenommen';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.reflections (period, key_id, iv, ciphertext, updated_at, device_id)
+    values ('2026-W54', '11111111-1111-4111-8111-111111111111', 'CCCCCCCCCCCCCCCC', 'eA==', now(), 'gerät-a');
+    raise exception 'FEHLER: Rückblick für eine Woche 54 angenommen';
+  exception when check_violation then null;
+  end;
+end $$;
+update public.reflections set deleted = true, iv = null, ciphertext = null, updated_at = now() + interval '1 second'
+where period = 'M2026-12';
+do $$ begin
+  assert (select deleted and ciphertext is null from public.reflections where period = 'M2026-12'), 'Grabstein für einen Rückblick';
+end $$;
 insert into public.task_versions (task_id, valid_from, position, name, kind, target, category, area, weight, updated_at, device_id)
 values ('online', '1900-01-01', 0, 'Online-Akquise', 'count', 10, 'business', 'input', 2, now(), 'gerät-a'),
        ('online', '2026-12-06', 0, 'Online-Akquise', 'count', 5, 'business', 'input', 2, now(), 'gerät-a');
@@ -155,7 +199,7 @@ do $$ begin
     'B sieht keine Ziele, Reflexionen oder Aufgaben von A';
   assert (select count(*) from public.profiles) = 1, 'B sieht nur das eigene Profil';
 end $$;
-update public.days set note = 'überschrieben', updated_at = now() where true;
+update public.days set note_ct = 'AAAA', updated_at = now() where true;
 update public.profiles set display_name = 'B', updated_at = now() where user_id = '00000000-0000-4000-8000-00000000000a';
 
 -- ===== nicht angemeldet =====
@@ -183,7 +227,7 @@ update public.subscriptions set tier = 'plus' where user_id = :'A';
 -- ===== Nachkontrolle als Superuser =====
 reset role;
 do $$ begin
-  assert (select note from public.days where day = '2026-12-06') = 'Rückruf Montag', 'B konnte den Tag von A nicht ändern';
+  assert (select note_ct from public.days where day = '2026-12-06') = 'UvxjrWRJKqM=', 'B konnte den Tag von A nicht ändern';
   assert (select display_name from public.profiles where user_id = '00000000-0000-4000-8000-00000000000a') is null,
     'B konnte das Profil von A nicht ändern';
   assert (select tier from public.subscriptions where user_id = '00000000-0000-4000-8000-00000000000a') = 'plus',
