@@ -268,6 +268,8 @@ export function Radar({ axes, series }: { axes: string[]; series: { vals: (numbe
 export function YearHeatmap(props: {
   year: number;
   today: DateStr;
+  /** Name der Übersicht für Bildschirmleser; Standard „Disziplin <Jahr>“ */
+  label?: string;
   cell: (d: DateStr) => { level: 0 | 1 | 2 | 3 | 4 | 5; rest: boolean; text: string };
   onPick: (d: DateStr) => void;
 }) {
@@ -287,7 +289,7 @@ export function YearHeatmap(props: {
   }
   return (
     <div style={{ position: "relative" }} onMouseLeave={() => setTip(null)}>
-      <div className="hm" role="grid" aria-label={`Disziplin ${props.year}`}>
+      <div className="hm" role="grid" aria-label={props.label ?? `Disziplin ${props.year}`}>
         {weeks.map((w) => (
           <div className="hmw" key={w[0]} role="row">
             {w.map((day) => {
@@ -338,6 +340,8 @@ export function MonthCalendar(props: {
   today: DateStr;
   cell: (d: DateStr) => { level: 0 | 1 | 2 | 3 | 4 | 5; rest: boolean; text: string };
   onPick: (d: DateStr) => void;
+  /** Wovon der Kalender handelt, für Bildschirmleser; Standard „Disziplin“ */
+  label?: string;
 }) {
   const now = parseDate(props.today);
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
@@ -358,7 +362,7 @@ export function MonthCalendar(props: {
         <b aria-live="polite">{title}</b>
         <button type="button" className="btn sec sm" aria-label="Folgemonat" disabled={isCurrent} onClick={() => shift(1)}>›</button>
       </div>
-      <div className="mcal-g" role="group" aria-label={`Disziplin ${title}`}>
+      <div className="mcal-g" role="group" aria-label={`${props.label ?? "Disziplin"} ${title}`}>
         {WEEKDAYS.map((w) => (
           <span key={w} className="mcal-wd" aria-hidden="true">{w}</span>
         ))}

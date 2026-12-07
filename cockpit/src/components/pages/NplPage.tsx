@@ -1,21 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import {
   POTENTIALS, PRIORITIES, PROXIMITY, STATUSES, stageOf, statusName,
   type PotentialId, type PriorityId, type StatusId,
 } from "@/lib/domain/catalog";
+import { toCsv } from "@/lib/domain/briefing";
 import {
-  dueFollowUps, filterContacts, isFiltered, KANBAN, liveContacts, markContacted, nameKey, overdueFollowUps,
-  QUICK_FILTERS, scheduleFollowUp, setStatus, todayList, todayReason, type Contact, type QuickFilter,
+  autoPriority, autoPriorityWhy, contactsCsvRows, dueFollowUps, duplicateIds, duplicatesOf, filterContacts, followAutoPriority,
+  isFiltered, KANBAN, liveContacts, markContacted, nameKey, overdueFollowUps, QUICK_FILTERS, scheduleFollowUp, setStatus, setStop,
+  suggestFollowUp, todayList, todayReason, type Contact, type QuickFilter,
 } from "@/lib/domain/contacts";
 import { addDays, fmtShort, type DateStr } from "@/lib/domain/dates";
 import { num } from "@/lib/domain/format";
 import { NPL_GOAL } from "@/lib/domain/insights";
 import { parseContacts, type ParsedContact } from "@/lib/domain/phonebook";
+import { saveText } from "@/lib/download";
+import type { PlanId } from "@/lib/plans/config";
+import { getUpgradePlan, type LimitState } from "@/lib/plans/entitlements";
 import { useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import { resetNplFilter, setNplUi, useNplUi, type NplUi } from "@/lib/store/npl-ui";
+import { dropQueryParams, useQueryParam } from "@/lib/url";
+import { LimitMeter, Locked, LOCK_ICON, upgradeHref, useFeature, useLimit } from "../plan/Gate";
 import { DateField, Empty, Kpi, NoteField, TextField } from "../ui";
 import { Skeleton } from "../Skeleton";
 
@@ -41,10 +49,36 @@ export default function NplPage() {
   const s = useStore();
   const today = useToday();
   const ui = useNplUi();
+  const count = s ? s.state.data.contacts.length : 0;
+  const limit = useLimit("contacts", count);
+  const kanbanOk = useFeature("crm.kanban");
+  const importOk = useFeature("crm.import");
+  const askedId = useQueryParam("c");
+  const askedNew = useQueryParam("neu");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [handled, setHandled] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
   const [paging, setPaging] = useState({ sig: "", n: PAGE });
+  const nameRef = useRef<HTMLInputElement>(null);
+  const ready = Boolean(s && today);
+
+  // Kontakt aus der Adresse öffnen (Befehlspalette, Dashboard, Briefing): /cockpit/npl?c=…
+  if (askedId !== handled) {
+    setHandled(askedId);
+    if (askedId) setOpenId(askedId);
+  }
+  useEffect(() => {
+    if (askedId) dropQueryParams("c");
+  }, [askedId]);
+  // Neuer Kontakt per Taste N oder Befehlspalette: /cockpit/npl?neu=1
+  useEffect(() => {
+    if (!askedNew || !ready) return;
+    nameRef.current?.focus();
+    nameRef.current?.scrollIntoView({ block: "center" });
+    dropQueryParams("neu");
+  }, [askedNew, ready]);
+
   if (!s || !today) return <Skeleton />;
 
   const all = s.state.data.contacts;
@@ -59,8 +93,9 @@ export default function NplPage() {
   // Neue Filter zeigen wieder die erste Seite.
   const sig = JSON.stringify([ui.q, ui.potential, ui.priority, ui.status, ui.only]);
   if (paging.sig !== sig) setPaging({ sig, n: PAGE });
-  const limit = paging.sig === sig ? paging.n : PAGE;
+  const shown = paging.sig === sig ? paging.n : PAGE;
   const open = openId ? all.find((c) => c.id === openId) : undefined;
+  const dups = duplicateIds(all);
 
   return (
     <>
@@ -73,13 +108,13 @@ export default function NplPage() {
         <Kpi label="Follow-ups fällig" value={num(due)} sub={overdue ? `${num(overdue)} davon überfällig` : "nichts überfällig"} />
         <Kpi label="Top 25 Vertriebspartner" value={`${num(partners)} / ${TOP_PARTNERS}`} progress={Math.min(partners / TOP_PARTNERS, 1)} />
         <Kpi label="Top 50 Mandanten" value={`${num(clients)} / ${TOP_CLIENTS}`} progress={Math.min(clients / TOP_CLIENTS, 1)} />
-        <Kpi label="Gewonnen" value={num(won)} sub={`aus ${contacts1(live.length)} ohne „Kein Interesse“`} />
+        <Kpi label="Gewonnen" value={num(won)} sub={`aus ${contacts1(live.length)} ohne „Kein Interesse“ und Kontaktstopp`} />
       </div>
 
       <section className="card" style={{ marginTop: 14 }}>
         <div className="ch">
           <h2>Wen sollte ich heute kontaktieren?</h2>
-          <div className="sub">Nach Priorität, fälliger Wiedervorlage und Stillstand. Ohne „Kein Interesse“ und ohne Gewonnene.</div>
+          <div className="sub">Nach Priorität, fälliger Wiedervorlage und Stillstand. Ohne „Kein Interesse“, Kontaktstopp und Gewonnene.</div>
         </div>
         {suggestions.length ? (
           <div className="chips">
@@ -109,18 +144,35 @@ export default function NplPage() {
           <div className="seg" role="group" aria-label="Ansicht">
             {(["table", "kanban"] as const).map((v) => (
               <button key={v} type="button" aria-pressed={ui.view === v} onClick={() => setNplUi({ view: v })}>
+                {v === "kanban" && kanbanOk === false && LOCK_ICON}
                 {v === "table" ? "Tabelle" : "Kanban"}
               </button>
             ))}
           </div>
-          <button type="button" className="btn sec sm" onClick={() => setImporting(true)}>Importieren</button>
+          {importOk === false ? (
+            <Link className="btn sec sm" href={upgradeHref("crm.import", getUpgradePlan("crm.import"))}>{LOCK_ICON} Importieren</Link>
+          ) : (
+            <button type="button" className="btn sec sm" onClick={() => setImporting(true)}>Importieren</button>
+          )}
+          <button
+            type="button" className="btn sec sm" disabled={!rows.length}
+            onClick={async () => {
+              const r = await saveText(`namensliste-${today}.csv`, toCsv(contactsCsvRows(rows)), "text/csv;charset=utf-8");
+              const what = rows.length === all.length ? contacts1(rows.length) : `${contacts1(rows.length)} (aktuelle Filter)`;
+              setNotice(r === "saved" ? `${what} als CSV gespeichert.` : r === "copied" ? `${what} als CSV in die Zwischenablage kopiert.` : "Export nicht möglich.");
+            }}
+          >
+            CSV-Export
+          </button>
         </div>
 
         <QuickAdd
+          inputRef={nameRef} limit={limit}
           onAdded={(name, duplicate) =>
             setNotice(duplicate ? `„${name}“ steht jetzt in der Liste. Den Namen gab es schon einmal.` : `„${name}“ steht jetzt in der Liste.`)}
           names={all}
         />
+        <LimitMeter resource="contacts" usage={all.length} className="npl-limit" />
         {notice && <p role="status" className="tiny npl-msg">{notice}</p>}
 
         <Filters ui={ui} />
@@ -132,16 +184,18 @@ export default function NplPage() {
             <Empty title="Noch keine Kontakte">Trag Namen oben ein oder importier dein Telefonbuch. Ziel sind mindestens {NPL_GOAL}.</Empty>
           )
         ) : ui.view === "kanban" ? (
-          <Kanban rows={rows} today={today} onOpen={setOpenId} />
+          <Locked feature="crm.kanban" title="Kanban-Ansicht" preview={<KanbanDemo />}>
+            <Kanban rows={rows} today={today} onOpen={setOpenId} />
+          </Locked>
         ) : (
           <>
-            <ContactTable rows={rows.slice(0, limit)} today={today} onOpen={setOpenId} />
-            {rows.length > limit && (
+            <ContactTable rows={rows.slice(0, shown)} dups={dups} today={today} onOpen={setOpenId} />
+            {rows.length > shown && (
               <div style={{ padding: "12px 14px" }}>
-                <button type="button" className="btn sec sm" onClick={() => setPaging({ sig, n: limit + PAGE })}>
-                  Weitere {num(Math.min(PAGE, rows.length - limit))} anzeigen
+                <button type="button" className="btn sec sm" onClick={() => setPaging({ sig, n: shown + PAGE })}>
+                  Weitere {num(Math.min(PAGE, rows.length - shown))} anzeigen
                 </button>
-                <span className="tiny muted" style={{ marginLeft: 10 }}>{num(rows.length - limit)} noch nicht angezeigt</span>
+                <span className="tiny muted" style={{ marginLeft: 10 }}>{num(rows.length - shown)} noch nicht angezeigt</span>
               </div>
             )}
           </>
@@ -150,7 +204,8 @@ export default function NplPage() {
 
       {open && (
         <ContactDialog
-          key={open.id} contact={open} today={today}
+          key={open.id} contact={open} today={today} all={all}
+          onOpen={setOpenId}
           onClose={() => setOpenId(null)}
           onDeleted={(name) => {
             setOpenId(null);
@@ -160,7 +215,8 @@ export default function NplPage() {
       )}
       {importing && (
         <ImportDialog
-          contacts={all}
+          contacts={all} left={limit?.limit === null || !limit ? null : Math.max(0, limit.limit - all.length)}
+          upgrade={limit?.upgrade ?? null}
           onClose={() => setImporting(false)}
           onDone={(n) => {
             setImporting(false);
@@ -173,12 +229,20 @@ export default function NplPage() {
 }
 
 /** Schnellerfassung: Enter speichert und springt zurück ins Namensfeld. */
-function QuickAdd({ names, onAdded }: { names: readonly Contact[]; onAdded: (name: string, duplicate: boolean) => void }) {
+function QuickAdd(props: {
+  names: readonly Contact[];
+  inputRef: RefObject<HTMLInputElement | null>;
+  limit: LimitState | null;
+  onAdded: (name: string, duplicate: boolean) => void;
+}) {
+  const { names, onAdded, inputRef: nameRef } = props;
   const [name, setName] = useState("");
   const [reach, setReach] = useState("");
-  const nameRef = useRef<HTMLInputElement>(null);
+  // Grenze des Tarifs: Bestehende Kontakte bleiben, nur Neuanlagen ruhen.
+  const blocked = props.limit !== null && !props.limit.canCreate;
   const commit = () => {
     const n = name.trim();
+    if (blocked) return;
     if (!n) {
       nameRef.current?.focus();
       return;
@@ -199,15 +263,15 @@ function QuickAdd({ names, onAdded }: { names: readonly Contact[]; onAdded: (nam
   return (
     <div className="qadd">
       <input
-        ref={nameRef} type="text" placeholder="Name" aria-label="Name" maxLength={120}
+        ref={nameRef} type="text" placeholder="Name" aria-label="Name" maxLength={120} disabled={blocked}
         value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onKey}
       />
       <input
-        type="text" placeholder="Telefon oder @profil" aria-label="Kontaktmöglichkeit" maxLength={200}
+        type="text" placeholder="Telefon oder @profil" aria-label="Kontaktmöglichkeit" maxLength={200} disabled={blocked}
         value={reach} onChange={(e) => setReach(e.target.value)} onKeyDown={onKey}
       />
-      <button type="button" className="btn" onClick={commit}>Hinzufügen</button>
-      <span className="tiny muted">Enter speichert und springt zurück zum Namen.</span>
+      <button type="button" className="btn" onClick={commit} disabled={blocked}>Hinzufügen</button>
+      <span className="tiny muted">{blocked ? "Neue Kontakte ruhen, bis du unter der Grenze bist oder deinen Tarif erweiterst." : "Enter speichert und springt zurück zum Namen."}</span>
     </div>
   );
 }
@@ -239,39 +303,41 @@ function Filters({ ui }: { ui: NplUi }) {
   );
 }
 
-function ContactTable({ rows, today, onOpen }: { rows: readonly Contact[]; today: DateStr; onOpen: (id: string) => void }) {
+/** Die Liste zeigt sieben Spalten; alles Weitere steht im Kontakt. */
+function ContactTable({ rows, dups, today, onOpen }: { rows: readonly Contact[]; dups: Set<string>; today: DateStr; onOpen: (id: string) => void }) {
   return (
     <div className="scroll">
       <table className="npl">
         <thead>
           <tr>
             <th>Name</th>
-            <th>Kontakt</th>
+            <th>Kontaktmöglichkeit</th>
             <th>Potenzial</th>
-            <th>Nähe</th>
             <th>Priorität</th>
             <th>Status</th>
-            <th>Letzter Kontakt</th>
-            <th>Nächster Schritt</th>
+            <th>Nächste Aktion</th>
             <th>Follow-up</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((c) => {
-            const late = Boolean(c.followUp) && c.followUp < today && c.status !== "nein";
+            const late = Boolean(c.followUp) && c.followUp < today && c.status !== "nein" && !c.stop;
             return (
-              <tr key={c.id}>
+              <tr key={c.id} className={c.stop ? "stopped" : undefined}>
                 <td>
                   <button type="button" className="nmbtn" onClick={() => onOpen(c.id)}>{shownName(c)}</button>
                   {c.topPartner && <span className="pill au" title="Top 25 Vertriebspartner">VP25</span>}
                   {c.topClient && <span className="pill t" title="Top 50 Mandanten">M50</span>}
+                  {dups.has(c.id) && <span className="pill w" title="Gleicher Name oder gleiche Kontaktmöglichkeit wie ein anderer Eintrag">doppelt?</span>}
                 </td>
                 <td className="tiny">{c.reach || "–"}</td>
                 <td className="tiny">{potentialName(c.potential)}</td>
-                <td className="tiny">{c.proximity || "–"}</td>
                 <td><span className={c.priority === "hoch" ? "pill au" : "pill n"}>{priorityName(c.priority)}</span></td>
-                <td><span className={statusPill(c.status)}>{statusName(c.status)}</span></td>
-                <td className="tiny">{c.lastContact ? fmtShort(c.lastContact) : "–"}</td>
+                <td>
+                  {c.stop
+                    ? <span className="pill c" title={c.stopSince ? `seit ${fmtShort(c.stopSince)}` : undefined}>Kontaktstopp</span>
+                    : <span className={statusPill(c.status)}>{statusName(c.status)}</span>}
+                </td>
                 <td className="tiny clip">{c.nextStep || "–"}</td>
                 <td className={`tiny${late ? " late" : ""}`}>
                   {c.followUp ? fmtShort(c.followUp) : "–"}
@@ -323,6 +389,20 @@ function Kanban({ rows, today, onOpen }: { rows: readonly Contact[]; today: Date
   );
 }
 
+/** Beispielansicht für gesperrtes Kanban, ohne echte Namen. */
+function KanbanDemo() {
+  return (
+    <div className="kan demo" aria-hidden="true">
+      {["Neu", "Im Gespräch", "Termin"].map((t, i) => (
+        <div key={t} className="kcol">
+          <h3>{t}<em>{3 - i}</em></h3>
+          {Array.from({ length: 3 - i }, (_, k) => <div key={k} className="kc"><b>Beispiel {k + 1}</b><span>Nächster Schritt</span></div>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Select(props: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) {
   return (
     <label className="fl">
@@ -335,10 +415,17 @@ function Select(props: { label: string; value: string; options: readonly (readon
 }
 
 /** Kontakt bearbeiten. Jede Änderung wird sofort gespeichert, Texte beim Verlassen des Felds. */
-function ContactDialog(props: { contact: Contact; today: DateStr; onClose: () => void; onDeleted: (name: string) => void }) {
+function ContactDialog(props: {
+  contact: Contact; today: DateStr; all: readonly Contact[];
+  onOpen: (id: string) => void; onClose: () => void; onDeleted: (name: string) => void;
+}) {
   const { contact: c, today } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const [confirming, setConfirming] = useState(false);
+  const smart = useFeature("followups.advanced");
+  const suggestion = suggestFollowUp(c, today);
+  const auto = autoPriority(c);
+  const twins = duplicatesOf(c, props.all);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -361,18 +448,33 @@ function ContactDialog(props: { contact: Contact; today: DateStr; onClose: () =>
         <div className="wide">
           <TextField label="Kontaktmöglichkeit" value={c.reach} placeholder="Telefon oder @profil" onCommit={field("reach")} />
         </div>
+        {twins.length > 0 && (
+          <div className="wide notice dup-note" role="status">
+            <span>Möglicherweise doppelt:</span>
+            {twins.slice(0, 3).map((t) => (
+              <button key={t.id} type="button" className="btn sec sm" onClick={() => props.onOpen(t.id)}>{shownName(t)} öffnen</button>
+            ))}
+          </div>
+        )}
         <Select
           label="Potenzial" value={c.potential} options={POTENTIALS.map((p) => [p.id, p.name] as const)}
-          onChange={(v) => field("potential")(v as PotentialId)}
+          onChange={(v) => up((x) => followAutoPriority(x, { ...x, potential: v as PotentialId }))}
         />
         <Select
           label="Kontaktnähe" value={c.proximity} options={[["", "–"], ...PROXIMITY.map((n) => [n, n] as const)]}
-          onChange={(v) => field("proximity")(v as Contact["proximity"])}
+          onChange={(v) => up((x) => followAutoPriority(x, { ...x, proximity: v as Contact["proximity"] }))}
         />
-        <Select
-          label="Priorität" value={c.priority} options={PRIORITIES.map((p) => [p.id, p.name] as const)}
-          onChange={(v) => field("priority")(v as PriorityId)}
-        />
+        <div>
+          <Select
+            label="Priorität" value={c.priority} options={PRIORITIES.map((p) => [p.id, p.name] as const)}
+            onChange={(v) => field("priority")(v as PriorityId)}
+          />
+          <p className="mini muted auto-prio">
+            {auto === c.priority
+              ? `Passt zum Vorschlag (${autoPriorityWhy(c)}).`
+              : <>Vorschlag: {priorityName(auto)} ({autoPriorityWhy(c)}). <button type="button" className="linkbtn" onClick={() => field("priority")(auto)}>Übernehmen</button></>}
+          </p>
+        </div>
         <Select
           label="Status" value={c.status} options={STATUSES.map((st) => [st.id, st.name] as const)}
           onChange={(v) => up((x) => setStatus(x, v as StatusId, today))}
@@ -387,16 +489,48 @@ function ContactDialog(props: { contact: Contact; today: DateStr; onClose: () =>
           <NoteField id="cd-note" label="Notizen" initial={c.note} onSave={(v) => up((x) => (x.note === v ? x : { ...x, note: v }))} />
         </div>
 
+        {!c.stop && (
+          <div className="wide">
+            {smart === false ? (
+              <Locked feature="followups.advanced" compact title="Wiedervorlage-Vorschlag"><span /></Locked>
+            ) : suggestion && smart ? (
+              <div className="fu-suggest">
+                <span>
+                  <b>Vorschlag: {fmtShort(suggestion.date)}</b> (in {suggestion.days} {suggestion.days === 1 ? "Tag" : "Tagen"}). {suggestion.why}
+                </span>
+                <button
+                  type="button" className="btn sec sm" disabled={c.followUp === suggestion.date}
+                  onClick={() => up((x) => scheduleFollowUp(x, suggestion.date, today))}
+                >
+                  {c.followUp === suggestion.date ? "Übernommen" : "Übernehmen"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        )}
+
         <div className="wide qact" role="group" aria-label="Schnellaktionen">
-          <button type="button" className="btn sec sm" onClick={() => up((x) => markContacted(x, today))}>Heute kontaktiert</button>
-          <button type="button" className="btn sec sm" onClick={() => up((x) => scheduleFollowUp(x, addDays(today, 7), today))}>In 7 Tagen wieder</button>
-          <button type="button" className="btn sec sm" onClick={() => up((x) => scheduleFollowUp(x, addDays(today, 30), today))}>In 30 Tagen wieder</button>
-          <button type="button" className="btn gold sm" disabled={c.status === "termin"} onClick={() => up((x) => setStatus(x, "termin", today))}>
+          <button type="button" className="btn sec sm" disabled={c.stop} onClick={() => up((x) => markContacted(x, today))}>Heute kontaktiert</button>
+          <button type="button" className="btn sec sm" disabled={c.stop} onClick={() => up((x) => scheduleFollowUp(x, addDays(today, 7), today))}>In 7 Tagen wieder</button>
+          <button type="button" className="btn sec sm" disabled={c.stop} onClick={() => up((x) => scheduleFollowUp(x, addDays(today, 30), today))}>In 30 Tagen wieder</button>
+          <button type="button" className="btn gold sm" disabled={c.stop || c.status === "termin"} onClick={() => up((x) => setStatus(x, "termin", today))}>
             Termin vereinbart
           </button>
-          <button type="button" className="btn gold sm" disabled={c.status === "gewonnen"} onClick={() => up((x) => setStatus(x, "gewonnen", today))}>
+          <button type="button" className="btn gold sm" disabled={c.stop || c.status === "gewonnen"} onClick={() => up((x) => setStatus(x, "gewonnen", today))}>
             Gewonnen
           </button>
+        </div>
+
+        <div className={`wide stopbox${c.stop ? " on" : ""}`}>
+          <label className="ck">
+            <input type="checkbox" checked={c.stop} onChange={(e) => up((x) => setStop(x, e.target.checked, today))} />
+            Kontaktstopp
+          </label>
+          <span className="mini muted">
+            {c.stop
+              ? `Seit ${c.stopSince ? fmtShort(c.stopSince) : "unbekannt"}: nicht mehr ansprechen. Erscheint in keinem Vorschlag und keiner Wiedervorlage; die Daten bleiben, bis du den Kontakt löschst.`
+              : "Für Menschen, die nicht mehr angesprochen werden möchten. Respektiere das, auch wenn das Potenzial hoch ist."}
+          </span>
         </div>
 
         <div className="wide qact">
@@ -457,7 +591,9 @@ function ContactDialog(props: { contact: Contact; today: DateStr; onClose: () =>
 /** Größer ist fast immer ein Export mit Fotos. */
 const MAX_FILE = 20 * 1024 * 1024;
 
-function ImportDialog(props: { contacts: readonly Contact[]; onClose: () => void; onDone: (n: number) => void }) {
+function ImportDialog(props: {
+  contacts: readonly Contact[]; left: number | null; upgrade: PlanId | null; onClose: () => void; onDone: (n: number) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
@@ -470,6 +606,8 @@ function ImportDialog(props: { contacts: readonly Contact[]; onClose: () => void
   const have = new Set(props.contacts.map((c) => nameKey(c.name)));
   const fresh = preview ? preview.rows.filter((r) => !have.has(nameKey(r.name))) : [];
   const known = preview ? preview.rows.length - fresh.length : 0;
+  // Tarifgrenze: übernommen werden höchstens so viele, wie noch frei sind.
+  const take = props.left === null ? fresh.length : Math.min(fresh.length, props.left);
 
   const show = (rows: ParsedContact[], source: string) => {
     if (!rows.length) {
@@ -545,9 +683,19 @@ function ImportDialog(props: { contacts: readonly Contact[]; onClose: () => void
                   {fresh.slice(0, 12).map((r, i) => <li key={`${r.name}-${i}`}>{r.name}</li>)}
                   {fresh.length > 12 && <li>… und {num(fresh.length - 12)} weitere</li>}
                 </ul>
-                <button type="button" className="btn" onClick={() => props.onDone(store.importContacts(fresh))}>
-                  {contacts1(fresh.length)} übernehmen
-                </button>
+                {take < fresh.length && (
+                  <p className="tiny limit-t">
+                    {take
+                      ? `Dein Tarif erlaubt noch ${contacts1(take)}. Übernommen werden die ersten ${num(take)} der Liste.`
+                      : "Dein Tarif erlaubt keine weiteren Kontakte. Bestehende bleiben, für neue brauchst du einen höheren Tarif."}
+                    {props.upgrade && <>{" "}<Link href={upgradeHref(null, props.upgrade)}>Tarife ansehen</Link></>}
+                  </p>
+                )}
+                {take > 0 && (
+                  <button type="button" className="btn" onClick={() => props.onDone(store.importContacts(fresh, take))}>
+                    {take < fresh.length ? `${num(take)} von ${num(fresh.length)} übernehmen` : `${contacts1(fresh.length)} übernehmen`}
+                  </button>
+                )}
               </>
             )}
           </div>

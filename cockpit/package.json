@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "test:db": "bash supabase/tests/run.sh",
-    "preview:build": "node --no-warnings preview/build.mjs"
+    "preview:build": "node --no-warnings preview/build.mjs",
+    "key:entitlements": "node scripts/entitlement-key.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.1",

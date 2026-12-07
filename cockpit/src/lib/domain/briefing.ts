@@ -5,9 +5,9 @@
 import { CHANNELS } from "./catalog";
 import { dueFollowUps, overdueFollowUps, todayList, todayReason, type Contact } from "./contacts";
 import { addDays, fmtShort, monthKey, parseDate, range, MONTHS, type DateStr } from "./dates";
-import { eur, num, pct } from "./format";
+import { eur, num, num1, pct } from "./format";
 import {
-  channelSuccess, forecastMonth, negativeTrends, records, scores, type Forecast, type PersonalRecord, type Scores,
+  channelSuccess, fmtPerDay, forecastMonth, negativeTrends, records, scores, type Forecast, type PersonalRecord, type Scores,
 } from "./intelligence";
 import { countOf, dayPerf, isRest, perfOver, sumActivity, sumOutcome, type Ledger } from "./performance";
 import { monthDates, prevDates, spanDates } from "./periods";
@@ -68,7 +68,7 @@ export function briefing(L: Ledger, contacts: readonly Contact[], goals: Goals, 
   const behind = forecast.filter((f) => !f.onTrack).sort((a, b) => b.perDayNeeded / b.goal - a.perDayNeeded / a.goal)[0];
   if (behind) {
     const fmt = behind.key === "revenue" ? eur : num;
-    cand.push({ id: `goal-${behind.key}`, title: `${behind.label}: Tempo erhöhen`, why: `${fmt(behind.actual)} von ${fmt(behind.goal)}; nötig ${fmt(Math.ceil(behind.perDayNeeded * 10) / 10)} pro Tag bis Monatsende`, href: "/cockpit/ziele", score: 65 });
+    cand.push({ id: `goal-${behind.key}`, title: `${behind.label}: Tempo erhöhen`, why: `${fmt(behind.actual)} von ${fmt(behind.goal)}; nötig ${fmtPerDay(behind.key, behind.perDayNeeded, true)} pro Tag bis Monatsende`, href: "/cockpit/ziele", score: 65 });
   }
   const top = key.find((k) => k.c.potential !== "offen" && (k.c.priority === "hoch" || k.c.topClient || k.c.topPartner));
   if (top) cand.push({ id: `contact-${top.c.id}`, title: `${top.c.name} kontaktieren`, why: top.reason, href: "/cockpit/npl", score: 60 });
@@ -196,10 +196,10 @@ export function report(L: Ledger, contacts: readonly Contact[], goals: Goals, ki
   const q = quotas(L.days, contacts, until);
   if (q.terminierung.v != null && q.terminierung.v > 0) {
     const extra = Math.max(10, Math.round(ac.total * 0.2));
-    potential.push(`Mit deiner Terminierungsquote von ${pct(q.terminierung.v)} (${num(q.terminierung.a)} Termine aus ${num(q.terminierung.b ?? 0)} Versuchen) bringen ${num(extra)} Kontaktversuche mehr rechnerisch ${num(Math.round(extra * q.terminierung.v * 10) / 10)} zusätzliche Termine.`);
+    potential.push(`Mit deiner Terminierungsquote von ${pct(q.terminierung.v)} (${num(q.terminierung.a)} Termine aus ${num(q.terminierung.b ?? 0)} Versuchen) bringen ${num(extra)} Kontaktversuche mehr rechnerisch ${num1(extra * q.terminierung.v)} zusätzliche Termine.`);
   }
   const best = channelSuccess(L, dates[dates.length - 1] < today ? dates[dates.length - 1] : today).filter((c) => c.per100 != null);
-  if (best.length) potential.push(`Stärkster Kanal der letzten 90 Tage: ${best[0].name} mit ${num(Math.round((best[0].per100 ?? 0) * 10) / 10)} Terminen je 100 Versuche.`);
+  if (best.length) potential.push(`Stärkster Kanal der letzten 90 Tage: ${best[0].name} mit ${num1(best[0].per100 ?? 0)} Terminen je 100 Versuche.`);
   const od = overdueFollowUps(contacts, today).length;
   if (od) potential.push(`${num(od)} überfällige Wiedervorlagen warten. Jede davon ist ein schon warmer Kontakt.`);
   const restDays = until.filter((d) => isRest(L.days, d)).length;

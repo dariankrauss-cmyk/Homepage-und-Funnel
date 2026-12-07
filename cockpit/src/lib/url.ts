@@ -15,6 +15,30 @@ export function queryParams(): URLSearchParams {
   return new URLSearchParams(window.location.search);
 }
 
+/**
+ * Entfernt Abfrageparameter aus der Adresse, ohne neu zu laden; etwa ?c=…,
+ * nachdem der Kontakt geöffnet ist. Zurück führt dann nicht erneut dorthin.
+ */
+export function dropQueryParams(...names: string[]) {
+  if (typeof window === "undefined") return;
+  const { pathname, search, hash } = window.location;
+  if (process.env.NEXT_PUBLIC_COCKPIT_PREVIEW === "1") {
+    const i = hash.indexOf("?");
+    if (i < 0) return;
+    const q = new URLSearchParams(hash.slice(i + 1));
+    if (!names.some((n) => q.has(n))) return;
+    names.forEach((n) => q.delete(n));
+    const rest = q.toString();
+    window.history.replaceState(window.history.state, "", `${pathname}${search}${hash.slice(0, i)}${rest ? `?${rest}` : ""}`);
+    return;
+  }
+  const q = new URLSearchParams(search);
+  if (!names.some((n) => q.has(n))) return;
+  names.forEach((n) => q.delete(n));
+  const rest = q.toString();
+  window.history.replaceState(window.history.state, "", `${pathname}${rest ? `?${rest}` : ""}${hash}`);
+}
+
 /** Springt zu einem Abschnitt der Seite, ohne die Adresse zu ändern. */
 export function scrollToSection(id: string) {
   const el = document.getElementById(id);

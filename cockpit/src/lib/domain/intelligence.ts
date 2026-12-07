@@ -9,10 +9,10 @@
  */
 import { CHANNELS, type ChannelId } from "./catalog";
 import { addDays, daysBetween, daysInMonth, monthKey, parseDate, range, ymd, type DateStr } from "./dates";
-import { eur, num, pct } from "./format";
+import { eur, num, num1, pct, pct1 } from "./format";
 import {
   countsFrom, dayPerf, isRest, outcomeOf, appointmentTotal, perfOver, STREAK_THRESHOLD, sumActivity, sumOutcome,
-  type Ledger,
+  type Days, type Ledger,
 } from "./performance";
 import { comparableDates, monthDates, spanDates } from "./periods";
 import { EMPTY_GOAL, outputPerf, type Goal, type Goals } from "./quotas";
@@ -343,6 +343,15 @@ export interface Forecast {
   def: string;
 }
 
+/**
+ * Tempo pro Tag als Text: Umsatz in vollen Euro, Stückzahlen mit einer Stelle.
+ * `up` rundet auf, wo ein Bedarf genannt wird; 0,16 Mandanten wären sonst „0“.
+ */
+export function fmtPerDay(key: GoalKey, v: number, up = false): string {
+  if (key === "revenue") return eur(up ? Math.ceil(v) : v);
+  return num1(up ? Math.ceil(v * 10 - 1e-9) / 10 : v);
+}
+
 /** Hochrechnung der Monatsziele aus dem bisherigen Tempo. */
 export function forecastMonth(L: Ledger, goals: Goals, today: DateStr): Forecast[] {
   const now = parseDate(today);
@@ -370,7 +379,7 @@ export function forecastMonth(L: Ledger, goals: Goals, today: DateStr): Forecast
       perDayNeeded: left > 0 ? missing / left : missing,
       onTrack: projected >= goal[k] || actual[k] >= goal[k],
       reachDate,
-      def: `Bisher ${fmt(actual[k])} in ${elapsed} Tagen, also ${fmt(Math.round(rate * 10) / 10)} pro Tag. Hochgerechnet auf ${dim} Tage: ${fmt(Math.round(projected))}.`,
+      def: `Bisher ${fmt(actual[k])} in ${elapsed} Tagen, also ${fmtPerDay(k, rate)} pro Tag. Hochgerechnet auf ${dim} Tage: ${fmt(Math.round(projected))}.`,
     };
   });
 }
@@ -430,8 +439,9 @@ export function suggestAssumptions(L: Ledger, contacts: readonly { maxStage: num
     revenuePerClient: oy.clients >= 3
       ? { value: Math.round(oy.revenue / oy.clients), source: "data", basis: `${eur(oy.revenue)} Umsatz aus ${num(oy.clients)} Mandanten (12 Monate)` }
       : { value: 2500, source: "default", basis: "Startwert ohne Daten. Trage deinen Durchschnitt ein." },
+    // Mandanten ohne erfassten Termin könnten die Quote über 100 % heben; mehr als jeder Termin geht nicht.
     closeRate: oq.appointments >= MIN_BASE
-      ? { value: oq.clients / oq.appointments, source: "data", basis: `${num(oq.clients)} Mandanten aus ${num(oq.appointments)} Terminen (90 Tage)` }
+      ? { value: Math.min(1, oq.clients / oq.appointments), source: "data", basis: `${num(oq.clients)} Mandanten aus ${num(oq.appointments)} Terminen (90 Tage)` }
       : { value: 0.25, source: "default", basis: "Startwert ohne Daten: jeder vierte Termin wird Mandant." },
     apptPerTalk: talks >= MIN_BASE
       ? { value: appts / talks, source: "data", basis: `${num(appts)} Termine aus ${num(talks)} Gesprächen (Namensliste)` }
@@ -449,10 +459,12 @@ export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult 
   const t = input.apptPerTalk.value;
   const k = input.talkRate.value;
   const incomplete = !(r > 0 && c > 0 && t > 0 && k > 0 && input.workdays > 0);
-  const clients = r > 0 ? Math.ceil(input.revenue / r) : 0;
-  const appointments = c > 0 ? Math.ceil(clients / c) : 0;
-  const talks = t > 0 ? Math.ceil(appointments / t) : 0;
-  const contacts = k > 0 ? Math.ceil(talks / k) : 0;
+  // Aufrunden mit Toleranz: 21 ÷ 0,7 ergibt im Rechner 30,000…04 und wäre sonst 31.
+  const ceil = (x: number) => Math.ceil(x - 1e-9);
+  const clients = r > 0 ? ceil(input.revenue / r) : 0;
+  const appointments = c > 0 ? ceil(clients / c) : 0;
+  const talks = t > 0 ? ceil(appointments / t) : 0;
+  const contacts = k > 0 ? ceil(talks / k) : 0;
   const wd = Math.max(1, input.workdays);
   const days = countedDays(L, today);
   const act = sumActivity(L.days, days).total;
@@ -463,6 +475,95 @@ export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult 
     perDay: { contacts: contacts / wd, talks: talks / wd, appointments: appointments / wd },
     expected, pace, incomplete,
   };
+}
+
+export const ASSUMPTION_KEYS = ["revenuePerClient", "closeRate", "apptPerTalk", "talkRate"] as const;
+export type AssumptionKey = (typeof ASSUMPTION_KEYS)[number];
+export type Assumptions = Pick<SimInput, AssumptionKey>;
+/** Eigene Werte im Zielrechner. Fehlt ein Schlüssel, gilt der Vorschlag. */
+export type SimOverrides = Partial<Record<AssumptionKey, number>>;
+
+export const ASSUMPTION_INFO: Record<AssumptionKey, { label: string; unit: "eur" | "pct"; hint: string }> = {
+  revenuePerClient: { label: "Umsatz je Mandant", unit: "eur", hint: "Was ein neuer Mandant im Schnitt an Umsatz bringt." },
+  closeRate: { label: "Abschlussquote", unit: "pct", hint: "Anteil der Termine, aus denen ein Mandant wird." },
+  apptPerTalk: { label: "Terminquote", unit: "pct", hint: "Anteil der Gespräche, die zu einem Termin führen." },
+  talkRate: { label: "Gesprächsquote", unit: "pct", hint: "Anteil der Kontaktversuche, aus denen ein Gespräch wird." },
+};
+
+export const fmtAssumption = (k: AssumptionKey, v: number): string => (ASSUMPTION_INFO[k].unit === "eur" ? eur(v) : pct1(v));
+
+/** Höchster eigener Umsatz je Mandant; schützt vor Tippfehlern mit vielen Nullen. */
+const MAX_REVENUE_PER_CLIENT = 10_000_000;
+
+/** Nur gültige eigene Werte: Beträge über 0, Quoten über 0 bis 100 %. Alles andere fällt weg. */
+export function normalizeOverrides(raw: unknown): SimOverrides {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: SimOverrides = {};
+  for (const k of ASSUMPTION_KEYS) {
+    const v = o[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) continue;
+    if (v > (ASSUMPTION_INFO[k].unit === "pct" ? 1 : MAX_REVENUE_PER_CLIENT)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** Setzt eigene Werte ein und kennzeichnet sie. Der Vorschlag bleibt in der Begründung sichtbar. */
+export function withOverrides(suggested: Assumptions, own: SimOverrides): Assumptions {
+  const out = { ...suggested };
+  for (const k of ASSUMPTION_KEYS) {
+    const v = own[k];
+    if (v == null) continue;
+    const s = suggested[k];
+    out[k] = {
+      value: v,
+      source: "manual",
+      basis: `Von dir eingegeben. ${s.source === "data" ? "Deine Daten ergeben" : "Der Startwert ist"} ${fmtAssumption(k, s.value)}.`,
+    };
+  }
+  return out;
+}
+
+/** Arbeitstage im Monat: Montag bis Freitag, ohne Tage, die du als Ruhetag markiert hast. */
+export function workdaysIn(days: Days, y: number, m: number): { value: number; basis: string } {
+  const weekdays = monthDates(y, m).filter((d) => {
+    const wd = parseDate(d).getDay();
+    return wd !== 0 && wd !== 6;
+  });
+  const rest = weekdays.filter((d) => isRest(days, d)).length;
+  const basis = rest
+    ? `Montag bis Freitag (${weekdays.length}), ohne ${rest} ${rest === 1 ? "markierten Ruhetag" : "markierte Ruhetage"}.`
+    : `Montag bis Freitag in diesem Monat.`;
+  return { value: weekdays.length - rest, basis };
+}
+
+export interface SimStep {
+  key: "clients" | "appointments" | "talks" | "contacts";
+  label: string;
+  value: number;
+  /** Die Rechnung mit den eingesetzten Zahlen */
+  formula: string;
+}
+
+/** Die Rechenschritte des Zielrechners zum Nachlesen, jeweils mit eingesetzten Zahlen. */
+export function simSteps(input: SimInput, r: SimResult): SimStep[] {
+  const up = (exact: number, v: number) => (Math.abs(exact - v) < 1e-9 ? num(v) : `${num1(exact)}, aufgerundet ${num(v)}`);
+  const div = (a: number, b: number) => (b > 0 ? a / b : 0);
+  const rpc = input.revenuePerClient.value;
+  const close = input.closeRate.value;
+  const appt = input.apptPerTalk.value;
+  const talk = input.talkRate.value;
+  return [
+    { key: "clients", label: "Mandanten", value: r.clients, formula: `${eur(input.revenue)} ÷ ${eur(rpc)} je Mandant = ${up(div(input.revenue, rpc), r.clients)}` },
+    { key: "appointments", label: "Termine", value: r.appointments, formula: `${num(r.clients)} Mandanten ÷ ${pct1(close)} Abschlussquote = ${up(div(r.clients, close), r.appointments)}` },
+    { key: "talks", label: "Gespräche", value: r.talks, formula: `${num(r.appointments)} Termine ÷ ${pct1(appt)} Terminquote = ${up(div(r.appointments, appt), r.talks)}` },
+    { key: "contacts", label: "Kontaktversuche", value: r.contacts, formula: `${num(r.talks)} Gespräche ÷ ${pct1(talk)} Gesprächsquote = ${up(div(r.talks, talk), r.contacts)}` },
+  ];
+}
+
+/** Welche Annahmen 0 sind und das Rückwärtsrechnen verhindern. */
+export function missingAssumptions(input: SimInput): AssumptionKey[] {
+  return ASSUMPTION_KEYS.filter((k) => !(input[k].value > 0));
 }
 
 // ---------- Hilfen ----------

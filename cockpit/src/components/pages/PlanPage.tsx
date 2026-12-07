@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui";
 import { LimitMeter, PlanBadge } from "@/components/plan/Gate";
@@ -8,14 +9,17 @@ import { ACCOUNTS_ENABLED } from "@/lib/account/config";
 import { checkout, invoices, portal, refreshMe, type Invoice, type Me } from "@/lib/account/api";
 import { useSession } from "@/lib/account/session";
 import { num } from "@/lib/domain/format";
-import { FEATURES, PLANS, PLAN_ORDER, RESOURCES, euros, planFeatures, planLimits, type Feature, type PlanId, type Resource } from "@/lib/plans/config";
+import {
+  FEATURES, PLANS, PLAN_ORDER, RECOMMENDED_PLAN, RESOURCES, SELLABLE, euros, planFeatures, planLimits,
+  type Feature, type PlanId, type Resource,
+} from "@/lib/plans/config";
 import { planDiff } from "@/lib/plans/entitlements";
 import { PLAN_SOURCE, testPlan, useAccess } from "@/lib/plans/client";
 import { useStore, useToday } from "@/lib/store/hooks";
 import { currentTaskList } from "@/lib/domain/tasks";
 import { useQueryParam } from "@/lib/url";
 
-const SOLD: PlanId[] = ["free", "plus", "premium"];
+const SOLD = SELLABLE;
 const STATUS: Record<string, string> = {
   active: "aktiv", trialing: "Probezeit", past_due: "Zahlung offen", canceled: "gekündigt", incomplete: "unvollständig", unpaid: "unbezahlt", none: "kein Abo",
 };
@@ -25,6 +29,7 @@ function limitText(r: Resource, v: number | null) {
 }
 
 export default function PlanPage() {
+  const router = useRouter();
   const access = useAccess();
   const s = useStore();
   const today = useToday();
@@ -71,7 +76,7 @@ export default function PlanPage() {
     }
     if (PLAN_SOURCE !== "server" || !ACCOUNTS_ENABLED) return;
     if (!sess) {
-      window.location.assign(`/cockpit/konto?next=${encodeURIComponent(`/cockpit/tarif?plan=${plan}`)}`);
+      router.push(`/cockpit/konto?next=${encodeURIComponent(`/cockpit/tarif?plan=${plan}`)}`);
       return;
     }
     setBusy(plan);
@@ -159,7 +164,7 @@ export default function PlanPage() {
           const limits = planLimits(id);
           const price = interval === "month" ? p.price.monthly : p.price.yearly;
           const isCur = id === cur;
-          const highlight = want.plan === id || (!want.plan && id === "plus");
+          const highlight = want.plan === id || (!want.plan && id === RECOMMENDED_PLAN);
           const down = PLANS[id].rank < PLANS[cur].rank;
           const lost = down ? planDiff(cur, id).lost : [];
           return (
@@ -192,7 +197,10 @@ export default function PlanPage() {
                       {access.source === "test" ? `${p.name} simulieren` : down ? `Zu ${p.name} wechseln` : `${p.name} wählen`}
                     </button>
                     {down && lost.length > 0 && (
-                      <p className="tiny muted">Danach nicht mehr enthalten: {lost.slice(0, 4).map((f) => FEATURES[f].name).join(", ")}{lost.length > 4 ? " …" : ""}. Deine Daten bleiben erhalten.</p>
+                      <p className="tiny muted">
+                        Danach nicht mehr enthalten: {lost.slice(0, 4).map((f) => FEATURES[f].name).join(", ")}
+                        {lost.length > 4 ? ` und ${lost.length - 4} weitere` : ""}. Deine Daten bleiben erhalten.
+                      </p>
                     )}
                   </>
                 ) : (

@@ -4,13 +4,22 @@ import Link from "next/link";
 import { fmtShort, type DateStr } from "@/lib/domain/dates";
 import { comparableDates, COMPARE, spanDates, spanLabel, SPANS } from "@/lib/domain/periods";
 import { useAccess } from "@/lib/plans/client";
+import { PLANS } from "@/lib/plans/config";
+import { getUpgradePlan, hasFeature, limitState } from "@/lib/plans/entitlements";
 import { clampDates, historyFrom } from "@/lib/plans/history";
 import { setSpanState, useSpanState } from "@/lib/store/span";
+import { LOCK_ICON, upgradeHref } from "./plan/Gate";
+
+/** Der frei gewählte Zeitraum gehört zur erweiterten Auswertung. */
+const CUSTOM_FEATURE = "analytics.advanced";
 
 /** Gewählter Zeitraum mit allem, was die Seiten daraus brauchen. */
 export function useSpan(today: DateStr) {
-  const { span, custom } = useSpanState();
+  const state = useSpanState();
   const access = useAccess();
+  // Ohne die Funktion (etwa nach einem Downgrade) gilt wieder die Woche; der gewählte Zeitraum bleibt gemerkt.
+  const span = state.span === "custom" && access && !hasFeature(access.ent, CUSTOM_FEATURE) ? "week" : state.span;
+  const custom = state.custom;
   const range = custom ?? { from: today, to: today };
   // Verlaufsgrenze des Tarifs: nur Anzeige, gespeichert bleibt alles.
   const from = access ? historyFrom(access.ent, today) : null;
@@ -33,10 +42,22 @@ export function useSpan(today: DateStr) {
 export function SpanPicker({ today }: { today: DateStr }) {
   const { span, range, vs, label, clipped } = useSpan(today);
   const { custom } = useSpanState();
+  const access = useAccess();
+  const customLocked = access ? !hasFeature(access.ent, CUSTOM_FEATURE) : false;
+  const customPlan = getUpgradePlan(CUSTOM_FEATURE);
+  const morePlan = access ? limitState(access.ent, "historyDays", 0).upgrade : null;
   return (
     <div className="span-pick">
       <div className="seg" role="group" aria-label="Zeitraum">
-        {SPANS.map((sp) => (
+        {SPANS.map((sp) => sp.id === "custom" && customLocked ? (
+          <Link
+            key={sp.id} href={upgradeHref(CUSTOM_FEATURE, customPlan)} className="seg-lock"
+            aria-label={`${sp.name}: eigener Zeitraum, in ${customPlan ? PLANS[customPlan].name : "einem höheren Tarif"} enthalten`}
+          >
+            {LOCK_ICON}
+            {sp.name}
+          </Link>
+        ) : (
           <button
             key={sp.id} type="button" aria-pressed={span === sp.id}
             onClick={() => {
@@ -64,7 +85,8 @@ export function SpanPicker({ today }: { today: DateStr }) {
       <span className="tiny muted">{label} · {vs.long}</span>
       {clipped && (
         <span className="tiny hist-note">
-          Dein Tarif zeigt Daten ab {fmtShort(clipped)}. Älteres bleibt gespeichert. <Link href="/cockpit/tarif?plan=plus">Mehr Verlauf</Link>
+          Dein Tarif zeigt Daten ab {fmtShort(clipped)}. Älteres bleibt gespeichert.
+          {morePlan && <> <Link href={upgradeHref(null, morePlan)}>Mehr Verlauf</Link></>}
         </span>
       )}
     </div>

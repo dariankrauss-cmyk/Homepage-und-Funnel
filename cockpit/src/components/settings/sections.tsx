@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Card, Modal } from "@/components/ui";
 import { Sortable } from "@/components/Sortable";
-import { Locked, PlanBadge, useFeature } from "@/components/plan/Gate";
+import { Locked, PlanBadge, PlanTag, useFeature } from "@/components/plan/Gate";
 import { KPIS, KPI_IDS, TILES, moveTile, normalizeTiles, tilesFromTemplate, type KpiId, type TileId } from "@/lib/dashboard/tiles";
 import { monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num } from "@/lib/domain/format";
@@ -82,7 +82,7 @@ export function DashboardCustomizer() {
 
 export function DashboardSettings() {
   return (
-    <Card title="Dashboard" sub="Welche Kacheln du siehst und in welcher Reihenfolge." extra={<PlanBadge plan="plus" />}>
+    <Card title="Dashboard" sub="Welche Kacheln du siehst und in welcher Reihenfolge." extra={<PlanTag feature="dashboard.customize" />}>
       <div className="cb"><DashboardCustomizer /></div>
     </Card>
   );

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { STATUSES } from "./catalog";
 import {
-  createContact, filterContacts, isFiltered, KANBAN, markContacted, NO_FILTER, normalizeContact, setStatus, todayList,
-  todayReason, type ContactFilter,
+  autoPriority, autoPriorityWhy, contactsCsvRows, createContact, dueFollowUps, duplicateIds, duplicatesOf, filterContacts,
+  followAutoPriority, isFiltered, KANBAN, liveContacts, markContacted, NO_FILTER, normalizeContact, reachKey, setStatus, setStop,
+  suggestFollowUp, todayList, todayReason, type ContactFilter,
 } from "./contacts";
 import { funnel, outputPerf, quotas } from "./quotas";
 
@@ -132,5 +133,90 @@ describe("Namensliste: Filter und Reihenfolge", () => {
     expect(todayReason(mk({ name: "X", followUp: T }), T)).toBe("heute fällig");
     expect(todayReason(list[5], T)).toBe("hohe Priorität");
     expect(todayReason(list[0], T)).toBe("");
+  });
+});
+
+describe("Kontaktstopp", () => {
+  const T = "2026-12-06";
+  it("nimmt den Kontakt aus Vorschlägen und Wiedervorlagen, die Daten bleiben", () => {
+    const c = normalizeContact({ id: "s", name: "Stefan Stopp", priority: "hoch", followUp: "2026-12-01", note: "wichtig" });
+    const stopped = setStop(c, true, T);
+    expect(stopped).toMatchObject({ stop: true, stopSince: T, followUp: "", note: "wichtig" });
+    expect(stopped.history.at(-1)).toEqual({ date: T, text: "Kontaktstopp gesetzt" });
+    expect(todayList([stopped], T)).toEqual([]);
+    expect(dueFollowUps([stopped], T)).toEqual([]);
+    expect(liveContacts([stopped])).toEqual([]);
+    expect(suggestFollowUp(stopped, T)).toBeNull();
+    expect(filterContacts([c, stopped], { ...NO_FILTER, only: "stop" }, T).map((x) => x.stop)).toEqual([true]);
+    expect(setStop(stopped, true, T)).toBe(stopped);
+    expect(setStop(stopped, false, T)).toMatchObject({ stop: false, stopSince: "" });
+  });
+  it("übersteht Speichern und Laden; alte Kontakte haben keinen Stopp", () => {
+    const c = setStop(normalizeContact({ name: "A" }), true, T);
+    expect(normalizeContact(JSON.parse(JSON.stringify(c)))).toMatchObject({ stop: true, stopSince: T });
+    expect(normalizeContact({ name: "Alt" })).toMatchObject({ stop: false, stopSince: "" });
+  });
+});
+
+describe("Mögliche Doppelte", () => {
+  const mk = (id: string, name: string, reach = "") => normalizeContact({ id, name, reach });
+  it("gleicher Name oder gleiche Nummer in anderer Schreibweise", () => {
+    const list = [
+      mk("a", "Erika Muster"), mk("b", "erika  muster"), mk("c", "Paula", "+49 170 1111111"), mk("d", "P. Kranz", "0170 1111111"),
+      mk("e", "Zora", "@zora.z"), mk("f", "Zora Z.", "@Zora.Z"), mk("g", "Al", ""), mk("h", "Al", ""), mk("i", "Ida", "12 34"),
+      mk("j", "Jan", "1234"),
+    ];
+    expect([...duplicateIds(list)].sort()).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(duplicatesOf(list[2], list).map((c) => c.id)).toEqual(["d"]);
+    expect(filterContacts(list, { ...NO_FILTER, only: "dup" }, "2026-12-06")).toHaveLength(6);
+  });
+  it("Schlüssel der Kontaktmöglichkeit", () => {
+    expect(reachKey("+49 (170) 111-1111")).toBe(reachKey("01701111111"));
+    expect(reachKey("123")).toBe("");
+    expect(reachKey("@ab")).toBe("");
+    expect(reachKey("  ")).toBe("");
+  });
+});
+
+describe("Automatische Priorität", () => {
+  const mk = (o: Record<string, unknown>) => normalizeContact({ name: "X", ...o });
+  it("Punkte aus Potenzial und Nähe, ohne Angaben Mittel", () => {
+    expect(autoPriority(mk({}))).toBe("mittel");
+    expect(autoPriority(mk({ potential: "vp", proximity: "A" }))).toBe("hoch");
+    expect(autoPriority(mk({ potential: "mandant", proximity: "B" }))).toBe("mittel");
+    expect(autoPriority(mk({ potential: "eg", proximity: "C" }))).toBe("niedrig");
+    expect(autoPriority(mk({ potential: "offen", proximity: "C" }))).toBe("niedrig");
+    expect(autoPriorityWhy(mk({ potential: "vp", proximity: "A" }))).toBe("Vertriebspartner, Nähe A");
+  });
+  it("folgt Potenzial und Nähe nur, solange niemand die Priorität selbst gesetzt hat", () => {
+    const fresh = mk({});
+    const up = followAutoPriority(fresh, { ...fresh, potential: "vp", proximity: "A" });
+    expect(up.priority).toBe("hoch");
+    const manual = { ...up, priority: "niedrig" as const };
+    expect(followAutoPriority(manual, { ...manual, proximity: "B" }).priority).toBe("niedrig");
+    // Die Änderung der Priorität selbst wird nie überschrieben.
+    expect(followAutoPriority(up, { ...up, priority: "mittel" }).priority).toBe("mittel");
+  });
+});
+
+describe("Wiedervorlage-Vorschlag", () => {
+  const T = "2026-12-06";
+  it("Abstand nach Status, halbiert bei hoher und verdoppelt bei niedriger Priorität", () => {
+    const c = normalizeContact({ name: "X", status: "kontaktiert" });
+    expect(suggestFollowUp(c, T)).toMatchObject({ date: "2026-12-09", days: 3 });
+    expect(suggestFollowUp({ ...c, priority: "hoch" }, T)).toMatchObject({ days: 2 });
+    expect(suggestFollowUp({ ...c, priority: "niedrig" }, T)?.why).toMatch(/doppelter Abstand/);
+    expect(suggestFollowUp({ ...c, status: "termin", priority: "hoch" }, T)?.days).toBe(1);
+    expect(suggestFollowUp({ ...c, status: "nein" }, T)?.days).toBe(90);
+  });
+});
+
+describe("CSV der Namensliste", () => {
+  it("sieben Listenspalten zuerst, Kontaktstopp mit Datum", () => {
+    const c = setStop(normalizeContact({ name: "Erika", reach: "0171", potential: "vp", nextStep: "=SUMME(A1)" }), true, "2026-12-06");
+    const rows = contactsCsvRows([c]);
+    expect(rows[0].slice(0, 7)).toEqual(["Name", "Kontaktmöglichkeit", "Potenzial", "Priorität", "Status", "Nächste Aktion", "Follow-up"]);
+    expect(rows[1]).toContain("ja, seit 2026-12-06");
+    expect(rows[1][2]).toBe("Vertriebspartner");
   });
 });

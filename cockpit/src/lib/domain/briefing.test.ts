@@ -52,6 +52,9 @@ describe("Berichte", () => {
     expect(r.strengths.some((s) => s.startsWith("Online: 70 statt 28"))).toBe(true);
     expect(r.weaknesses.some((s) => s.startsWith("Gesundheit: nur 0 %"))).toBe(true);
     expect(r.potential[0]).toMatch(/Terminierungsquote von 7 %/);
+    // Rechenwerte mit einer Stelle: 20 × 7/98 = 1,43, nicht gerundet auf „1“.
+    expect(r.potential[0]).toContain("bringen 20 Kontaktversuche mehr rechnerisch 1,4 zusätzliche Termine.");
+    expect(r.potential[1]).toBe("Stärkster Kanal der letzten 90 Tage: Online mit 7,1 Terminen je 100 Versuche.");
   });
 
   it("prüft Monatsziele erst am Monatsende als verfehlt", () => {

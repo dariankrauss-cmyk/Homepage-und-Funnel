@@ -47,7 +47,7 @@ create table public.plan_limits (
 );
 
 insert into public.plan_limits (plan, rank, tasks, contacts, history_days, themes) values
-  ('free',       0, 5,    30,   30,   2),
+  ('free',       0, 10,   30,   30,   2),
   ('plus',       1, 25,   500,  365,  9),
   ('premium',    2, null, null, null, null),
   ('team',       3, null, null, null, null),

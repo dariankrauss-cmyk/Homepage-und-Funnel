@@ -2,9 +2,10 @@
 
 /**
  * Einstellungen, die keine Messwerte sind: Dashboard-Anordnung, Vorlage,
- * Einrichtung, Erfolge, Tastatur. Liegen auf dem Gerät und in der Sicherung.
+ * Einrichtung, Erfolge, Tastatur, Annahmen im Zielrechner. Liegen auf dem Gerät und in der Sicherung.
  */
 import { normalizeTiles, KPI_IDS, type KpiId, type TileState } from "../dashboard/tiles";
+import { normalizeOverrides, type SimOverrides } from "../domain/intelligence";
 import type { TemplateId } from "../domain/templates";
 import { createSetting } from "./setting";
 
@@ -18,6 +19,8 @@ export interface Prefs {
   achievements: boolean;
   /** Tastenkürzel aktiv */
   shortcuts: boolean;
+  /** Eigene Annahmen im Zielrechner; fehlt eine, gilt der Vorschlag */
+  sim: SimOverrides;
 }
 
 export const PREFS_KEY = "cockpit-prefs";
@@ -32,6 +35,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     onboarded: o.onboarded === true,
     achievements: o.achievements !== false,
     shortcuts: o.shortcuts !== false,
+    sim: normalizeOverrides(o.sim),
   };
 }
 

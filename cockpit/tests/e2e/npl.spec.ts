@@ -264,3 +264,113 @@ test("Handy: Liste, Kanban und Kontakt sind mit dem Daumen bedienbar", async ({ 
   expect(await tooSmall()).toEqual([]);
   expect(await overflowPx(page)).toBeLessThanOrEqual(0);
 });
+
+test("Sieben Spalten, mögliche Doppelte und CSV-Export der Namensliste", async ({ page }) => {
+  await seed(page, [
+    contact("Erika Muster", { reach: "0171 2345678", createdAt: 1 }),
+    contact("Erika Muster-Lange", { reach: "+49 171 2345678", createdAt: 2 }),
+    contact("Bernd Bau", { reach: "@bernd.bau", createdAt: 3 }),
+  ]);
+  await expect(page.locator("table.npl thead th")).toHaveText([
+    "Name", "Kontaktmöglichkeit", "Potenzial", "Priorität", "Status", "Nächste Aktion", "Follow-up",
+  ]);
+  await expect(row(page, "Erika Muster")).toContainText("doppelt?");
+  await expect(row(page, "Bernd Bau")).not.toContainText("doppelt?");
+  await page.getByLabel("Schnellfilter").selectOption("dup");
+  await expect(rows(page)).toHaveCount(2);
+  const dlg = await openContact(page, "Erika Muster");
+  await dlg.getByRole("button", { name: "Erika Muster-Lange öffnen" }).click();
+  await expect(page.getByRole("dialog", { name: "Erika Muster-Lange" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Schnellfilter").selectOption("");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV-Export" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("namensliste-2026-12-06.csv");
+  const text = await new Promise<string>((resolve, reject) => {
+    void file.createReadStream().then((s) => {
+      const parts: Buffer[] = [];
+      s.on("data", (b: Buffer) => parts.push(b));
+      s.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
+      s.on("error", reject);
+    });
+  });
+  const lines = text.replace(/^﻿/, "").split("\r\n");
+  expect(lines[0]).toBe("Name;Kontaktmöglichkeit;Potenzial;Priorität;Status;Nächste Aktion;Follow-up;Letzter Kontakt;Kontaktnähe;Kontaktstopp;Notiz");
+  expect(lines).toHaveLength(4);
+  // Eine Telefonnummer mit + wird nicht zur Excel-Formel.
+  expect(lines.find((l) => l.startsWith("Erika Muster-Lange"))).toContain(";'+49 171 2345678;");
+  await expect(page.getByRole("status")).toHaveText("3 Kontakte als CSV gespeichert.");
+});
+
+test("Kontaktstopp: nicht mehr ansprechen, Daten bleiben", async ({ page }) => {
+  await seed(page, [
+    contact("Carla Chef", { priority: "hoch", followUp: "2026-12-01", status: "kontaktiert", maxStage: 1, createdAt: 1 }),
+    contact("Anna Alt", { createdAt: 2 }),
+  ]);
+  await expect(page.locator(".chips button").first()).toContainText("Carla Chef");
+  await expect(kpi(page, "Follow-ups fällig").locator(".vl")).toHaveText("1");
+  const dlg = await openContact(page, "Carla Chef");
+  await dlg.getByRole("checkbox", { name: "Kontaktstopp" }).check();
+  await expect(dlg).toContainText("Seit 6. Dez: nicht mehr ansprechen.");
+  await expect(dlg.getByRole("button", { name: "Heute kontaktiert" })).toBeDisabled();
+  await expect(dlg.getByLabel("Follow-up", { exact: true })).toHaveValue("");
+  await expect(dlg.locator(".hist li").first()).toHaveText("6. Dez · Kontaktstopp gesetzt");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".chips button").filter({ hasText: "Carla Chef" })).toHaveCount(0);
+  await expect(kpi(page, "Follow-ups fällig").locator(".vl")).toHaveText("0");
+  await expect(row(page, "Carla Chef")).toContainText("Kontaktstopp");
+  await page.getByLabel("Schnellfilter").selectOption("stop");
+  await expect(rows(page)).toHaveCount(1);
+  await page.reload();
+  await page.getByLabel("Schnellfilter").selectOption("stop");
+  await expect(row(page, "Carla Chef")).toHaveCount(1);
+  // Aufheben geht jederzeit.
+  const again = await openContact(page, "Carla Chef");
+  await again.getByRole("checkbox", { name: "Kontaktstopp" }).uncheck();
+  await expect(again.getByRole("button", { name: "Heute kontaktiert" })).toBeEnabled();
+  await expect(again.locator(".hist li").first()).toHaveText("6. Dez · Kontaktstopp aufgehoben");
+});
+
+test("Automatische Priorität folgt Potenzial und Nähe, bis du selbst wählst", async ({ page }) => {
+  await seed(page, [contact("Erika Muster")]);
+  const dlg = await openContact(page, "Erika Muster");
+  await expect(dlg.getByLabel("Priorität", { exact: true })).toHaveValue("mittel");
+  await dlg.getByLabel("Potenzial", { exact: true }).selectOption("vp");
+  await dlg.getByLabel("Kontaktnähe", { exact: true }).selectOption("A");
+  await expect(dlg.getByLabel("Priorität", { exact: true })).toHaveValue("hoch");
+  await expect(dlg.locator(".auto-prio")).toHaveText("Passt zum Vorschlag (Vertriebspartner, Nähe A).");
+  await dlg.getByLabel("Priorität", { exact: true }).selectOption("niedrig");
+  await dlg.getByLabel("Kontaktnähe", { exact: true }).selectOption("C");
+  // Deine eigene Wahl bleibt; der Vorschlag steht daneben.
+  await expect(dlg.getByLabel("Priorität", { exact: true })).toHaveValue("niedrig");
+  await expect(dlg.locator(".auto-prio")).toContainText("Vorschlag: Mittel (Vertriebspartner, Nähe C).");
+  await dlg.locator(".auto-prio").getByRole("button", { name: "Übernehmen" }).click();
+  await expect(dlg.getByLabel("Priorität", { exact: true })).toHaveValue("mittel");
+});
+
+test("Wiedervorlage-Vorschlag mit Begründung lässt sich übernehmen", async ({ page }) => {
+  await seed(page, [contact("Erika Muster", { status: "kontaktiert", maxStage: 1, priority: "mittel" })]);
+  const dlg = await openContact(page, "Erika Muster");
+  const box = dlg.locator(".fu-suggest");
+  await expect(box).toContainText("Vorschlag: 9. Dez (in 3 Tagen).");
+  await box.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(dlg.getByLabel("Follow-up", { exact: true })).toHaveValue("2026-12-09");
+  await expect(box.getByRole("button", { name: "Übernommen" })).toBeDisabled();
+});
+
+test("Adressen öffnen Kontakt und Schnellerfassung direkt", async ({ page }) => {
+  await seed(page, [contact("Erika Muster")]);
+  await page.goto("/cockpit/npl?c=erika-muster");
+  await expect(page.getByRole("dialog", { name: "Erika Muster" })).toBeVisible();
+  // Der Parameter verschwindet, damit Neuladen den Dialog nicht wieder öffnet.
+  await expect(page).toHaveURL(/\/cockpit\/npl$/);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Erika Muster" })).toHaveCount(0);
+
+  await page.goto("/cockpit/npl?neu=1");
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+  await expect(page).toHaveURL(/\/cockpit\/npl$/);
+});

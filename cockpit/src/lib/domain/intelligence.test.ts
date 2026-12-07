@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { addDays, range } from "./dates";
 import {
-  channelSuccess, compare, consistencyIndex, countedDays, disciplineIndex, forecastMonth, longestStreak,
-  negativeTrends, personalScore, records, scores, simulate, suggestAssumptions, type SimInput,
+  channelSuccess, compare, consistencyIndex, countedDays, disciplineIndex, fmtPerDay, forecastMonth, longestStreak,
+  missingAssumptions, negativeTrends, normalizeOverrides, personalScore, records, scores, simSteps, simulate,
+  suggestAssumptions, withOverrides, workdaysIn, type SimInput,
 } from "./intelligence";
 import type { Days, Ledger } from "./performance";
 import { initialVersions, type Task } from "./tasks";
@@ -145,6 +146,17 @@ describe("Prognose und Zielrechner", () => {
     expect(f[0].perDayNeeded).toBeCloseTo(14 / 25);
   });
 
+  it("nennt kleine Tempi mit einer Stelle statt „0 pro Tag“", () => {
+    const days: Days = { "2026-12-03": { counts: {}, clients: 1 } };
+    const f = forecastMonth(L(days), { "2026-12": { appointments: 0, clients: 5, partners: 0, revenue: 0 } }, TODAY);
+    // 1 Mandant in 6 Tagen: 0,17 pro Tag; nötig sind 4 in 25 Tagen, also 0,16, aufgerundet 0,2.
+    expect(f[0].def).toBe("Bisher 1 in 6 Tagen, also 0,2 pro Tag. Hochgerechnet auf 31 Tage: 5.");
+    expect(fmtPerDay("clients", f[0].perDayNeeded, true)).toBe("0,2");
+    expect(fmtPerDay("clients", 0.5, true)).toBe("0,5");
+    expect(fmtPerDay("revenue", 312.2, true)).toBe("313 €");
+    expect(fmtPerDay("revenue", 312.2)).toBe("312 €");
+  });
+
   it("rechnet ein Umsatzziel rückwärts und kennzeichnet Annahmen", () => {
     const a = suggestAssumptions(L({}), [], TODAY);
     expect(a.revenuePerClient.source).toBe("default");
@@ -178,5 +190,72 @@ describe("Prognose und Zielrechner", () => {
     const r = simulate({ revenue: 30_000, workdays: 20, ...a }, L(days), TODAY);
     expect(r.pace).toBe(20);
     expect(r.expected).not.toBeNull();
+  });
+});
+
+describe("Zielrechner: Annahmen und Rechenweg", () => {
+  const base = (): SimInput => ({ revenue: 10_000, workdays: 20, ...suggestAssumptions(L({}), [], TODAY) });
+
+  it("zählt Arbeitstage Montag bis Freitag ohne markierte Ruhetage", () => {
+    expect(workdaysIn({}, 2026, 11)).toEqual({ value: 23, basis: "Montag bis Freitag in diesem Monat." });
+    // 24.12. ist ein Donnerstag, 26.12. ein Samstag und zählt ohnehin nicht.
+    const days: Days = { "2026-12-24": { counts: {}, rest: true }, "2026-12-26": { counts: {}, rest: true } };
+    const w = workdaysIn(days, 2026, 11);
+    expect(w.value).toBe(22);
+    expect(w.basis).toBe("Montag bis Freitag (23), ohne 1 markierten Ruhetag.");
+  });
+
+  it("lässt nur gültige eigene Annahmen zu", () => {
+    expect(normalizeOverrides({ revenuePerClient: 3000, closeRate: 0.4, apptPerTalk: 1.5, talkRate: 0, extra: 2 })).toEqual({ revenuePerClient: 3000, closeRate: 0.4 });
+    expect(normalizeOverrides({ revenuePerClient: "3000", closeRate: -0.1, talkRate: Number.NaN })).toEqual({});
+    expect(normalizeOverrides(null)).toEqual({});
+    expect(normalizeOverrides({ revenuePerClient: 1e9 })).toEqual({});
+  });
+
+  it("kennzeichnet eigene Annahmen und nennt den Vorschlag", () => {
+    const s = suggestAssumptions(L({}), [], TODAY);
+    const a = withOverrides(s, { closeRate: 0.5 });
+    expect(a.closeRate).toEqual({ value: 0.5, source: "manual", basis: "Von dir eingegeben. Der Startwert ist 25 %." });
+    expect(a.revenuePerClient).toEqual(s.revenuePerClient);
+
+    const days = fill(30, { online: 20 }, { appointments: { online: 1 }, clients: 1, revenue: 3000 });
+    const fromData = withOverrides(suggestAssumptions(L(days), [], TODAY), { revenuePerClient: 4000 });
+    expect(fromData.revenuePerClient.basis).toBe("Von dir eingegeben. Deine Daten ergeben 3.000 €.");
+  });
+
+  it("zeigt jeden Schritt mit eingesetzten Zahlen", () => {
+    const input = base();
+    const steps = simSteps(input, simulate(input, L({}), TODAY));
+    expect(steps.map((x) => x.formula)).toEqual([
+      "10.000 € ÷ 2.500 € je Mandant = 4",
+      "4 Mandanten ÷ 25 % Abschlussquote = 16",
+      "16 Termine ÷ 30 % Terminquote = 53,3, aufgerundet 54",
+      "54 Gespräche ÷ 20 % Gesprächsquote = 270",
+    ]);
+  });
+
+  it("rundet ohne Rechenfehler des Computers auf", () => {
+    // 21 ÷ 0,7 ergibt im Rechner 30,000…04; das sind trotzdem 30 Termine, nicht 31.
+    const input: SimInput = { ...base(), revenue: 21 * 2500, closeRate: { value: 0.7, source: "manual", basis: "" } };
+    const r = simulate(input, L({}), TODAY);
+    expect(r.clients).toBe(21);
+    expect(r.appointments).toBe(30);
+    expect(simSteps(input, r)[1].formula).toBe("21 Mandanten ÷ 70 % Abschlussquote = 30");
+  });
+
+  it("nennt die Annahmen, die 0 sind, und teilt nie durch 0", () => {
+    const input: SimInput = { ...base(), talkRate: { value: 0, source: "data", basis: "" } };
+    expect(missingAssumptions(input)).toEqual(["talkRate"]);
+    const r = simulate(input, L({}), TODAY);
+    expect(r.incomplete).toBe(true);
+    expect(r.contacts).toBe(0);
+    expect(simSteps(input, r)[3].formula).toBe("54 Gespräche ÷ 0 % Gesprächsquote = 0");
+    expect(missingAssumptions(base())).toEqual([]);
+  });
+
+  it("deckelt eine Abschlussquote aus den Daten bei 100 %", () => {
+    // Mehr Mandanten als Termine (Mandanten ohne erfassten Termin): Quote bleibt 1.
+    const days = fill(20, { online: 5 }, { appointments: { online: 1 }, clients: 2 });
+    expect(suggestAssumptions(L(days), [], TODAY).closeRate.value).toBe(1);
   });
 });

@@ -14,7 +14,7 @@ describe("Tarif-Konfiguration", () => {
     expect(PLANS.free.price.monthly).toBe(0);
     expect(PLANS.plus.price.monthly).toBe(1490);
     expect(PLANS.premium.price.monthly).toBe(2990);
-    expect(planLimits("free")).toEqual({ tasks: 5, contacts: 30, historyDays: 30, themes: 2 });
+    expect(planLimits("free")).toEqual({ tasks: 10, contacts: 30, historyDays: 30, themes: 2 });
     expect(planLimits("plus")).toEqual({ tasks: 25, contacts: 500, historyDays: 365, themes: 9 });
     expect(planLimits("premium")).toEqual({ tasks: null, contacts: null, historyDays: null, themes: null });
   });
@@ -116,7 +116,8 @@ describe("Grenzen und Downgrade", () => {
     expect(canCreateResource(free, "contacts", 30)).toBe(false);
     expect(canCreateResource(plus, "contacts", 30)).toBe(true);
     expect(canCreateResource(premium, "contacts", 1_000_000)).toBe(true);
-    expect(canCreateResource(free, "tasks", 5)).toBe(false);
+    expect(canCreateResource(free, "tasks", 9)).toBe(true);
+    expect(canCreateResource(free, "tasks", 10)).toBe(false);
     expect(canCreateResource(plus, "tasks", 24)).toBe(true);
   });
 
@@ -150,6 +151,13 @@ describe("Farbwelten je Tarif", async () => {
     const premium = allowedPalettes(getEntitlements(sub({ plan: "premium", status: "active" }), NOW));
     expect(premium.size).toBe(10);
     expect(premium.has("custom")).toBe(true);
+  });
+
+  it("nennt für jede gesperrte Farbwelt den kleinsten Tarif aus der Konfiguration", async () => {
+    const { paletteUpgrade } = await import("../design/access");
+    expect(paletteUpgrade("signature")).toBe("free");
+    expect(paletteUpgrade("obsidian")).toBe("plus");
+    expect(paletteUpgrade("custom")).toBe("premium");
   });
 });
 

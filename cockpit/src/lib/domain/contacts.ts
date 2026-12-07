@@ -10,7 +10,7 @@ import {
   isStatus, PRIORITIES, POTENTIALS, PROXIMITY, stageOf, statusName,
   type PotentialId, type PriorityId, type StatusId,
 } from "./catalog";
-import { daysBetween, fmtShort, isDateStr, type DateStr } from "./dates";
+import { addDays, daysBetween, fmtShort, isDateStr, type DateStr } from "./dates";
 
 export interface ContactEvent {
   date: DateStr;
@@ -39,6 +39,13 @@ export interface Contact {
   topClient: boolean;
   firstContact: DateStr | "";
   wonAt: DateStr | "";
+  /**
+   * Kontaktstopp: Die Person möchte nicht (mehr) angesprochen werden. Sie
+   * fällt aus Vorschlägen und Wiedervorlagen, ihre Daten bleiben, bis du sie
+   * löschst.
+   */
+  stop: boolean;
+  stopSince: DateStr | "";
   history: ContactEvent[];
   createdAt: number;
 }
@@ -122,6 +129,8 @@ export function normalizeContact(raw: unknown): Contact {
     topClient: Boolean(r.topClient ?? r.topmd),
     firstContact: date(r.firstContact ?? r.first),
     wonAt: date(r.wonAt ?? r.won),
+    stop: Boolean(r.stop ?? r.kontaktstopp),
+    stopSince: Boolean(r.stop ?? r.kontaktstopp) ? date(r.stopSince) : "",
     history,
     createdAt: Number(r.createdAt ?? r.ts) || Date.now(),
   };
@@ -160,7 +169,18 @@ export function scheduleFollowUp(c: Contact, date: DateStr, today: DateStr): Con
   return addHistory({ ...c, followUp: date }, today, `Wiedervorlage auf ${fmtShort(date)}`);
 }
 
-export const liveContacts = (all: readonly Contact[]) => all.filter((c) => c.status !== "nein");
+/** Kontaktstopp setzen oder aufheben. Eine offene Wiedervorlage entfällt dabei. */
+export function setStop(c: Contact, on: boolean, today: DateStr): Contact {
+  if (c.stop === on) return c;
+  return addHistory(
+    { ...c, stop: on, stopSince: on ? today : "", followUp: on ? "" : c.followUp },
+    today,
+    on ? "Kontaktstopp gesetzt" : "Kontaktstopp aufgehoben",
+  );
+}
+
+/** Wer noch angesprochen werden kann: ohne „Kein Interesse“ und ohne Kontaktstopp. */
+export const liveContacts = (all: readonly Contact[]) => all.filter((c) => c.status !== "nein" && !c.stop);
 
 export const dueFollowUps = (all: readonly Contact[], today: DateStr) =>
   liveContacts(all)
@@ -172,6 +192,128 @@ export const overdueFollowUps = (all: readonly Contact[], today: DateStr) =>
 
 /** Schlüssel zum Erkennen doppelter Namen. */
 export const nameKey = (name: string): string => name.toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
+
+/**
+ * Schlüssel für die Kontaktmöglichkeit: Telefonnummern über die letzten neun
+ * Ziffern (+49 170 … und 0170 … sind gleich), Profile ohne Groß- und
+ * Kleinschreibung. Zu kurze Angaben ergeben keinen Schlüssel.
+ */
+export function reachKey(reach: string): string {
+  const t = reach.trim().toLowerCase();
+  if (!t) return "";
+  if (/^[+0-9 ()/.-]+$/.test(t)) {
+    const digits = t.replace(/\D/g, "");
+    return digits.length >= 6 ? `tel:${digits.slice(-9)}` : "";
+  }
+  const handle = t.replace(/\s+/g, "").replace(/^@/, "");
+  return handle.length >= 3 ? `id:${handle}` : "";
+}
+
+/**
+ * Mögliche Doppelte: gleicher Name (mindestens drei Zeichen) oder gleiche
+ * Telefonnummer bzw. gleiches Profil. Gibt die Kennungen aller Betroffenen.
+ */
+export function duplicateIds(all: readonly Contact[]): Set<string> {
+  const groups = new Map<string, string[]>();
+  const add = (key: string, id: string) => {
+    if (!key) return;
+    const g = groups.get(key);
+    if (g) g.push(id);
+    else groups.set(key, [id]);
+  };
+  for (const c of all) {
+    const n = nameKey(c.name);
+    add(n.length >= 3 ? `name:${n}` : "", c.id);
+    add(reachKey(c.reach), c.id);
+  }
+  const out = new Set<string>();
+  for (const ids of groups.values()) if (ids.length > 1) ids.forEach((id) => out.add(id));
+  return out;
+}
+
+/** Andere Kontakte mit demselben Namen oder derselben Kontaktmöglichkeit. */
+export function duplicatesOf(c: Contact, all: readonly Contact[]): Contact[] {
+  const n = nameKey(c.name);
+  const r = reachKey(c.reach);
+  return all.filter((x) => x.id !== c.id && ((n.length >= 3 && nameKey(x.name) === n) || (r && reachKey(x.reach) === r)));
+}
+
+const POTENTIAL_WEIGHT: Record<PotentialId, number> = { vp: 2, mandant: 2, eg: 1, offen: 0 };
+const PROXIMITY_WEIGHT: Record<Contact["proximity"], number> = { A: 2, B: 1, "": 1, C: 0 };
+
+/**
+ * Vorgeschlagene Priorität aus Potenzial und Kontaktnähe. Ohne beides bleibt
+ * es bei „Mittel“. Punkte: Vertriebspartner und Mandant 2, Empfehlungsgeber 1;
+ * Nähe A 2, B 1, unbekannt 1, C 0. Ab 4 Punkten „Hoch“, ab 2 „Mittel“.
+ */
+export function autoPriority(c: Pick<Contact, "potential" | "proximity">): PriorityId {
+  if (c.potential === "offen" && c.proximity === "") return "mittel";
+  const p = POTENTIAL_WEIGHT[c.potential] + PROXIMITY_WEIGHT[c.proximity];
+  return p >= 4 ? "hoch" : p >= 2 ? "mittel" : "niedrig";
+}
+
+/** Erklärung zur vorgeschlagenen Priorität, in einem Satz. */
+export function autoPriorityWhy(c: Pick<Contact, "potential" | "proximity">): string {
+  const pot = POTENTIALS.find((p) => p.id === c.potential)?.name ?? "offen";
+  const near = c.proximity ? `Nähe ${c.proximity}` : "Nähe unbekannt";
+  return `${pot}, ${near}`;
+}
+
+/**
+ * Priorität folgt Potenzial und Nähe automatisch, solange du sie nicht selbst
+ * geändert hast: Stand sie auf dem alten Vorschlag, gilt der neue.
+ */
+export function followAutoPriority(prev: Contact, next: Contact): Contact {
+  if (prev.priority !== autoPriority(prev) || next.priority !== prev.priority) return next;
+  const p = autoPriority(next);
+  return p === next.priority ? next : { ...next, priority: p };
+}
+
+/** Nach wie vielen Tagen nachfassen, je Status (vor Anpassung an die Priorität). */
+const FOLLOW_DAYS: Partial<Record<StatusId, { days: number; why: string }>> = {
+  neu: { days: 1, why: "Noch nicht angesprochen: bald den ersten Kontakt machen." },
+  offen: { days: 1, why: "Noch nicht angesprochen: bald den ersten Kontakt machen." },
+  kontaktiert: { days: 3, why: "Nach dem ersten Kontakt nachfassen, solange das Gespräch frisch ist." },
+  gespraech: { days: 4, why: "Das Gespräch läuft: dranbleiben, ohne zu drängen." },
+  interesse: { days: 2, why: "Interesse ist da: zeitnah den nächsten Schritt anbieten." },
+  followup: { days: 7, why: "Follow-up vereinbart: nach einer Woche wieder melden." },
+  termin: { days: 1, why: "Termin steht: am Tag danach nachbereiten." },
+  beratung: { days: 3, why: "Nach der Beratung die Entscheidung einholen." },
+  gewonnen: { days: 30, why: "Nach einem Monat nach Zufriedenheit und Empfehlungen fragen." },
+  nein: { days: 90, why: "Kein Interesse: frühestens in drei Monaten neu versuchen." },
+};
+
+export interface FollowUpSuggestion {
+  date: DateStr;
+  days: number;
+  why: string;
+}
+
+/**
+ * Vorschlag für die nächste Wiedervorlage aus Status und Priorität: hohe
+ * Priorität halbiert den Abstand, niedrige verdoppelt ihn. Kein Vorschlag bei
+ * Kontaktstopp.
+ */
+export function suggestFollowUp(c: Contact, today: DateStr): FollowUpSuggestion | null {
+  if (c.stop) return null;
+  const base = FOLLOW_DAYS[c.status];
+  if (!base) return null;
+  const factor = c.priority === "hoch" ? 0.5 : c.priority === "niedrig" ? 2 : 1;
+  const days = Math.max(1, Math.round(base.days * factor));
+  const prio = factor === 1 ? "" : c.priority === "hoch" ? " Hohe Priorität: halber Abstand." : " Niedrige Priorität: doppelter Abstand.";
+  return { date: addDays(today, days), days, why: base.why + prio };
+}
+
+/** Namensliste als Tabelle für CSV: die sieben Spalten der Liste plus Verlauf-Angaben. */
+export function contactsCsvRows(all: readonly Contact[]): string[][] {
+  const head = ["Name", "Kontaktmöglichkeit", "Potenzial", "Priorität", "Status", "Nächste Aktion", "Follow-up", "Letzter Kontakt", "Kontaktnähe", "Kontaktstopp", "Notiz"];
+  const pot = (id: string) => POTENTIALS.find((p) => p.id === id)?.name ?? "";
+  const prio = (id: string) => PRIORITIES.find((p) => p.id === id)?.name ?? "";
+  return [head, ...all.map((c) => [
+    c.name, c.reach, pot(c.potential), prio(c.priority), statusName(c.status), c.nextStep, c.followUp, c.lastContact, c.proximity,
+    c.stop ? `ja, seit ${c.stopSince || "unbekannt"}` : "", c.note,
+  ])];
+}
 
 /**
  * Wen heute kontaktieren: Priorität, fällige Wiedervorlage, Stillstand.
@@ -207,7 +349,7 @@ export function todayList(all: readonly Contact[], today: DateStr, limit = 12): 
 
 // ---------- Namensliste: Filter, Reihenfolge, Spalten ----------
 
-export type QuickFilter = "" | "fu" | "od" | "topvp" | "topmd";
+export type QuickFilter = "" | "fu" | "od" | "topvp" | "topmd" | "dup" | "stop";
 
 export interface ContactFilter {
   q: string;
@@ -225,6 +367,8 @@ export const QUICK_FILTERS: { id: QuickFilter; name: string }[] = [
   { id: "od", name: "Überfällig" },
   { id: "topvp", name: "Top 25 Vertriebspartner" },
   { id: "topmd", name: "Top 50 Mandanten" },
+  { id: "dup", name: "Mögliche Doppelte" },
+  { id: "stop", name: "Kontaktstopp" },
 ];
 
 export const isFiltered = (f: ContactFilter): boolean =>
@@ -238,6 +382,7 @@ const PRIO_ORDER: Record<PriorityId, number> = { hoch: 0, mittel: 1, niedrig: 2 
  */
 export function filterContacts(all: readonly Contact[], f: ContactFilter, today: DateStr): Contact[] {
   const q = f.q.trim().toLowerCase();
+  const dups = f.only === "dup" ? duplicateIds(all) : null;
   return all
     .filter((c) => {
       if (q && !`${c.name} ${c.reach} ${c.nextStep} ${c.note} ${c.job}`.toLowerCase().includes(q)) return false;
@@ -246,9 +391,13 @@ export function filterContacts(all: readonly Contact[], f: ContactFilter, today:
       if (f.status && c.status !== f.status) return false;
       switch (f.only) {
         case "fu":
-          return Boolean(c.followUp) && c.followUp <= today && c.status !== "nein";
+          return Boolean(c.followUp) && c.followUp <= today && c.status !== "nein" && !c.stop;
         case "od":
-          return Boolean(c.followUp) && c.followUp < today && c.status !== "nein";
+          return Boolean(c.followUp) && c.followUp < today && c.status !== "nein" && !c.stop;
+        case "dup":
+          return dups!.has(c.id);
+        case "stop":
+          return c.stop;
         case "topvp":
           return c.topPartner;
         case "topmd":

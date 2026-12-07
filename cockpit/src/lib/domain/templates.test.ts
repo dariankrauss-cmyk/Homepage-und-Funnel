@@ -58,5 +58,11 @@ describe("Dashboard-Anordnung", () => {
     expect(p.achievements).toBe(false);
     expect(p.shortcuts).toBe(true);
     expect(p.onboarded).toBe(false);
+    expect(p.sim).toEqual({});
+  });
+
+  it("behält eigene Zielrechner-Annahmen und verwirft ungültige", () => {
+    const p = normalizePrefs({ sim: { closeRate: 0.3, talkRate: 4, revenuePerClient: -1 } });
+    expect(p.sim).toEqual({ closeRate: 0.3 });
   });
 });

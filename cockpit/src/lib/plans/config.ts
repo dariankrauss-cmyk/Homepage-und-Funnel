@@ -78,7 +78,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
   free: {
     id: "free", name: "FREE", rank: 0, inherits: null, sellable: true,
     price: { monthly: 0, yearly: 0 },
-    limits: { tasks: 5, contacts: 30, historyDays: 30, themes: 2 },
+    limits: { tasks: 10, contacts: 30, historyDays: 30, themes: 2 },
     features: ["dashboard.basic", "planner.basic", "crm.basic", "followups.basic", "data.export"],
     tagline: "Für den Einstieg: täglich planen, zählen und nachfassen.",
   },
@@ -120,6 +120,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
 
 export const PLAN_ORDER: PlanId[] = (Object.values(PLANS) as PlanDef[]).sort((a, b) => a.rank - b.rank).map((p) => p.id);
 export const SELLABLE: PlanId[] = PLAN_ORDER.filter((id) => PLANS[id].sellable);
+/** Auf der Tarifseite hervorgehoben, solange niemand gezielt nach einem Tarif fragt. */
+export const RECOMMENDED_PLAN: PlanId = "plus";
 
 /** Funktionen eines Tarifs inklusive aller geerbten. */
 export function planFeatures(id: PlanId): Set<Feature> {

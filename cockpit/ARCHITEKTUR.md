@@ -1,0 +1,221 @@
+# Architektur
+
+Technischer Überblick über das Cockpit: Schichten, Datenfluss, Tarife und
+Freischaltung, Rechenregeln, Server und Tests. Was vor dem Verkaufsstart noch
+zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
+
+## Grundsätze
+
+1. **Das Gerät ist die Quelle.** Jede Eingabe gilt sofort und wird lokal
+   gespeichert. Ein Server darf Eingaben nie überschreiben, die neuer sind
+   oder noch auf den Abgleich warten (Briefing-Fehler 1).
+2. **Rechnen ohne React.** Fachlogik liegt in `src/lib/domain` als reine
+   Funktionen mit Tests. Komponenten zeigen nur an.
+3. **Jede Zahl nennt ihre Grundlage.** Zähler, Nenner, Zeitraum und Formel
+   stehen bei der Zahl. Ohne Grundlage steht „–“, nie eine erfundene Null.
+4. **Tarife an einer Stelle.** `src/lib/plans/config.ts` legt fest, was
+   welcher Tarif kann. Komponenten fragen nur nach Funktionen und Grenzen.
+5. **Freischalten entscheidet der Server.** Der Browser zeigt an, was ein vom
+   Server signierter Nachweis erlaubt. Grenzen erzwingt die Datenbank.
+
+## Schichten und Ordner
+
+| Schicht | Ordner | Inhalt |
+| --- | --- | --- |
+| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Kontakte, Scores, Prognose, Zielrechner, Drill-down, Berichte, Vorlagen, Erfolge |
+| Tarife | `src/lib/plans` | `config.ts` (Tarife, Funktionen, Grenzen, Preise), `entitlements.ts` (`getEntitlements`, `hasFeature`, `getPlanLimit`, `canCreateResource`, `getUpgradePlan`, `limitState`), `history.ts` (Verlaufsgrenze), `client.ts` (Freischaltung im Browser), `token.ts` (Signatur) |
+| Speicher | `src/lib/store` | Gerätespeicher `cockpit-v1`, Zeitstempel je Datensatz, Warteschlange, Einstellungen (`prefs`, `look`, `brand`) |
+| Darstellung | `src/lib/design` | Farbwelten, eigene Akzentfarbe, Hell/Dunkel/System, Schriftgröße, Dichte, Branding |
+| Konto | `src/lib/account` | Anmeldung (Supabase Auth), Aufrufe an `/api` |
+| Verschlüsselung | `src/lib/crypto` | Tresor (Weg B) für Kontakte, Notizen, Rückblicke |
+| Oberfläche | `src/components` | Seiten (`pages/`), Gating-Bausteine (`plan/Gate.tsx`), Zielrechner und Prognose (`goals/`), Einstellungen (`settings/`), Diagramme, Befehlspalette, Einrichtung |
+| Routen | `src/app/cockpit/*` | je Seite eine dünne `page.tsx`, statisch exportiert |
+| Server | `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung |
+| Datenbank | `supabase/migrations` | Schema, Row Level Security, Tarifgrenzen als Trigger, Verwaltungsfunktionen |
+
+Komponenten importieren Fachlogik, nie umgekehrt. `worker/` importiert
+`src/lib/plans` (gleiche Tarifregeln wie der Browser), aber nichts aus der
+Oberfläche.
+
+## Auslieferung
+
+`next build` erzeugt statische Seiten in `out/` (`output: "export"`). Ein
+Cloudflare Worker liefert sie aus; nur `/api/*` läuft durch eigenen Code
+(`assets.run_worker_first` in `wrangler.jsonc`). Header und
+Content-Security-Policy stehen in `public/_headers`.
+
+`scripts/check-build.mjs` läuft nach jedem Build und bricht ab, wenn der
+Testmodus (simulierter Tarif) in einem Build für die Veröffentlichung steckt.
+
+## Gestaltung
+
+- **Design-Tokens** als CSS-Variablen in `src/app/globals.css`: Flächen
+  (`--surface`, `--sf2`, `--sf3`), Text (`--ink`, `--ink2`, `--muted`,
+  `--faint`), Akzente (`--teal`, `--gold`), Status (`--good`, `--warn`,
+  `--crit` je mit `-soft`), Diagrammreihen (`--s1` …, `--f1` … `--f5`),
+  Radius, Schatten, Bewegung (`--ease`), Schriftgröße (`--fs`) und Dichte
+  (`--d`).
+- **Farbwelten** in `src/lib/design/themes.ts`: Signature, Obsidian,
+  Executive, Emerald, Arctic, Royal, Crimson, Champagne, Minimal, dazu eine
+  eigene Akzentfarbe. Jede setzt alle Tokens für hell und dunkel; Kontraste
+  werden in `themes.test.ts` und `color.test.ts` geprüft.
+- Ein kleines Skript im `<head>` (`look-script.ts`) setzt Farbwelt und Modus
+  vor dem ersten Zeichnen, damit nichts aufblitzt.
+- Bewegung nur, wenn das Gerät sie nicht abbestellt hat
+  (`prefers-reduced-motion`).
+
+## Tarife und Freischaltung
+
+### Konfiguration
+
+`src/lib/plans/config.ts` ist die einzige Quelle für Tarife:
+
+| Tarif | Preis Monat / Jahr | Aufgaben | Kontakte | Verlauf | Farbwelten |
+| --- | --- | --- | --- | --- | --- |
+| FREE | 0 € | 10 | 30 | 30 Tage | 2 |
+| PLUS | 14,90 € / 149 € | 25 | 500 | 365 Tage | 9 |
+| PREMIUM | 29,90 € / 299 € | unbegrenzt | unbegrenzt | unbegrenzt | alle + eigene |
+| TEAM, ENTERPRISE | vorbereitet, nicht buchbar | | | | |
+
+Funktionen erben vom kleineren Tarif. Dieselben Grenzen stehen in der Tabelle
+`plan_limits` (Migration `0002_saas.sql`); ein Test prüft, dass beide
+übereinstimmen.
+
+### Ablauf
+
+1. Stripe meldet Abo-Änderungen per Webhook an den Worker. Der Worker prüft
+   die Signatur, holt das Abo frisch von Stripe und schreibt es in
+   `subscriptions`.
+2. `GET /api/me` rechnet daraus die Freischaltungen (`getEntitlements`, plus
+   Freischaltungen von Hand, Feature-Flags, Wartung) und signiert sie als
+   ES256-Token (3 Tage gültig).
+3. Der Browser prüft die Signatur mit dem öffentlichen Schlüssel
+   (`NEXT_PUBLIC_ENTITLEMENTS_PUBLIC_KEY`) und holt nach zwölf Stunden einen
+   neuen. Ein veränderter Token wird verworfen; es gilt dann FREE.
+4. Unabhängig vom Browser verhindert die Datenbank Neuanlagen über der
+   Grenze: Trigger auf `contacts` und `task_versions` rechnen mit
+   `private.effective_plan`, das dieselben Regeln wie `getEntitlements` hat.
+
+Regeln für den Abo-Status: `past_due` behält den Tarif 7 Tage, gekündigte Abos
+gelten bis zum Ende der bezahlten Zeit, `unpaid` und abgelaufene fallen auf
+FREE.
+
+### Gating in der Oberfläche
+
+Nur über die Bausteine in `src/components/plan/Gate.tsx`:
+
+- `useFeature(f)` und `useLimit(resource, usage)`
+- `<Locked feature="…">` zeigt den Inhalt oder eine ruhige Erklärung mit
+  „Beispielansicht“ (erfundene Daten, so beschriftet) und dem Weg zur
+  Tarifseite. Keine Pop-ups, keine Sperrbildschirme.
+- `<LimitMeter>` zeigt Bestand gegen Grenze mit einem Satz Erklärung.
+- `upgradeHref(feature, plan)` baut den Link zur Tarifseite.
+
+**Downgrade:** Daten werden nie gelöscht. Über der Grenze bleibt alles
+sichtbar und bearbeitbar; nur Neuanlagen ruhen, bis der Bestand unter der
+Grenze liegt oder der Tarif steigt. Ältere Tage über der Verlaufsgrenze
+bleiben gespeichert und erscheinen nach einem Upgrade sofort wieder.
+
+### Herkunft der Freischaltung (`src/lib/plans/client.ts`)
+
+| `NEXT_PUBLIC_PLAN_SOURCE` | Verhalten |
+| --- | --- |
+| nicht gesetzt (`beta`) | Vorabversion: alles frei, deutlich so beschriftet, nichts wird abgebucht |
+| `server` | signierter Token vom Worker; ohne gültigen Token gilt FREE |
+
+Der **Testmodus** (`NEXT_PUBLIC_DEV_TOOLS=1` oder Entwicklung) simuliert einen
+Tarif im Browser, mit Banner. Er schaltet nichts auf dem Server frei und ist
+im veröffentlichten Build nicht enthalten (`check-build.mjs`).
+
+## Rechenregeln (Auswahl)
+
+Alle Formeln stehen auch in der Oberfläche bei der jeweiligen Zahl.
+
+| Kennzahl | Rechnung | Ohne Daten |
+| --- | --- | --- |
+| Tagesleistung | gewichtetes Mittel der Erfüllung je Aufgabe (Zähler ÷ Tagessoll, höchstens 100 %) mit der Aufgabenfassung, die an dem Tag galt | „–“ an Ruhetagen und vor dem ersten Eintrag |
+| Business-Score | 28 Tage: Erfüllung der Business-Aufgaben, mit Monatszielen je zur Hälfte Aktivität und Ergebnis | ab 3 gezählten Tagen |
+| Personal-Score | 28 Tage: Erfüllung der persönlichen Aufgaben | ab 3 Tagen |
+| Disziplin-Index | Anteil der Tage mit mindestens 80 % Tagesziel | ab 3 Tagen |
+| Konsistenz-Index | 100 minus doppelte Standardabweichung der Tagesleistung | ab 5 Tagen |
+| Performance-Score | Business 40 %, Personal 25 %, Disziplin 20 %, Konsistenz 15 %; fehlende Teile werden ausgelassen und die übrigen Gewichte hochgerechnet | wie Business |
+| Prognose | bisheriges Monatsergebnis ÷ vergangene Tage × Tage im Monat; Zieltag = Ziel ÷ Tagesrate | nur für gesetzte Monatsziele |
+| Zielrechner | Umsatzziel ÷ Umsatz je Mandant = Mandanten; ÷ Abschlussquote = Termine; ÷ Terminquote = Gespräche; ÷ Gesprächsquote = Kontaktversuche; je Schritt aufgerundet; ÷ Arbeitstage | Startwerte, als solche markiert |
+| Kanal-Erfolg | Termine ÷ Kontaktversuche × 100 je Kanal, letzte 90 Tage | ab 10 Versuchen je Kanal |
+| Konversion | Anteil an der Stufe davor und am Start; Engpass = kleinste Quote mit mindestens 5 Kontakten auf der Stufe davor | „–“ ohne Kontakte |
+
+**Annahmen im Zielrechner** haben eine Herkunft: „aus deinen Daten“ (mit
+Grundlage, etwa „12 Mandanten aus 24 Terminen (90 Tage)“), „Startwert“ ohne
+Daten oder „eigene Annahme“. Eigene Annahmen liegen in den Einstellungen
+(`prefs.sim`) und damit in der Sicherung; der Vorschlag bleibt sichtbar und
+lässt sich mit einem Klick zurückholen.
+
+## Server (`worker/`)
+
+`worker/api.ts` enthält die Logik als reine Funktion `handleApi(req, deps)`;
+`deps` bringt Umgebung, Datenbank (`worker/supabase.ts`), Stripe
+(`worker/stripe.ts`) und Uhr mit. Tests laufen mit `MemoryRepo` und
+`FakeStripe` ohne Netz (`worker/api.test.ts`, `worker/clients.test.ts`).
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/api/status` | Wartung und Hinweise, ohne Anmeldung |
+| GET | `/api/me` | Abo, Freischaltungen, signierter Token |
+| GET | `/api/account/export` | alle eigenen Daten als JSON (DSGVO Art. 15/20) |
+| DELETE | `/api/account` | Konto löschen; kündigt das Abo, löscht den Stripe-Kunden (Art. 17) |
+| POST | `/api/billing/checkout` | Stripe Checkout, nur von FREE zu einem bezahlten Tarif |
+| POST | `/api/billing/portal` | Stripe Kundenportal: Wechsel, Kündigung, Zahlungsmittel, Rechnungen |
+| GET | `/api/billing/invoices` | Rechnungen |
+| POST | `/api/stripe/webhook` | Stripe-Ereignisse, signiert und idempotent |
+| GET | `/api/admin/metrics` | MRR, ARR, Abwanderung (Näherung), Konten |
+| GET | `/api/admin/users` | Suche (der Suchbegriff wird nicht protokolliert) |
+| POST, DELETE | `/api/admin/grants` | Freischaltung von Hand, mit Grund und Ablauf |
+| PUT | `/api/admin/overrides` | Funktionen je Person an oder aus |
+| GET, POST, DELETE | `/api/admin/coupons` | Gutscheine (Stripe-Coupon plus Aktionscode) |
+| GET, PUT | `/api/admin/flags` | Feature-Flags |
+| GET, PUT | `/api/admin/settings` | Wartung, Beta für alle, Hinweistext |
+| GET | `/api/admin/audit` | Protokoll |
+
+Regeln:
+
+- Jede Antwort ist JSON mit `Cache-Control: no-store`, `nosniff` und
+  `Referrer-Policy: no-referrer`.
+- **Verwaltung** nur für Konten in `public.admins`. Jede Aktion wird **vor**
+  der Ausführung protokolliert; scheitert das Protokoll, passiert nichts.
+- **Webhook:** Signatur mit Zeitfenster (5 Minuten), jedes Ereignis nur
+  einmal (`stripe_events`), das Abo immer frisch von Stripe, veraltete
+  Ereignisse ändern nichts.
+- **Wartung** stoppt Käufe, nie Kündigungen oder das Kundenportal.
+
+## Datenbank
+
+`0001_init.sql`: Profile, Abos (für Nutzer nur lesbar), Aufgabenfassungen,
+Tage, Kontakte (nur Chiffrat), Tresor, Ziele, Rückblicke. Row Level Security
+auf allen Tabellen; `anon` hat keine Rechte.
+
+`0002_saas.sql`: `plan_limits`, `grants`, `feature_overrides`,
+`feature_flags`, `app_settings`, `admins`, `admin_audit_log` (nur anhängen),
+`stripe_events`, Team-Tabellen (vorbereitet), `private.effective_plan`,
+Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
+
+## Daten und Migration
+
+- Gerätespeicher `cockpit-v1` mit Schemaversion; ältere Stände und
+  Sicherungen aus dem Prototyp werden beim Laden übernommen
+  (`src/lib/domain/backup.ts`, `src/lib/store/local.ts`).
+- Neue Felder kommen mit Standardwerten dazu (etwa `stop` und `stopSince` bei
+  Kontakten, `sim` in den Einstellungen); unbekannte Werte werden verworfen,
+  nicht übernommen.
+- Die Sicherung enthält Daten und Einstellungen (`SETTING_KEYS`).
+
+## Tests
+
+| Befehl | Prüft |
+| --- | --- |
+| `npm test` | Fachlogik, Speicher, Tarife, Token, Worker (Vitest) |
+| `npm run e2e` | Oberfläche am Rechner und am Handy, gegen `wrangler dev` mit Testmodus |
+| `npm run test:db` | Migrationen, Row Level Security, Tarifgrenzen, Verwaltungsfunktionen gegen echtes Postgres |
+| `npm run typecheck`, `npm run lint` | TypeScript, ESLint |
+
+Die Oberflächentests laufen an einem festen Tag (6. Dezember 2026) und
+schlagen bei jeder Warnung in der Konsole fehl.

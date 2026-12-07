@@ -38,7 +38,14 @@ export function PlanBadge({ plan, lock = false }: { plan: PlanId; lock?: boolean
   );
 }
 
-const upgradeHref = (feature: Feature | null, plan: PlanId | null) =>
+/** Ab welchem Tarif eine Funktion enthalten ist, aus der Tarif-Konfiguration gerechnet. */
+export function PlanTag({ feature }: { feature: Feature }) {
+  const plan = getUpgradePlan(feature);
+  return plan ? <PlanBadge plan={plan} /> : null;
+}
+
+/** Weg zur Tarifseite, mit vorgewähltem Tarif und der Funktion, um die es geht. */
+export const upgradeHref = (feature: Feature | null, plan: PlanId | null) =>
   `/cockpit/tarif${plan ? `?plan=${plan}${feature ? `&f=${encodeURIComponent(feature)}` : ""}` : ""}`;
 
 /** Zeigt den Inhalt, oder eine ruhige Erklärung mit Vorschau und Weg zum Upgrade. */

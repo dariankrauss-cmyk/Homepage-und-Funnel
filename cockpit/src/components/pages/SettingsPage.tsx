@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Card, TextField } from "@/components/ui";
-import { LOCK_ICON, Locked, PlanBadge } from "@/components/plan/Gate";
-import { allowedPalettes } from "@/lib/design/access";
+import { LOCK_ICON, Locked, PlanBadge, PlanTag, upgradeHref } from "@/components/plan/Gate";
+import { allowedPalettes, paletteUpgrade } from "@/lib/design/access";
 import { brandSetting, readLogo, useBrand } from "@/lib/design/brand";
 import { applyLook, getLook, saveLook, useEffectiveMode, useLook } from "@/lib/design/look";
 import {
@@ -12,7 +12,7 @@ import {
   type CustomColors, type Look, type PaletteId,
 } from "@/lib/design/themes";
 import { DEV_TOOLS, testPlan, useAccess } from "@/lib/plans/client";
-import { PLANS, type PlanId } from "@/lib/plans/config";
+import { PLANS, SELLABLE, type PlanId } from "@/lib/plans/config";
 import type { SubscriptionStatus } from "@/lib/plans/entitlements";
 import { DashboardSettings, ProfileSettings, ExtrasSettings } from "@/components/settings/sections";
 import { scrollToSection } from "@/lib/url";
@@ -37,10 +37,12 @@ function Swatch({ look, mode }: { look: Look; mode: "light" | "dark" }) {
 }
 
 function Seg<T extends string | number>(props: { label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void }) {
+  // Eigene Kennung statt der Beschriftung: Leerzeichen in einer id machen aria-labelledby wirkungslos.
+  const id = useId();
   return (
     <div className="set-row">
-      <span className="set-l" id={`seg-${props.label}`}>{props.label}</span>
-      <div className="seg" role="group" aria-labelledby={`seg-${props.label}`}>
+      <span className="set-l" id={id}>{props.label}</span>
+      <div className="seg" role="group" aria-labelledby={id}>
         {props.options.map((o) => (
           <button key={String(o.v)} type="button" aria-pressed={o.v === props.value} onClick={() => props.onChange(o.v)}>
             {o.name}
@@ -84,6 +86,7 @@ function Appearance() {
   };
 
   const customOk = allowed?.has("custom") ?? false;
+  const previewPlan = preview ? paletteUpgrade(preview) : null;
   const setCustom = (c: Partial<CustomColors>) => saveLook((cur) => ({ ...cur, custom: { ...cur.custom, ...c } }));
   const all: { id: PaletteId; name: string; colors: string }[] = [
     ...PALETTES.map((p) => ({ id: p.id as PaletteId, name: p.name, colors: p.colors })),
@@ -97,18 +100,18 @@ function Appearance() {
         <div className="pal-grid">
           {all.map((p) => {
             const locked = allowed ? !allowed.has(p.id) && p.id !== look.palette : false;
-            const need: PlanId = p.id === "custom" ? "premium" : "plus";
+            const need = locked ? paletteUpgrade(p.id) : null;
             return (
               <button
                 key={p.id} type="button" className="pal" aria-pressed={look.palette === p.id && !preview}
                 data-preview={preview === p.id || undefined}
-                aria-label={`Farbwelt ${p.name}${locked ? `, Vorschau, enthalten in ${PLANS[need].name}` : ""}`}
+                aria-label={`Farbwelt ${p.name}${locked ? `, Vorschau${need ? `, enthalten in ${PLANS[need].name}` : ""}` : ""}`}
                 onClick={() => pick(p.id)}
               >
                 <Swatch look={{ ...look, palette: p.id, accent: p.id === look.palette ? look.accent : null }} mode={mode} />
                 <span className="pal-n">
                   <b>{p.name}</b>
-                  {locked ? <PlanBadge plan={need} lock /> : <small>{p.colors}</small>}
+                  {need ? <PlanBadge plan={need} lock /> : <small>{p.colors}</small>}
                 </span>
               </button>
             );
@@ -117,12 +120,12 @@ function Appearance() {
         {preview && (
           <div className="notice pv-note" role="status">
             <span>
-              <b>Vorschau: {all.find((p) => p.id === preview)?.name}.</b> So sieht dein Cockpit damit aus. Gespeichert wird sie
-              {" "}mit {PLANS[preview === "custom" ? "premium" : "plus"].name}.
+              <b>Vorschau: {all.find((p) => p.id === preview)?.name}.</b> So sieht dein Cockpit damit aus.
+              {previewPlan && ` Gespeichert wird sie mit ${PLANS[previewPlan].name}.`}
             </span>
             <span className="pv-act">
               <button type="button" className="btn sec sm" onClick={() => setPreview(null)}>Vorschau beenden</button>
-              <Link className="btn sm" href={`/cockpit/tarif?plan=${preview === "custom" ? "premium" : "plus"}`}>Tarife ansehen</Link>
+              <Link className="btn sm" href={upgradeHref(preview === "custom" ? "themes.custom" : null, previewPlan)}>Tarife ansehen</Link>
             </span>
           </div>
         )}
@@ -202,7 +205,7 @@ function Branding() {
   const brand = useBrand();
   const [msg, setMsg] = useState<string | null>(null);
   return (
-    <Card title="Eigenes Branding" sub="Firmenname und Logo erscheinen in der Navigation und in Berichten." extra={<PlanBadge plan="premium" />}>
+    <Card title="Eigenes Branding" sub="Firmenname und Logo erscheinen in der Navigation und in Berichten." extra={<PlanTag feature="branding.custom" />}>
       <div className="cb">
         <Locked
           feature="branding.custom"
@@ -257,6 +260,16 @@ const STATUS_NAMES: { v: SubscriptionStatus; name: string }[] = [
   { v: "unpaid", name: "Unbezahlt" },
 ];
 
+/**
+ * Abo-Status beim Wechsel des simulierten Tarifs: FREE hat kein Abo, ein
+ * bezahlter Tarif ohne Abo wäre wieder FREE. Ein gewählter Sonderfall (etwa
+ * „Zahlung offen“) bleibt beim Wechsel zwischen bezahlten Tarifen erhalten.
+ */
+function simStatus(plan: PlanId, cur: SubscriptionStatus | undefined): SubscriptionStatus {
+  if (plan === "free") return "none";
+  return cur && cur !== "none" ? cur : "active";
+}
+
 function TestMode() {
   const t = testPlan?.use() ?? null;
   if (!testPlan) return null;
@@ -266,8 +279,8 @@ function TestMode() {
       <div className="cb">
         <Seg<string>
           label="Tarif simulieren" value={t?.plan ?? "off"}
-          options={[{ v: "off", name: "Aus" }, ...(["free", "plus", "premium"] as PlanId[]).map((p) => ({ v: p, name: PLANS[p].name }))]}
-          onChange={(v) => set(v === "off" ? null : { plan: v as PlanId, status: t?.status ?? "active" })}
+          options={[{ v: "off", name: "Aus" }, ...SELLABLE.map((p) => ({ v: p, name: PLANS[p].name }))]}
+          onChange={(v) => set(v === "off" ? null : { plan: v as PlanId, status: simStatus(v as PlanId, t?.status) })}
         />
         {t && (
           <div className="set-row">

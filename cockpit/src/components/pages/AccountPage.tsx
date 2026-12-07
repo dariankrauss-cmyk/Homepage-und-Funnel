@@ -55,7 +55,12 @@ function DeviceData() {
               <input type="text" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" />
             </label>
             <div className="dlg-f" style={{ padding: "12px 0 0" }}>
-              <button type="button" className="btn danger" disabled={word.trim() !== "LÖSCHEN"} onClick={() => { wipeDevice(); window.location.assign("/cockpit"); }}>
+              <button type="button" className="btn danger" disabled={word.trim() !== "LÖSCHEN"} onClick={() => {
+                wipeDevice();
+                // Bewusst neu laden: Erst so sind auch alle zwischengespeicherten Daten im Speicher der Seite weg.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                window.location.assign("/cockpit");
+              }}>
                 Endgültig löschen
               </button>
             </div>
@@ -221,6 +226,8 @@ function SignedIn() {
                   await deleteAccount("LÖSCHEN");
                   await signOut();
                   if (wipeToo) wipeDevice();
+                  // Bewusst neu laden, damit nichts vom gelöschten Konto im Speicher der Seite bleibt.
+                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
                   window.location.assign("/cockpit");
                 }, "Konto gelöscht.")}
               >

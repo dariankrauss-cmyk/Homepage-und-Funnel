@@ -44,3 +44,21 @@ export async function overflowPx(page: Page): Promise<number> {
   const width = page.viewportSize()!.width;
   return (await page.evaluate(() => document.documentElement.scrollWidth)) - width;
 }
+
+/**
+ * Simulierter Tarif über den Testmodus des Testbuilds (im veröffentlichten
+ * Build gibt es ihn nicht). Gilt ab dem ersten Laden der Seite; danach lässt
+ * er sich in den Einstellungen unter „Testmodus“ ändern.
+ */
+export async function asPlan(page: Page, plan: "free" | "plus" | "premium", status = plan === "free" ? "none" : "active") {
+  await page.addInitScript(([p, s]) => {
+    if (!localStorage.getItem("cockpit-devplan")) localStorage.setItem("cockpit-devplan", JSON.stringify({ plan: p, status: s }));
+  }, [plan, status]);
+}
+
+/** Wechselt den simulierten Tarif über die Einstellungen, wie es eine Person täte. */
+export async function switchPlan(page: Page, name: "Aus" | "FREE" | "PLUS" | "PREMIUM") {
+  await page.goto("/cockpit/einstellungen#testmodus");
+  await page.getByRole("group", { name: "Tarif simulieren" }).getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("group", { name: "Tarif simulieren" }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+}

@@ -32,6 +32,7 @@ import { Card, CountText, Empty, Kpi, Modal, ProgressRow, Trend } from "../ui";
 import { DashboardCustomizer } from "../settings/sections";
 import { Onboarding } from "../Onboarding";
 import { LOCK_ICON } from "../plan/Gate";
+import { ForecastRows } from "../goals/Forecast";
 import { Skeleton } from "../Skeleton";
 
 export default function Dashboard() {
@@ -334,30 +335,7 @@ function ForecastTile({ ctx }: { ctx: Ctx }) {
       {!f.length ? (
         <Empty title="Noch keine Monatsziele">Setze unter Ziele, was du diesen Monat erreichen willst. Dann steht hier, ob du auf Kurs bist.</Empty>
       ) : (
-        <div className="cb fc">
-          {f.map((x) => {
-            const fmt = x.key === "revenue" ? eur : num;
-            return (
-              <div key={x.key} className="fc-r" title={x.def}>
-                <div className="fc-h">
-                  <b>{x.label}</b>
-                  <span className={`pill ${x.onTrack ? "g" : "w"}`}>{x.onTrack ? "auf Kurs" : "hinter Plan"}</span>
-                </div>
-                <div className="fc-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.min(100, (x.actual / x.goal) * 100)}%` }} />
-                  <em style={{ left: `${Math.min(100, (x.projected / x.goal) * 100)}%` }} />
-                </div>
-                <div className="tiny muted">
-                  {fmt(x.actual)} von {fmt(x.goal)} · Hochrechnung {fmt(Math.round(x.projected))}
-                  {x.onTrack
-                    ? x.reachDate ? ` · erreicht ca. ${fmtShort(x.reachDate)}` : ""
-                    : ` · nötig ${fmt(Math.ceil(x.perDayNeeded * 10) / 10)} pro Tag`}
-                </div>
-              </div>
-            );
-          })}
-          <p className="tiny muted" style={{ margin: 0 }}>Hochrechnung: bisheriges Ergebnis geteilt durch die vergangenen Tage, mal Tage im Monat.</p>
-        </div>
+        <ForecastRows f={f} />
       )}
     </Card>
   );

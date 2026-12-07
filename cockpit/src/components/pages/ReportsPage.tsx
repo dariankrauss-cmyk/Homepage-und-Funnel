@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card, Empty } from "@/components/ui";
-import { Locked, useFeature } from "@/components/plan/Gate";
+import { LOCK_ICON, Locked, upgradeHref, useFeature } from "@/components/plan/Gate";
 import { briefing, daysCsv, report, toCsv, type Report, type ReportKind } from "@/lib/domain/briefing";
 import { addDays, fmtLong, fmtShort, parseDate, ymd, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
-import { forecastMonth } from "@/lib/domain/intelligence";
+import { fmtPerDay, forecastMonth } from "@/lib/domain/intelligence";
 import { saveText } from "@/lib/download";
 import { historyFrom } from "@/lib/plans/history";
 import { useAccess } from "@/lib/plans/client";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import { useBrand } from "@/lib/design/brand";
-import { hasFeature } from "@/lib/plans/entitlements";
+import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
+import { PLANS } from "@/lib/plans/config";
 import { BRAND } from "@/lib/brand";
 import { Skeleton } from "../Skeleton";
 import { useQueryParam } from "@/lib/url";
@@ -56,7 +57,7 @@ function DailyBriefing({ b }: { b: ReturnType<typeof briefing> }) {
             <ul className="simple">
               {b.goals.map((g) => {
                 const f = g.key === "revenue" ? eur : num;
-                return <li key={g.key}><span>{g.label}: {f(g.actual)} von {f(g.goal)}</span><small className={g.onTrack ? "ok" : "warn"}>{g.onTrack ? "auf Kurs" : `${f(Math.ceil(g.perDayNeeded * 10) / 10)} pro Tag nötig`}</small></li>;
+                return <li key={g.key}><span>{g.label}: {f(g.actual)} von {f(g.goal)}</span><small className={g.onTrack ? "ok" : "warn"}>{g.onTrack ? "auf Kurs" : `${fmtPerDay(g.key, g.perDayNeeded, true)} pro Tag nötig`}</small></li>;
               })}
             </ul>
           ) : <Empty title="Keine Monatsziele"><Link className="btn sec sm" href="/cockpit/ziele">Ziele setzen</Link></Empty>}
@@ -146,6 +147,7 @@ export default function ReportsPage() {
   const pdf = useFeature("reports.pdf");
   const deep = useFeature("insights.advanced");
   const adv = useFeature("reports.advanced");
+  const pdfPlan = getUpgradePlan("reports.pdf");
   const asked = useQueryParam("r");
   const [picked, setKind] = useState<ReportKind | null>(null);
   const kind: ReportKind = picked ?? (asked === "month" ? "month" : "week");
@@ -192,7 +194,7 @@ export default function ReportsPage() {
           {pdf ? (
             <button type="button" className="btn sm" onClick={() => window.print()}>Als PDF speichern</button>
           ) : (
-            <Link className="btn sec sm" href="/cockpit/tarif?plan=plus&f=reports.pdf">PDF mit PLUS</Link>
+            <Link className="btn sec sm" href={upgradeHref("reports.pdf", pdfPlan)}>{LOCK_ICON}PDF{pdfPlan ? ` mit ${PLANS[pdfPlan].name}` : ""}</Link>
           )}
         </div>
       </div>

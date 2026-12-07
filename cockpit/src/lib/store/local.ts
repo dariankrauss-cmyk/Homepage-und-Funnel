@@ -243,8 +243,12 @@ export function deleteContact(id: string) {
   update([`contact:${id}`], (data) => ({ ...data, contacts: data.contacts.filter((c) => c.id !== id) }));
 }
 
-/** Übernimmt gelesene Namen. Schon vorhandene Namen werden übersprungen. Gibt die Zahl neuer Kontakte zurück. */
-export function importContacts(rows: readonly ParsedContact[]): number {
+/**
+ * Übernimmt gelesene Namen. Schon vorhandene Namen werden übersprungen.
+ * max begrenzt die Zahl neuer Kontakte (Tarifgrenze). Gibt die Zahl neuer
+ * Kontakte zurück.
+ */
+export function importContacts(rows: readonly ParsedContact[], max = Infinity): number {
   let added: Contact[] = [];
   update(
     () => added.map((c) => `contact:${c.id}`),
@@ -253,6 +257,7 @@ export function importContacts(rows: readonly ParsedContact[]): number {
       const now = Date.now();
       added = [];
       for (const r of rows) {
+        if (added.length >= max) break;
         const key = nameKey(r.name);
         if (!key || have.has(key)) continue;
         have.add(key);

@@ -83,3 +83,97 @@ test("Monatstabelle markiert den laufenden Monat und summiert das Jahr", async (
   await expect(sum.locator("td").nth(3)).toHaveText("3");
   await expect(sum.locator("td").nth(4)).toHaveText("1");
 });
+
+const sim = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Zielrechner" });
+const field = (page: import("@playwright/test").Page, label: RegExp) => sim(page).getByRole("spinbutton", { name: label });
+const step = (page: import("@playwright/test").Page, label: string) =>
+  sim(page).locator(".sim-step").filter({ has: page.getByText(label, { exact: true }) });
+
+test("Zielrechner: Startwerte sind gekennzeichnet, jeder Schritt zeigt seine Rechnung", async ({ page }) => {
+  await seed(page, "/cockpit/ziele", { goals: { "2026-12": { appointments: 0, clients: 0, partners: 0, revenue: 10000 } } });
+  await expect(field(page, /^Umsatzziel im Monat \(€\) Monatsziel$/)).toHaveValue("10000");
+  await expect(field(page, /^Arbeitstage im Monat Kalender$/)).toHaveValue("23");
+  // Ohne eigene Daten: neutrale Startwerte, deutlich als solche markiert.
+  await expect(field(page, /^Umsatz je Mandant \(€\) Startwert$/)).toHaveValue("2500");
+  await expect(field(page, /^Abschlussquote \(%\) Startwert$/)).toHaveValue("25");
+  await expect(field(page, /^Terminquote \(%\) Startwert$/)).toHaveValue("30");
+  await expect(field(page, /^Gesprächsquote \(%\) Startwert$/)).toHaveValue("20");
+
+  await expect(step(page, "Mandanten")).toContainText("10.000 € ÷ 2.500 € je Mandant = 4");
+  await expect(step(page, "Termine")).toContainText("4 Mandanten ÷ 25 % Abschlussquote = 16");
+  await expect(step(page, "Gespräche")).toContainText("16 Termine ÷ 30 % Terminquote = 53,3, aufgerundet 54");
+  await expect(step(page, "Kontaktversuche").locator("b")).toHaveText("270");
+  await expect(step(page, "Kontaktversuche pro Arbeitstag").locator("b")).toHaveText("11,7");
+  await expect(step(page, "Kontaktversuche pro Arbeitstag")).toContainText("270 ÷ 23 Arbeitstage");
+  await expect(step(page, "Dein Tempo")).toContainText("Noch zu wenig Daten");
+});
+
+test("Zielrechner: Eigene Annahmen sind markiert, bleiben gespeichert und lassen sich zurücknehmen", async ({ page }) => {
+  await seed(page, "/cockpit/ziele", { goals: { "2026-12": { appointments: 0, clients: 0, partners: 0, revenue: 10000 } } });
+  const close = field(page, /^Abschlussquote/);
+  await close.fill("50");
+  // Während du tippst, rechnet der Rechner schon mit.
+  await expect(step(page, "Termine").locator("b")).toHaveText("8");
+  await close.press("Enter");
+  await expect(field(page, /^Abschlussquote \(%\) eigene Annahme$/)).toHaveValue("50");
+  await expect(sim(page).locator("[data-field=closeRate]")).toContainText("Von dir eingegeben. Der Startwert ist 25 %.");
+  await page.reload();
+  await expect(field(page, /^Abschlussquote \(%\) eigene Annahme$/)).toHaveValue("50");
+  await expect(step(page, "Termine")).toContainText("4 Mandanten ÷ 50 % Abschlussquote = 8");
+
+  await sim(page).locator("[data-field=closeRate]").getByRole("button", { name: "Startwert nehmen" }).click();
+  await expect(field(page, /^Abschlussquote \(%\) Startwert$/)).toHaveValue("25");
+  await expect(step(page, "Termine").locator("b")).toHaveText("16");
+
+  // Ungültiges wird nicht übernommen und sagt, warum.
+  await field(page, /^Abschlussquote/).fill("0");
+  await field(page, /^Abschlussquote/).press("Enter");
+  await expect(sim(page).getByRole("alert")).toHaveText("Bitte eine Quote über 0 bis 100 % eingeben.");
+  await expect(field(page, /^Abschlussquote \(%\) Startwert$/)).toHaveValue("25");
+
+  // Ein anderes Umsatzziel ist ein Gedankenspiel; das Monatsziel bleibt.
+  await field(page, /^Umsatzziel/).fill("20000");
+  await field(page, /^Umsatzziel/).press("Tab");
+  await expect(field(page, /^Umsatzziel im Monat \(€\) eigene Angabe$/)).toHaveValue("20000");
+  await expect(step(page, "Mandanten").locator("b")).toHaveText("8");
+  await sim(page).getByRole("button", { name: "Monatsziel übernehmen" }).click();
+  await expect(field(page, /^Umsatzziel im Monat \(€\) Monatsziel$/)).toHaveValue("10000");
+  await expect(page.getByRole("spinbutton", { name: "Monatsziel Umsatz (€)" })).toHaveValue("10000");
+});
+
+test("Zielrechner nimmt Quoten aus deinen Daten und vergleicht mit deinem Tempo", async ({ page }) => {
+  const days: Record<string, Record<string, unknown>> = {};
+  for (let d = 7; d <= 30; d++) days[`2026-11-${String(d).padStart(2, "0")}`] = { counts: { online: 20 }, appointments: { online: 1 }, clients: d % 2, revenue: d % 2 ? 3000 : 0 };
+  await seed(page, "/cockpit/ziele", { days, goals: { "2026-12": { appointments: 0, clients: 0, partners: 0, revenue: 30000 } } });
+  await expect(field(page, /^Umsatz je Mandant \(€\) aus deinen Daten$/)).toHaveValue("3000");
+  await expect(sim(page).locator("[data-field=revenuePerClient]")).toContainText("36.000 € Umsatz aus 12 Mandanten (12 Monate)");
+  await expect(field(page, /^Abschlussquote \(%\) aus deinen Daten$/)).toHaveValue("50");
+  await expect(sim(page).locator("[data-field=closeRate]")).toContainText("12 Mandanten aus 24 Terminen (90 Tage)");
+  await expect(step(page, "Dein Tempo")).toContainText("Kontaktversuche je gezähltem Tag in den letzten 28 Tagen.");
+  await expect(step(page, "Dein Tempo")).toContainText("Damit kommst du auf etwa");
+});
+
+test("Prognose rechnet das Monatsziel hoch und zeigt die Rechnung", async ({ page }) => {
+  await seed(page, "/cockpit/ziele", {
+    days: { "2026-12-02": { counts: {}, appointments: { online: 3 } }, "2026-12-05": { counts: {}, appointments: { calls: 3 } } },
+    goals: { "2026-12": { appointments: 20, clients: 4, partners: 0, revenue: 0 } },
+  });
+  const fc = page.getByRole("region", { name: "Prognose" });
+  const termine = fc.locator(".fc-r", { hasText: "Termine" });
+  await expect(termine.locator(".pill")).toHaveText("auf Kurs");
+  await expect(termine).toContainText("6 von 20 · Hochrechnung 31 · erreicht ca. 20. Dez");
+  await expect(termine).toContainText("Bisher 6 in 6 Tagen, also 1 pro Tag. Hochgerechnet auf 31 Tage: 31.");
+  const mandanten = fc.locator(".fc-r", { hasText: "Mandanten" });
+  await expect(mandanten.locator(".pill")).toHaveText("hinter Plan");
+  await expect(mandanten).toContainText("nötig 0,2 pro Tag");
+});
+
+test("Schnellzugriff „Zielrechner öffnen“ springt direkt zum Rechner", async ({ page }) => {
+  await page.goto("/cockpit");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Befehlspalette" });
+  await palette.getByRole("combobox", { name: "Suchen oder Befehl eingeben" }).fill("zielrechner");
+  await palette.getByRole("option", { name: /Zielrechner öffnen/ }).click();
+  await expect(page).toHaveURL(/\/cockpit\/ziele#zielrechner$/);
+  await expect(sim(page)).toBeInViewport();
+});

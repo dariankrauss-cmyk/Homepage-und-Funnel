@@ -1,12 +1,21 @@
 "use client";
 
-import { fmtShort, type DateStr } from "@/lib/domain/dates";
+import { useRouter } from "next/navigation";
+import { Fragment, useState } from "react";
+import { daysBetween, fmtLong, fmtShort, parseDate, type DateStr } from "@/lib/domain/dates";
+import { activityHeat, drill, DRILL_METRICS, fmtDrill, type DrillMetric } from "@/lib/domain/drill";
 import { eur, num, num1, pct } from "@/lib/domain/format";
-import { appointmentTotal, outcomeOf, perfOver, sumActivity, sumOutcome } from "@/lib/domain/performance";
-import { funnel, quotas, type FunnelStep, type Quota } from "@/lib/domain/quotas";
+import { channelSuccess } from "@/lib/domain/intelligence";
+import { appointmentTotal, isRest, outcomeOf, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
+import { BOTTLENECK_MIN, funnel, quotas, stageConversion, type FunnelStep, type Quota } from "@/lib/domain/quotas";
+import type { Contact } from "@/lib/domain/contacts";
+import { useAccess } from "@/lib/plans/client";
+import { historyFrom } from "@/lib/plans/history";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import type { StoreSnapshot } from "@/lib/store/local";
-import { LineChart } from "../charts";
+import { selectDay } from "@/lib/store/selected-day";
+import { LineChart, MonthCalendar, YearHeatmap } from "../charts";
+import { Locked } from "../plan/Gate";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, Empty, Kpi, Trend } from "../ui";
 import { Skeleton } from "../Skeleton";
@@ -17,11 +26,16 @@ const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? o
 export default function Analytics() {
   const s = useStore();
   const today = useToday();
+  const router = useRouter();
   if (!s || !today) return <Skeleton />;
-  return <AnalyticsView s={s} today={today} />;
+  const openDay = (d: DateStr) => {
+    selectDay(d === today ? null : d);
+    router.push("/cockpit/tag");
+  };
+  return <AnalyticsView s={s} today={today} openDay={openDay} />;
 }
 
-function AnalyticsView({ s, today }: { s: StoreSnapshot; today: DateStr }) {
+function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
   const { dates, cmp, vs } = useSpan(today);
   const L = ledgerOf(s);
   const contacts = s.state.data.contacts;
@@ -87,14 +101,6 @@ function AnalyticsView({ s, today }: { s: StoreSnapshot; today: DateStr }) {
         />
       </div>
 
-      <Card title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum" className="mt">
-        <ChannelTable channels={q.kanal} />
-      </Card>
-
-      <Card title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor." className="mt">
-        <div className="cb"><Funnel steps={funnel(contacts)} /></div>
-      </Card>
-
       <Card title="Termine und Umsatz im Verlauf" className="mt">
         <div className="cb">
           <LineChart
@@ -114,7 +120,227 @@ function AnalyticsView({ s, today }: { s: StoreSnapshot; today: DateStr }) {
           )}
         </div>
       </Card>
+
+      {/* PLUS: ein gemeinsamer, ruhiger Hinweis statt drei gesperrter Karten. */}
+      <div className="mt">
+        <Locked feature="analytics.advanced" title="Erweiterte Auswertung" preview={<FunnelDemo />}>
+          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card">
+            <DrillDown L={L} dates={dates} today={today} openDay={openDay} />
+          </Card>
+
+          <Card title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum" className="mt">
+            <ChannelTable channels={q.kanal} />
+          </Card>
+
+          <Card title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor." className="mt">
+            <div className="cb"><Funnel steps={funnel(contacts)} /></div>
+          </Card>
+        </Locked>
+      </div>
+
+      <div className="mt">
+        <Locked feature="analytics.premium" title="Premium-Auswertung" preview={<ConversionDemo />}>
+          <PremiumAnalytics L={L} contacts={contacts} today={today} openDay={openDay} />
+        </Locked>
+      </div>
     </>
+  );
+}
+
+/** Kennzahl im Zeitraum, aufgeteilt und aufklappbar bis zum Tag. */
+function DrillDown({ L, dates, today, openDay }: { L: Ledger; dates: DateStr[]; today: DateStr; openDay: (d: DateStr) => void }) {
+  const [metric, setMetric] = useState<DrillMetric>("activity");
+  const [open, setOpen] = useState<string | null>(null);
+  const d = drill(L.days, dates, metric, today);
+  const f = (v: number) => fmtDrill(metric, v);
+  const per = d.unit === "month" ? "Monat" : d.unit === "week" ? "Kalenderwoche" : "Tag";
+  return (
+    <div className="cb">
+      <div className="drill-top">
+        <div className="seg" role="group" aria-label="Kennzahl">
+          {(Object.keys(DRILL_METRICS) as DrillMetric[]).map((m) => (
+            <button key={m} type="button" aria-pressed={metric === m} onClick={() => setMetric(m)}>{DRILL_METRICS[m].label}</button>
+          ))}
+        </div>
+        <span className="tiny muted">Summe {f(d.total)} · je {per}</span>
+      </div>
+      {!d.groups.length ? (
+        <Empty title="Noch nichts im Zeitraum">Der Zeitraum liegt in der Zukunft. Wähl oben einen anderen.</Empty>
+      ) : (
+        <div className="drill">
+          {d.groups.map((g) => {
+            const isOpen = open === g.key;
+            const shown = g.days.filter((x) => x.value > 0);
+            const other = g.days.length - shown.length;
+            const rest = g.days.filter((x) => x.value === 0 && x.rest).length;
+            const panel = `drill-${g.key}`;
+            return (
+              <Fragment key={g.key}>
+                <button
+                  type="button" className="drill-row" aria-expanded={isOpen} aria-controls={isOpen ? panel : undefined}
+                  onClick={() => setOpen(isOpen ? null : g.key)}
+                >
+                  <span>{g.label}</span>
+                  <span className="drill-bar" aria-hidden="true"><i style={{ width: `${d.max ? (g.value / d.max) * 100 : 0}%` }} /></span>
+                  <b>{f(g.value)}</b>
+                </button>
+                {isOpen && (
+                  <div className="drill-d" id={panel}>
+                    {shown.length ? (
+                      <ul>
+                        {shown.map((x) => (
+                          <li key={x.date}>
+                            <b>{fmtLong(x.date)}</b>: {f(x.value)}
+                            {x.parts.length > 0 && <span className="muted"> ({x.parts.map((p) => `${p.label} ${num(p.value)}`).join(", ")})</span>}
+                            {" "}
+                            <button type="button" className="linkbtn" onClick={() => openDay(x.date)}>Tag öffnen</button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="tiny muted" style={{ margin: 0 }}>Nichts eingetragen in diesem Abschnitt.</p>
+                    )}
+                    {shown.length > 0 && other > 0 && (
+                      <p className="tiny muted" style={{ margin: "6px 0 0" }}>
+                        {other} {other === 1 ? "weiterer Tag" : "weitere Tage"} ohne Eintrag{rest ? `, davon ${rest} ${rest === 1 ? "Ruhetag" : "Ruhetage"}` : ""}.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
+      <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+        {DRILL_METRICS[metric].def} Gezählt werden Tage bis heute. Über 62 Tage wird nach Monaten gruppiert, über 14 nach Kalenderwochen, sonst nach Tagen.
+      </p>
+    </div>
+  );
+}
+
+/** Konversion über alle Stufen, Kanal-Erfolg und Jahres-Heatmap der Aktivität. */
+function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts: readonly Contact[]; today: DateStr; openDay: (d: DateStr) => void }) {
+  const access = useAccess();
+  const from = access ? historyFrom(access.ent, today) : null;
+  const y = parseDate(today).getFullYear();
+  const { steps, bottleneck } = stageConversion(contacts);
+  // Kanal-Erfolg über 90 Tage, aber nie weiter zurück als der Verlauf des Tarifs.
+  const span = from ? Math.min(90, daysBetween(from, today) + 1) : 90;
+  const success = channelSuccess(L, today, span);
+  const best = Math.max(0, ...success.map((c) => c.per100 ?? 0));
+  const cell = (d: DateStr) => {
+    if (from && d < from) return { level: 0 as const, rest: false, text: "älter als der Verlauf deines Tarifs" };
+    const rest = isRest(L.days, d);
+    const h = activityHeat(L, d);
+    return {
+      level: h.level, rest: rest && h.value === 0,
+      text: rest && h.value === 0 ? "Ruhetag" : `${num(h.value)} Kontaktversuche${h.goal ? ` von ${num(h.goal)}` : ""}`,
+    };
+  };
+  return (
+    <>
+      <Card title="Konversion über alle Stufen" sub="Gesamtbestand der Namensliste: wer wie weit gekommen ist">
+        {!steps[0].value ? (
+          <Empty title="Noch keine Kontakte">Trag Kontakte in der Namensliste ein, dann steht hier, wo sie hängen bleiben.</Empty>
+        ) : (
+          <div className="cb">
+            <ol className="fun conv" aria-label="Konversion über alle Stufen">
+              {steps.map((st, i) => (
+                <li key={st.label} className={i === bottleneck ? "neck" : undefined}>
+                  <span className="fun-l">{st.label}</span>
+                  <span className="fun-b" aria-hidden="true">
+                    <i style={{ width: `${Math.max(1.5, (st.fromStart ?? 0) * 100)}%`, background: `var(--f${Math.min(5, i + 1)})` }} />
+                  </span>
+                  <span className="fun-v">{num(st.value)}</span>
+                  <small className="fun-s">
+                    {i === 0
+                      ? "Start: alle Kontakte"
+                      : `${pct(st.fromPrev)} von ${steps[i - 1].label} · ${pct(st.fromStart)} vom Start · ${num(st.lost)} nicht weiter`}
+                    {i === bottleneck && <span className="pill w">Engpass</span>}
+                  </small>
+                </li>
+              ))}
+            </ol>
+            <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+              {bottleneck != null
+                ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
+                : `Einen Engpass nennt die Auswertung, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
+              Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.
+            </p>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Kanal-Erfolg" sub={`Termine je 100 Kontaktversuche, letzte ${span} Tage`} className="mt">
+        {!success.some((c) => c.activity > 0) ? (
+          <Empty title="Noch keine Aktivität">Trag Akquise in der Tagesplanung ein, dann siehst du hier, welcher Kanal dir am meisten Termine bringt.</Empty>
+        ) : (
+          <div className="cb">
+            <ul className="drill succ" aria-label="Kanal-Erfolg">
+              {success.filter((c) => c.activity > 0).map((c) => (
+                <li key={c.id} className="drill-row static">
+                  <span>{c.name}</span>
+                  <span className="drill-bar" aria-hidden="true"><i style={{ width: `${best && c.per100 != null ? (c.per100 / best) * 100 : 0}%` }} /></span>
+                  <b>{c.per100 == null ? "–" : num1(c.per100)}</b>
+                  <small>
+                    {c.per100 == null
+                      ? `${num(c.activity)} Kontaktversuche, zu wenig für eine Quote (ab 10)`
+                      : `${num(c.appointments)} Termine aus ${num(c.activity)} Kontaktversuchen`}
+                  </small>
+                </li>
+              ))}
+            </ul>
+            <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+              Rechnung: Termine des Kanals ÷ Kontaktversuche des Kanals × 100. Ein Kanal bekommt erst ab 10 Kontaktversuchen eine Quote, damit Zufälle nicht wie Trends aussehen.
+            </p>
+          </div>
+        )}
+      </Card>
+
+      <Card title={`Aktivität ${y}`} sub="Kontaktversuche je Tag gegen dein Tagesziel der Kanal-Aufgaben. Auswählen öffnet den Tag." className="mt">
+        <div className="cb">
+          <div className="yhm">
+            <YearHeatmap year={y} today={today} cell={cell} onPick={openDay} label={`Aktivität ${y}`} />
+          </div>
+          <MonthCalendar today={today} cell={cell} onPick={openDay} label="Aktivität" />
+          <p className="tiny muted" style={{ margin: "8px 0 0" }}>
+            Volle Farbe heißt: Tagesziel deiner Kanal-Aufgaben (Online, Offline, TTV, Calls) erreicht. Ohne Kanal-Aufgaben zeigt eine mittlere Stufe nur, dass etwas eingetragen ist.
+          </p>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/** Beispielansicht mit erfundenen Zahlen für den gesperrten Zustand. */
+function FunnelDemo() {
+  const rows: [string, number][] = [["Kontakte", 100], ["Gespräche", 62], ["Termine", 34], ["Abschlüsse", 14]];
+  return (
+    <ol className="fun" style={{ width: "100%" }}>
+      {rows.map(([l, v], i) => (
+        <li key={l}>
+          <span className="fun-l">{l}</span>
+          <span className="fun-b"><i style={{ width: `${v}%`, background: `var(--f${i + 1})` }} /></span>
+          <span className="fun-v">{v}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ConversionDemo() {
+  const rows: [string, string][] = [["Online", "9,4"], ["Calls", "7,1"], ["Offline", "4,0"]];
+  return (
+    <div className="drill" style={{ width: "100%" }}>
+      {rows.map(([l, v], i) => (
+        <div key={l} className="drill-row static">
+          <span>{l}</span>
+          <span className="drill-bar"><i style={{ width: `${100 - i * 28}%` }} /></span>
+          <b>{v}</b>
+        </div>
+      ))}
+    </div>
   );
 }
 

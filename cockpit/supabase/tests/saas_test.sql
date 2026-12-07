@@ -14,7 +14,7 @@ do $$ begin
   assert (select status from public.subscriptions where user_id = '00000000-0000-4000-8000-00000000000c') = 'none', 'neues Konto: kein Abo';
   assert private.effective_plan('00000000-0000-4000-8000-00000000000c') = 'free', 'wirksamer Tarif: FREE';
   assert private.plan_limit('00000000-0000-4000-8000-00000000000c', 'contacts') = 30, 'FREE: 30 Kontakte';
-  assert private.plan_limit('00000000-0000-4000-8000-00000000000c', 'tasks') = 5, 'FREE: 5 Aufgaben';
+  assert private.plan_limit('00000000-0000-4000-8000-00000000000c', 'tasks') = 10, 'FREE: 10 Aufgaben';
 end $$;
 
 -- ===== Kontakte: Grenze beim Anlegen =====
@@ -120,12 +120,12 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'D', false) \gset
 insert into public.task_versions (task_id, valid_from, position, name, kind, target, category, area, weight, updated_at, device_id)
 select 't' || n, '1900-01-01', n, 'Aufgabe ' || n, 'count', 5, 'business', 'input', 1, now(), 'gerät-d'
-from generate_series(1, 5) n;
+from generate_series(1, 10) n;
 do $$ begin
   begin
     insert into public.task_versions (task_id, valid_from, position, name, kind, target, category, area, weight, updated_at, device_id)
-    values ('t6', '1900-01-01', 6, 'Aufgabe 6', 'count', 5, 'business', 'input', 1, now(), 'gerät-d');
-    raise exception 'FEHLER: 6. Aufgabe in FREE angelegt';
+    values ('t11', '1900-01-01', 11, 'Aufgabe 11', 'count', 5, 'business', 'input', 1, now(), 'gerät-d');
+    raise exception 'FEHLER: 11. Aufgabe in FREE angelegt';
   exception when raise_exception then null;
   end;
 end $$;
@@ -133,7 +133,7 @@ end $$;
 insert into public.task_versions (task_id, valid_from, position, name, kind, target, category, area, weight, archived, updated_at, device_id)
 values ('t1', '2026-12-06', 1, 'Aufgabe 1', 'count', 5, 'business', 'input', 1, true, now(), 'gerät-d');
 insert into public.task_versions (task_id, valid_from, position, name, kind, target, category, area, weight, updated_at, device_id)
-values ('t6', '2026-12-06', 6, 'Aufgabe 6', 'count', 5, 'business', 'input', 1, now(), 'gerät-d');
+values ('t11', '2026-12-06', 11, 'Aufgabe 11', 'count', 5, 'business', 'input', 1, now(), 'gerät-d');
 
 -- ===== Rechte: Nutzer sehen nur Eigenes, Verwaltung gar nicht =====
 reset role;

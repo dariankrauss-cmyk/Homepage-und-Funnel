@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addDays, fmtLong, isoWeek, monthKey, MONTHS, pad, parseDate, weekdayShort, weekKey, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
+import { forecastMonth } from "@/lib/domain/intelligence";
 import { countsFrom, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
 import { monthDates, reflectionInfo, spanDates } from "@/lib/domain/periods";
 import { EMPTY_GOAL, type Goal } from "@/lib/domain/quotas";
@@ -12,6 +13,10 @@ import * as store from "@/lib/store/local";
 import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
 import { Card, Empty, NoteField, NumberField, ProgressRow } from "../ui";
+import { scrollToSection } from "@/lib/url";
+import { ForecastDemo, ForecastRows } from "../goals/Forecast";
+import { GoalSimulator, SimulatorDemo } from "../goals/GoalSimulator";
+import { Locked } from "../plan/Gate";
 import { Skeleton } from "../Skeleton";
 
 const GOAL_FIELDS: { key: keyof Goal; label: string; step: number }[] = [
@@ -53,6 +58,12 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
   const yDates = spanDates("year", today);
   const wKey = weekKey(today);
   const mKey = `M${mk}`;
+  const forecast = forecastMonth(L, goals, today);
+
+  // Kommt jemand über /cockpit/ziele#zielrechner (etwa aus dem Schnellzugriff), steht der Rechner oben.
+  useEffect(() => {
+    if (window.location.hash === "#zielrechner") scrollToSection("zielrechner");
+  }, []);
 
   return (
     <>
@@ -74,6 +85,22 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
           </div>
           <p className="mini muted" style={{ margin: "4px 0 0" }}>Für die Woche gibt es kein eigenes Ziel; sie zeigt, was bisher zusammenkam.</p>
         </div>
+      </Card>
+
+      <Card title="Prognose" sub={`${MONTHS[m]} ${y} beim jetzigen Tempo`} className="mt">
+        <Locked feature="forecasting" title="Prognose" preview={<ForecastDemo />}>
+          {forecast.length ? (
+            <ForecastRows f={forecast} detailed />
+          ) : (
+            <Empty title="Noch keine Monatsziele">Trag oben ein, was du diesen Monat erreichen willst. Dann steht hier, ob du auf Kurs bist und wann du dein Ziel voraussichtlich erreichst.</Empty>
+          )}
+        </Locked>
+      </Card>
+
+      <Card id="zielrechner" title="Zielrechner" sub="Dein Umsatzziel rückwärts gerechnet: Was muss pro Arbeitstag passieren?" className="mt">
+        <Locked feature="goal.simulator" title="Zielrechner" preview={<SimulatorDemo />}>
+          <GoalSimulator s={s} today={today} />
+        </Locked>
       </Card>
 
       <Card title="Reflexion" sub="Wochen- und Monatsrückblick" className="mt">

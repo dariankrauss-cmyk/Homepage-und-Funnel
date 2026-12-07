@@ -62,11 +62,15 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
 }
 
 /** Karte mit Überschrift. Die Überschrift benennt den Bereich, damit er sich ansteuern lässt. */
-export function Card(props: { title: string; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; level?: 2 | 3 }) {
+export function Card(props: {
+  title: string; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; level?: 2 | 3;
+  /** Sprungmarke, etwa für /cockpit/ziele#zielrechner */
+  id?: string;
+}) {
   const H = props.level === 3 ? "h3" : "h2";
   const id = useId();
   return (
-    <section className={`card ${props.className ?? ""}`} aria-labelledby={id}>
+    <section id={props.id} className={`card ${props.className ?? ""}`} aria-labelledby={id}>
       <div className="ch">
         <H id={id}>{props.title}</H>
         {props.sub != null && <div className="sub">{props.sub}</div>}
@@ -98,12 +102,8 @@ export function ProgressRow(props: { label: string; value: number | null; goal: 
   );
 }
 
-/**
- * Zahlenfeld mit eigenem Entwurf: Während das Feld den Fokus hat, überschreibt
- * kein Speichervorgang den getippten Wert. Übernommen wird beim Verlassen oder Enter.
- */
 /** Ruft fn auf, wenn die Seite verlassen oder in den Hintergrund geschickt wird. Gibt eine Abmeldung zurück. */
-function onLeave(fn: () => void): () => void {
+export function onLeave(fn: () => void): () => void {
   const onVis = () => {
     if (document.visibilityState === "hidden") fn();
   };
@@ -115,6 +115,10 @@ function onLeave(fn: () => void): () => void {
   };
 }
 
+/**
+ * Zahlenfeld mit eigenem Entwurf: Während das Feld den Fokus hat, überschreibt
+ * kein Speichervorgang den getippten Wert. Übernommen wird beim Verlassen oder Enter.
+ */
 export function NumberField(props: {
   label: string;
   value: number;

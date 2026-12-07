@@ -12,6 +12,7 @@ import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import { selectDay, useSelectedDay } from "@/lib/store/selected-day";
 import { RingWithValue } from "../charts";
+import { LimitMeter, useLimit } from "../plan/Gate";
 import { Card, CHECK_ICON, NoteField, NumberField } from "../ui";
 import { Skeleton } from "../Skeleton";
 
@@ -232,6 +233,10 @@ function TaskManager({ today, tasks, onClose }: { today: DateStr; tasks: Task[];
     if (d && !d.open) d.showModal();
   }, []);
   const save = (next: Task[]) => store.saveTasks(next, today);
+  // Tarifgrenze zählt aktive Aufgaben. Bestehende bleiben nutzbar, nur neue ruhen.
+  const active = tasks.filter((t) => !t.archived).length;
+  const limit = useLimit("tasks", active);
+  const blocked = limit !== null && !limit.canCreate;
   const change = (id: string, patch: Partial<Task>) =>
     save(tasks.map((t) => {
       if (t.id !== id) return t;
@@ -242,7 +247,8 @@ function TaskManager({ today, tasks, onClose }: { today: DateStr; tasks: Task[];
     }));
   const add = () =>
     save([...tasks, {
-      id: `t${Date.now().toString(36)}`, name: "Neue Aufgabe", kind: "check", target: 1,
+      // Zufällig statt nur nach Uhrzeit: Zwei Aufgaben mit gleicher Kennung teilten sich sonst ihre Zähler.
+      id: `t${globalThis.crypto.randomUUID().slice(0, 8)}`, name: "Neue Aufgabe", kind: "check", target: 1,
       category: "business", area: "input", weight: 1, archived: false,
     }]);
 
@@ -299,7 +305,8 @@ function TaskManager({ today, tasks, onClose }: { today: DateStr; tasks: Task[];
             </div>
           </div>
         ))}
-        <button type="button" className="btn sec" onClick={add}>+ Neue Aufgabe</button>
+        <LimitMeter resource="tasks" usage={active} className="tm-limit" />
+        <button type="button" className="btn sec" onClick={add} disabled={blocked}>+ Neue Aufgabe</button>
       </div>
     </dialog>
   );

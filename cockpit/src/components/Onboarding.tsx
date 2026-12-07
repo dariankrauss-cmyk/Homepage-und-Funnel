@@ -8,7 +8,8 @@ import { PALETTES, type PaletteId } from "@/lib/design/themes";
 import { useStore } from "@/lib/store/hooks";
 import { prefs, usePrefs } from "@/lib/store/prefs";
 import { useAccess } from "@/lib/plans/client";
-import { allowedPalettes } from "@/lib/design/access";
+import { allowedPalettes, paletteUpgrade } from "@/lib/design/access";
+import { PLANS } from "@/lib/plans/config";
 
 const STEPS = ["Tätigkeit", "Aussehen", "Los geht’s"] as const;
 
@@ -65,10 +66,11 @@ export function Onboarding() {
               {quick.map((id) => {
                 const def = PALETTES.find((x) => x.id === id)!;
                 const ok = !allowed || allowed.has(id);
+                const need = ok ? null : paletteUpgrade(id);
                 return (
                   <button key={id} type="button" className="pq" aria-pressed={look.palette === id} disabled={!ok} onClick={() => saveLook((c) => ({ ...c, palette: id }))}>
                     <i style={{ background: def.dark.bg }} /><i style={{ background: def.light.accent }} /><i style={{ background: def.light.accent2 }} />
-                    <span>{def.name}{!ok && " · PLUS"}</span>
+                    <span>{def.name}{need && ` · ${PLANS[need].name}`}</span>
                   </button>
                 );
               })}

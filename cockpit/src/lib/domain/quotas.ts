@@ -33,6 +33,43 @@ export function funnel(contacts: readonly Contact[]): FunnelStep[] {
   ];
 }
 
+export interface StageConversion extends FunnelStep {
+  /** Anteil an der Stufe davor; null für die erste Stufe oder wenn davor niemand war */
+  fromPrev: number | null;
+  /** Anteil an allen Kontakten; null ohne Kontakte */
+  fromStart: number | null;
+  /** Gegenüber der Stufe davor nicht weitergekommen */
+  lost: number;
+}
+
+/** Ab so vielen Kontakten auf der Stufe davor wird ein Engpass benannt. */
+export const BOTTLENECK_MIN = 5;
+
+/**
+ * Konversion über alle Stufen der Namensliste: Anteil an der Stufe davor und
+ * am Start. Der Engpass ist der Übergang mit der kleinsten Quote, sofern auf
+ * der Stufe davor mindestens BOTTLENECK_MIN Kontakte waren.
+ */
+export function stageConversion(contacts: readonly Contact[]): { steps: StageConversion[]; bottleneck: number | null } {
+  const f = funnel(contacts);
+  const start = f[0].value;
+  const steps = f.map((st, i) => {
+    const prev = i > 0 ? f[i - 1].value : 0;
+    return {
+      ...st,
+      fromPrev: i > 0 && prev > 0 ? st.value / prev : null,
+      fromStart: start > 0 ? st.value / start : null,
+      lost: i > 0 ? Math.max(0, prev - st.value) : 0,
+    };
+  });
+  let bottleneck: number | null = null;
+  steps.forEach((st, i) => {
+    if (i === 0 || st.fromPrev == null || f[i - 1].value < BOTTLENECK_MIN) return;
+    if (bottleneck == null || st.fromPrev < (steps[bottleneck].fromPrev ?? 1)) bottleneck = i;
+  });
+  return { steps, bottleneck };
+}
+
 export interface ChannelQuota {
   id: ChannelId;
   name: string;

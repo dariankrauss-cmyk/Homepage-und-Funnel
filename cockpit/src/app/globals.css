@@ -117,6 +117,8 @@ a { color: var(--teal-ink) }
 .seg button { background: none; border: 0; border-radius: 7px; padding: 5px 11px; cursor: pointer; color: var(--muted); font-size: calc(12.8px * var(--fs)); font-weight: 600; white-space: nowrap; transition: background-color .15s var(--ease), color .15s var(--ease) }
 .seg button:hover { color: var(--ink) }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--sh) }
+.seg a.seg-lock { display: inline-flex; align-items: center; gap: 5px; border-radius: 7px; padding: 5px 11px; color: var(--faint); font-size: calc(12.8px * var(--fs)); font-weight: 600; white-space: nowrap; text-decoration: none }
+.seg a.seg-lock:hover { color: var(--ink) }
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: calc(11.5px * var(--fs)); font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--ring); white-space: nowrap }
 .pill.g { background: var(--good-soft); color: var(--good) }
 .pill.w { background: var(--warn-soft); color: var(--warn) }
@@ -305,6 +307,20 @@ td.clip { max-width: 220px; overflow: hidden; text-overflow: ellipsis }
 .kc b { display: block; font-size: calc(13.4px * var(--fs)); font-weight: 600 }
 .kc span { display: block; font-size: calc(11.6px * var(--fs)); color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .qact { display: flex; gap: 7px; flex-wrap: wrap; align-items: center }
+/* NPL: Grenze, Kontaktstopp, Vorschläge, Doppelte */
+.npl-limit { margin: 10px 14px 0 }
+.tm-limit { margin: 4px 0 12px }
+table.npl tr.stopped td { color: var(--muted) }
+table.npl tr.stopped .nmbtn { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--crit) 55%, transparent) }
+.dup-note { align-items: center; flex-wrap: wrap; margin: 0 }
+.auto-prio { margin: 5px 0 0 }
+.fu-suggest { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--teal-soft); color: var(--ink); font-size: calc(12.8px * var(--fs)) }
+.fu-suggest span { flex: 1 1 260px }
+.stopbox { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line); background: var(--sf2) }
+.stopbox.on { border-style: solid; border-color: color-mix(in srgb, var(--crit) 45%, var(--line)); background: var(--crit-soft) }
+.stopbox .ck { font-weight: 700 }
+.kan.demo { padding: 8px; grid-template-columns: repeat(3, 1fr) }
+.kan.demo .kc { cursor: default }
 .ck { display: flex; gap: 7px; align-items: center; font-size: calc(13px * var(--fs)); cursor: pointer; margin-right: 8px }
 .ck input { width: 18px; height: 18px; margin: 0 }
 .r3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 9px }
@@ -770,6 +786,14 @@ ul.adm-flags small { display: block; color: var(--faint); font-family: ui-monosp
 .sim-step small { grid-column: 1 / -1; color: var(--muted); font-size: calc(12px * var(--fs)) }
 .sim-step.key { background: var(--teal-soft); border-color: transparent }
 .sim-note { margin: 10px 0 0; font-size: calc(12.2px * var(--fs)); color: var(--muted) }
+.sim-f.own { border-color: color-mix(in srgb, var(--gold) 55%, var(--line2)); background: color-mix(in srgb, var(--gold-soft) 45%, var(--sf2)) }
+.sim-f input[aria-invalid="true"] { border-color: var(--crit) }
+.sim-f small .linkbtn { font-size: inherit }
+.sim-err { color: var(--crit) !important; font-weight: 600 }
+.sim-warn { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn) }
+.fc-def { margin: 6px 0 0; font-size: calc(12px * var(--fs)); color: var(--muted) }
+/* Gesperrte Bereiche und ihr Ladezustand direkt in einer Karte bekommen den Innenabstand der Karte. */
+.card > .locked, .card > .skel { margin: 0 16px 16px }
 
 /* ---------- Auswertung: Drill-down ---------- */
 .drill { display: grid; gap: 6px }
@@ -780,6 +804,14 @@ ul.adm-flags small { display: block; color: var(--faint); font-family: ui-monosp
 .drill-bar i { display: block; height: 100%; border-radius: 99px; background: var(--s2) }
 .drill-d { margin: 2px 0 8px 8px; padding: 10px 12px; border-left: 2px solid var(--teal); background: var(--sf2); border-radius: 0 10px 10px 0; font-size: calc(12.8px * var(--fs)) }
 .drill-d ul { margin: 0; padding-left: 16px; display: grid; gap: 3px }
+.drill-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px }
+ul.drill { list-style: none; margin: 0; padding: 0 }
+.drill-row.static { cursor: default }
+.drill-row.static:hover { background: none }
+.drill-row small { grid-column: 1 / -1; margin-top: -6px; color: var(--muted); font-size: calc(11.8px * var(--fs)) }
+.fun.conv li { grid-template-rows: auto auto; row-gap: 2px }
+.fun-s { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: calc(11.8px * var(--fs)) }
+.fun.conv li.neck .fun-l { color: var(--warn); font-weight: 700 }
 .explain-r b { display: block; font-family: var(--disp); font-size: calc(14px * var(--fs)) }
 
 /* Nur auf schmalen Bildschirmen sichtbar; muss vor der Media-Query stehen, sonst gewinnt es immer. */
