@@ -79,6 +79,14 @@ Cloudflare veröffentlicht den Haupt-Branch (`main`). Die Arbeit liegt zunächst
 Cloudflare unter **Settings → Build → Branch control** den Branch auswählen. Andere Branches bekommen
 eigene Vorschau-Adressen.
 
+### Das Cockpit: eigener Worker im Ordner `cockpit/`
+
+Die App (Arbeitstitel „Cockpit“) liegt in `cockpit/` und läuft als zweiter
+Worker `cockpit` aus demselben Repository. Einrichtung und Befehle stehen in
+[`cockpit/README.md`](cockpit/README.md) unter „Auslieferung über Cloudflare“.
+Damit nicht jeder Push beide Worker baut: hier bei der Homepage unter
+**Settings → Build → Build watch paths** `cockpit/*` ausschließen.
+
 ### Weg B: Vom eigenen Rechner
 
 ```bash
@@ -131,4 +139,5 @@ src/pages/          Seiten
 src/partials/       Bausteine (Kopf, Navigation, Formularfelder, Fußzeile)
 src/static/         CSS, JS, Bilder, Videos, Sicherheits-Header (_headers), Weiterleitungen (_redirects)
 test/               Tests für Build und Lead-API (npm test)
+cockpit/            Die App als eigener Worker, siehe cockpit/README.md
 ```
