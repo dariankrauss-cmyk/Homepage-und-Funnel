@@ -10,7 +10,8 @@ await build({ configFile: path.join(here, "vite.config.mts") });
 
 const js = fs.readFileSync(path.join(dist, "app.js"), "utf8").replace(/<\/script/gi, "<\\/script");
 const css = fs.readFileSync(path.join(dist, "app.css"), "utf8").replace(/<\/style/gi, "<\\/style");
-const theme = `try{var t=localStorage.getItem("cockpit-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+// Dasselbe Kopfzeilen-Skript wie in der App: Farbwelt vor dem ersten Zeichnen.
+const { LOOK_SCRIPT: theme } = await import("../src/lib/design/look-script.ts");
 const html = `<!DOCTYPE html>
 <html lang="de">
 <head>

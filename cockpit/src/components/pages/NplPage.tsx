@@ -17,6 +17,7 @@ import { useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import { resetNplFilter, setNplUi, useNplUi, type NplUi } from "@/lib/store/npl-ui";
 import { DateField, Empty, Kpi, NoteField, TextField } from "../ui";
+import { Skeleton } from "../Skeleton";
 
 /** So viele Zeilen zeigt die Tabelle auf einmal. Telefonbücher haben schnell 1.000 Namen. */
 const PAGE = 100;
@@ -44,7 +45,7 @@ export default function NplPage() {
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
   const [paging, setPaging] = useState({ sig: "", n: PAGE });
-  if (!s || !today) return <p className="muted">Lade deine Daten…</p>;
+  if (!s || !today) return <Skeleton />;
 
   const all = s.state.data.contacts;
   const live = liveContacts(all);

@@ -2,7 +2,10 @@ import { expect, openPlanner, overflowPx, test } from "./fixtures";
 
 test.beforeEach(({ isMobile }) => test.skip(!isMobile, "nur auf dem Handy"));
 
-const PAGES = ["/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten"];
+const PAGES = [
+  "/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten",
+  "/cockpit/berichte", "/cockpit/einstellungen", "/cockpit/tarif", "/cockpit/konto",
+];
 
 for (const path of PAGES) {
   test(`${path}: keine Überbreite bei 390 px`, async ({ page }) => {
@@ -54,18 +57,35 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
   await page.goto("/cockpit");
   const nav = page.getByRole("navigation", { name: "Bereiche" });
   await expect(nav).toBeInViewport();
+  // Vier Bereiche direkt in der Leiste, der Rest hinter „Mehr“.
   for (const [name, url, title] of [
     ["Tagesplanung", "/cockpit/tag", "Tagesplanung"],
     ["NPL", "/cockpit/npl", "Namensliste (NPL)"],
     ["Auswertung", "/cockpit/auswertung", "Auswertung"],
-    ["Ziele", "/cockpit/ziele", "Ziele und Reflexion"],
-    ["Daten", "/cockpit/daten", "Daten, Sicherung und Übernahme"],
     ["Dashboard", "/cockpit", "Dashboard"],
   ]) {
     await nav.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${url}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
   }
+  for (const [name, url, title] of [
+    ["Berichte", "/cockpit/berichte", "Briefing und Berichte"],
+    ["Ziele", "/cockpit/ziele", "Ziele und Reflexion"],
+    ["Daten", "/cockpit/daten", "Daten, Sicherung und Übernahme"],
+    ["Einstellungen", "/cockpit/einstellungen", "Einstellungen"],
+    ["Tarif", "/cockpit/tarif", "Tarif und Abo"],
+    ["Konto", "/cockpit/konto", "Konto"],
+  ]) {
+    await nav.getByRole("button", { name: "Mehr" }).click();
+    const sheet = page.getByRole("dialog", { name: "Weitere Bereiche" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(sheet).toHaveCount(0);
+  }
+  // Steht man auf einer Seite hinter „Mehr“, ist „Mehr“ markiert.
+  await expect(nav.getByRole("button", { name: "Mehr" })).toHaveClass(/\bon\b/);
   // die Beschriftungen passen in die Leiste
   const clipped = await nav.locator(".nv-l, .nv-s").evaluateAll((els) =>
     els.filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));

@@ -12,6 +12,7 @@ import * as store from "@/lib/store/local";
 import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
 import { Card, Empty, NoteField, NumberField, ProgressRow } from "../ui";
+import { Skeleton } from "../Skeleton";
 
 const GOAL_FIELDS: { key: keyof Goal; label: string; step: number }[] = [
   { key: "appointments", label: "Termine", step: 1 },
@@ -31,7 +32,7 @@ export default function GoalsPage() {
   const s = useStore();
   const today = useToday();
   const router = useRouter();
-  if (!s || !today) return <p className="muted">Lade deine Daten…</p>;
+  if (!s || !today) return <Skeleton />;
   const openDay = (d: DateStr) => {
     selectDay(d === today ? null : d);
     router.push("/cockpit/tag");

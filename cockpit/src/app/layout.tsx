@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
+import { LOOK_SCRIPT } from "@/lib/design/look-script";
 
 export const metadata: Metadata = {
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
@@ -24,14 +25,12 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Setzt hell oder dunkel vor dem ersten Zeichnen, damit nichts aufblitzt. */
-const THEME_SCRIPT = `try{var t=localStorage.getItem("cockpit-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="de" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* Farbwelt, Modus und Dichte vor dem ersten Zeichnen, damit nichts aufblitzt. */}
+        <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>

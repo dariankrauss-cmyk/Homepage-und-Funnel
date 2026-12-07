@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { num } from "@/lib/domain/format";
+import { useReducedMotion } from "@/lib/url";
 
 export function Kpi(props: {
   label: string;
@@ -21,7 +22,7 @@ export function Kpi(props: {
         {props.label}
       </div>
       <div className="vl">
-        {props.value}
+        <CountText value={props.value} />
         {props.unit && <small> {props.unit}</small>}
       </div>
       <div className="sb">
@@ -280,3 +281,64 @@ export const CHECK_ICON = (
     <path d="M2.4 7.3l3 3L11.6 4" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+/** Dialog mit Überschrift, öffnet sich beim Einblenden, schließt mit Escape und ✕. */
+export function Modal(props: { title: string; onClose: () => void; children: ReactNode; size?: "narrow" | "wide"; className?: string; extra?: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className={`dlg ${props.size ?? ""} ${props.className ?? ""}`} aria-labelledby={id} onClose={props.onClose}>
+      <div className="ch">
+        <h2 id={id}>{props.title}</h2>
+        {props.extra}
+        <button type="button" className="icb" style={{ marginLeft: "auto" }} aria-label="Schließen" onClick={() => ref.current?.close()}>✕</button>
+      </div>
+      {props.children}
+    </dialog>
+  );
+}
+
+/** Zählt beim Erscheinen und bei Änderungen sanft zur Zahl; ohne Bewegung sofort. */
+export function useCountUp(target: number, ms = 520): number {
+  const calm = useReducedMotion();
+  const [shown, setShown] = useState(target);
+  const from = useRef(0);
+  useEffect(() => {
+    if (calm) {
+      from.current = target;
+      return;
+    }
+    const start = from.current;
+    let raf = 0;
+    let t0: number | null = null;
+    const step = (t: number) => {
+      if (t0 == null) t0 = t;
+      const k = Math.min(1, (t - t0) / ms);
+      const e = 1 - (1 - k) ** 3;
+      setShown(start + (target - start) * e);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = target;
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      from.current = target;
+    };
+  }, [target, ms, calm]);
+  return calm ? target : shown;
+}
+
+const NUM_TEXT = /^(\d{1,3}(?:\.\d{3})*|\d+)(\s.*)?$/;
+
+/** Zeigt einen formatierten Wert; ist er eine ganze Zahl, zählt er hoch. */
+export function CountText({ value }: { value: string }) {
+  const m = NUM_TEXT.exec(value);
+  const target = m ? Number(m[1].replace(/\./g, "")) : 0;
+  const n = useCountUp(target);
+  if (!m) return <>{value}</>;
+  return <>{Math.round(n).toLocaleString("de-DE")}{m[2] ?? ""}</>;
+}

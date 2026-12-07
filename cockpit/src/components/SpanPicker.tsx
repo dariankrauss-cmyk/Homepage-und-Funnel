@@ -1,29 +1,40 @@
 "use client";
 
-import type { DateStr } from "@/lib/domain/dates";
+import Link from "next/link";
+import { fmtShort, type DateStr } from "@/lib/domain/dates";
 import { comparableDates, COMPARE, spanDates, spanLabel, SPANS } from "@/lib/domain/periods";
+import { useAccess } from "@/lib/plans/client";
+import { clampDates, historyFrom } from "@/lib/plans/history";
 import { setSpanState, useSpanState } from "@/lib/store/span";
 
 /** Gewählter Zeitraum mit allem, was die Seiten daraus brauchen. */
 export function useSpan(today: DateStr) {
   const { span, custom } = useSpanState();
+  const access = useAccess();
   const range = custom ?? { from: today, to: today };
+  // Verlaufsgrenze des Tarifs: nur Anzeige, gespeichert bleibt alles.
+  const from = access ? historyFrom(access.ent, today) : null;
+  const all = spanDates(span, today, range);
+  const cmp = comparableDates(span, today, range);
+  const dates = clampDates(all, from);
   return {
     span,
     range,
-    dates: spanDates(span, today, range),
+    dates,
     /** Zeitraum bis heute und Vorzeitraum auf gleichem Stand, für faire Trends. */
-    cmp: comparableDates(span, today, range),
+    cmp: { cur: clampDates(cmp.cur, from), prev: clampDates(cmp.prev, from) },
     vs: COMPARE[span],
     label: spanLabel(span, today, range),
+    /** Erster sichtbarer Tag, wenn der Tarif den Zeitraum kürzt */
+    clipped: from && all.length && all[0] < from ? from : null,
   };
 }
 
 export function SpanPicker({ today }: { today: DateStr }) {
-  const { span, range, vs, label } = useSpan(today);
+  const { span, range, vs, label, clipped } = useSpan(today);
   const { custom } = useSpanState();
   return (
-    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "16px 0 12px" }}>
+    <div className="span-pick">
       <div className="seg" role="group" aria-label="Zeitraum">
         {SPANS.map((sp) => (
           <button
@@ -51,6 +62,11 @@ export function SpanPicker({ today }: { today: DateStr }) {
         </span>
       )}
       <span className="tiny muted">{label} · {vs.long}</span>
+      {clipped && (
+        <span className="tiny hist-note">
+          Dein Tarif zeigt Daten ab {fmtShort(clipped)}. Älteres bleibt gespeichert. <Link href="/cockpit/tarif?plan=plus">Mehr Verlauf</Link>
+        </span>
+      )}
     </div>
   );
 }

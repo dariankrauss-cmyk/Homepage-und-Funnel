@@ -9,6 +9,7 @@ import type { StoreSnapshot } from "@/lib/store/local";
 import { LineChart } from "../charts";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, Empty, Kpi, Trend } from "../ui";
+import { Skeleton } from "../Skeleton";
 
 /** Zahl mit passendem Wort: 1 Termin, 2 Termine. */
 const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
@@ -16,7 +17,7 @@ const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? o
 export default function Analytics() {
   const s = useStore();
   const today = useToday();
-  if (!s || !today) return <p className="muted">Lade deine Daten…</p>;
+  if (!s || !today) return <Skeleton />;
   return <AnalyticsView s={s} today={today} />;
 }
 

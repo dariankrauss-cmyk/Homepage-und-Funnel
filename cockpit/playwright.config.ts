@@ -20,6 +20,8 @@ export default defineConfig({
     locale: "de-DE",
     timezoneId: "Europe/Berlin",
     trace: "off",
+    // Ohne Übergänge: Tests prüfen Zustände, nicht Animationen.
+    reducedMotion: "reduce",
   },
   projects: [
     { name: "rechner", use: { browserName: "chromium", viewport: { width: 1440, height: 1000 } } },
@@ -33,6 +35,8 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/cockpit`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
-    env: { NEXT_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false" },
+    // Testbuild: Testmodus (simulierter Tarif) eingebaut, damit FREE, PLUS und
+    // PREMIUM geprüft werden können. check-build.mjs lässt das nur hier zu.
+    env: { NEXT_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false", NEXT_PUBLIC_DEV_TOOLS: "1" },
   },
 });

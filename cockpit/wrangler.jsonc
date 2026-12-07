@@ -6,6 +6,15 @@
   "name": "cockpit",
   "compatibility_date": "2026-12-01",
 
+  // Server-Schnittstelle (/api/*): Konten, Stripe, Verwaltung. Geheimnisse
+  // kommen mit "wrangler secret put NAME" dazu, nie in diese Datei. Ohne sie
+  // antwortet /api mit 503 und das Cockpit läuft wie bisher rein im Gerät.
+  // Siehe VEROEFFENTLICHUNG.md.
+  "main": "worker/index.ts",
+  // Im Dashboard gesetzte Variablen (STRIPE_PRICES, APP_URL, TRIAL_DAYS …)
+  // bleiben bei jedem Deploy erhalten.
+  "keep_vars": true,
+
   // Vor jedem "wrangler dev" und "wrangler deploy" wird das Cockpit mit
   // "next build" nach out/ gebaut (auch bei Cloudflare Workers Builds).
   "build": {
@@ -13,14 +22,15 @@
     "watch_dir": ["src", "public"]
   },
 
-  // Nur statische Seiten, kein eigener Server-Code: Die Daten liegen im Gerät
-  // und gehen später verschlüsselt direkt an Supabase.
-  // /cockpit/npl liefert out/cockpit/npl.html, unbekannte Adressen die 404-Seite.
+  // Seiten sind statische Dateien: /cockpit/npl liefert out/cockpit/npl.html,
+  // unbekannte Adressen die 404-Seite. Nur /api/* läuft durch den Worker.
   // Weiterleitungen und Header stehen in public/_redirects und public/_headers.
   "assets": {
     "directory": "./out",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
   },
 
   // Logs im Cloudflare-Dashboard (Workers > cockpit > Logs).

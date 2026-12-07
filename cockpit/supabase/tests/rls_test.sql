@@ -6,11 +6,11 @@
 \set K1 '11111111-1111-4111-8111-111111111111'
 \set K2 '22222222-2222-4222-8222-222222222222'
 
--- Zwei Konten. Der Trigger legt Profil und Gratis-Tarif an.
+-- Zwei Konten. Der Trigger legt Profil und Tarif FREE an.
 insert into auth.users (id, email) values (:'A', 'a@example.test'), (:'B', 'b@example.test');
 do $$ begin
   assert (select count(*) from public.profiles) = 2, 'je Konto ein Profil';
-  assert (select count(*) from public.subscriptions where tier = 'gratis') = 2, 'je Konto der Gratis-Tarif';
+  assert (select count(*) from public.subscriptions where plan = 'free') = 2, 'je Konto der Tarif FREE';
 end $$;
 
 -- ===== Person A =====
@@ -105,10 +105,10 @@ end $$;
 
 -- Tarif: lesen ja, ändern nein.
 do $$ begin
-  assert (select tier from public.subscriptions) = 'gratis', 'A sieht den eigenen Tarif';
+  assert (select plan from public.subscriptions) = 'free', 'A sieht den eigenen Tarif';
   assert (select count(*) from public.subscriptions) = 1, 'A sieht nur den eigenen Tarif';
   begin
-    update public.subscriptions set tier = 'premium';
+    update public.subscriptions set plan = 'premium';
     raise exception 'FEHLER: A konnte den eigenen Tarif ändern';
   exception when insufficient_privilege then null;
   end;
@@ -222,7 +222,7 @@ end $$;
 -- ===== Server (Stripe-Webhook) =====
 reset role;
 set role service_role;
-update public.subscriptions set tier = 'plus' where user_id = :'A';
+update public.subscriptions set plan = 'plus' where user_id = :'A';
 
 -- ===== Nachkontrolle als Superuser =====
 reset role;
@@ -230,7 +230,7 @@ do $$ begin
   assert (select note_ct from public.days where day = '2026-12-06') = 'UvxjrWRJKqM=', 'B konnte den Tag von A nicht ändern';
   assert (select display_name from public.profiles where user_id = '00000000-0000-4000-8000-00000000000a') is null,
     'B konnte das Profil von A nicht ändern';
-  assert (select tier from public.subscriptions where user_id = '00000000-0000-4000-8000-00000000000a') = 'plus',
+  assert (select plan from public.subscriptions where user_id = '00000000-0000-4000-8000-00000000000a') = 'plus',
     'der Server kann den Tarif setzen';
   assert (select relrowsecurity from pg_class where oid = 'public.days'::regclass), 'RLS ist an';
 end $$;

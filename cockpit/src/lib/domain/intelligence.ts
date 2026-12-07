@@ -1,0 +1,485 @@
+/**
+ * Performance-Intelligenz: Scores, Indizes, Rekorde, Vergleiche, Trends,
+ * Prognosen. Alles reine Rechnung auf den eigenen Daten.
+ *
+ * Regeln:
+ * - Jede Zahl nennt ihre Grundlage (Zeitraum, Anzahl Tage) und ihre Formel.
+ * - Zu wenig Daten heißt null, angezeigt als „–“ mit Begründung, nie 0.
+ * - Ruhetage, künftige Tage und Tage vor dem ersten Eintrag zählen nicht.
+ */
+import { CHANNELS, type ChannelId } from "./catalog";
+import { addDays, daysBetween, daysInMonth, monthKey, parseDate, range, ymd, type DateStr } from "./dates";
+import { eur, num, pct } from "./format";
+import {
+  countsFrom, dayPerf, isRest, outcomeOf, appointmentTotal, perfOver, STREAK_THRESHOLD, sumActivity, sumOutcome,
+  type Ledger,
+} from "./performance";
+import { comparableDates, monthDates, spanDates } from "./periods";
+import { EMPTY_GOAL, outputPerf, type Goal, type Goals } from "./quotas";
+
+/** Rückblick für Scores und Indizes. */
+export const SCORE_WINDOW = 28;
+/** Mindestens so viele gezählte Tage, sonst kein Score. */
+export const MIN_DAYS = 3;
+
+export interface Part {
+  label: string;
+  /** 0 bis 1, null ohne Daten */
+  value: number | null;
+  /** Anteil am Gesamtscore */
+  weight: number;
+  def: string;
+}
+
+export interface Score {
+  /** 0 bis 100, null bei zu wenig Daten */
+  value: number | null;
+  /** gezählte Tage */
+  days: number;
+  def: string;
+  parts?: Part[];
+  /** Warum kein Wert, wenn value null ist */
+  why?: string;
+}
+
+/** Gezählte Tage im Fenster bis heute: vergangen, kein Ruhetag, ab erstem Eintrag. */
+export function countedDays(L: Ledger, today: DateStr, window = SCORE_WINDOW): DateStr[] {
+  const from = countsFrom(L.days, today);
+  return range(addDays(today, -(window - 1)), today).filter((d) => d >= from && !isRest(L.days, d) && dayPerf(L, d) != null);
+}
+
+const round = (v: number | null) => (v == null ? null : Math.round(v * 100));
+const tooFew = (n: number) => `Zu wenig Daten: ${n} von mindestens ${MIN_DAYS} Tagen in den letzten ${SCORE_WINDOW} Tagen.`;
+
+export function businessScore(L: Ledger, goals: Goals, today: DateStr): Score {
+  const days = countedDays(L, today);
+  const input = perfOver(L, days, today, (t) => t.area === "input" || t.category === "business");
+  const now = parseDate(today);
+  const goal = goals[monthKey(now.getFullYear(), now.getMonth())];
+  const month = monthDates(now.getFullYear(), now.getMonth()).filter((d) => d <= today);
+  const output = outputPerf(L.days, month, goal);
+  const parts: Part[] = [
+    { label: "Aktivität", value: input?.pct ?? null, weight: output == null ? 1 : 0.5, def: "Erfüllung deiner Business-Aufgaben in den letzten 28 Tagen." },
+  ];
+  if (output != null) parts.push({ label: "Ergebnis", value: output, weight: 0.5, def: "Stand deiner Monatsziele (Termine, Mandanten, Partner, Umsatz), je Ziel höchstens 100 %." });
+  if (days.length < MIN_DAYS || input == null) return { value: null, days: days.length, def: "Business-Score", why: tooFew(days.length), parts };
+  return {
+    value: round(parts.reduce((s, p) => s + (p.value ?? 0) * p.weight, 0)),
+    days: days.length,
+    def: output == null
+      ? "Erfüllung deiner Business-Aufgaben in den letzten 28 Tagen. Mit Monatszielen zählt auch das Ergebnis zur Hälfte."
+      : "Je zur Hälfte: Erfüllung deiner Business-Aufgaben (28 Tage) und Stand deiner Monatsziele.",
+    parts,
+  };
+}
+
+export function personalScore(L: Ledger, today: DateStr): Score {
+  const days = countedDays(L, today);
+  const p = perfOver(L, days, today, (t) => t.area === "personal");
+  if (days.length < MIN_DAYS) return { value: null, days: days.length, def: "Personal-Score", why: tooFew(days.length) };
+  if (p == null) return { value: null, days: days.length, def: "Personal-Score", why: "Du hast keine persönlichen Aufgaben (Gesundheit, Routinen, Entwicklung)." };
+  return { value: round(p.pct), days: days.length, def: "Erfüllung deiner persönlichen Aufgaben (Gesundheit, Routinen, Entwicklung) in den letzten 28 Tagen." };
+}
+
+/** Anteil der Tage mit mindestens 80 % Tagesziel. */
+export function disciplineIndex(L: Ledger, today: DateStr): Score {
+  const days = countedDays(L, today);
+  if (days.length < MIN_DAYS) return { value: null, days: days.length, def: "Disziplin-Index", why: tooFew(days.length) };
+  const hit = days.filter((d) => (dayPerf(L, d) ?? 0) >= STREAK_THRESHOLD).length;
+  return {
+    value: Math.round((hit / days.length) * 100),
+    days: days.length,
+    def: `Anteil der Tage mit mindestens 80 % Tagesziel: ${hit} von ${days.length} Tagen.`,
+  };
+}
+
+/** Wie gleichmäßig die Tage sind: 100 minus doppelte Standardabweichung in Prozentpunkten. */
+export function consistencyIndex(L: Ledger, today: DateStr): Score {
+  const days = countedDays(L, today);
+  if (days.length < 5) return { value: null, days: days.length, def: "Konsistenz-Index", why: `Zu wenig Daten: ${days.length} von mindestens 5 Tagen.` };
+  const vals = days.map((d) => dayPerf(L, d) ?? 0);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const sd = Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length);
+  return {
+    value: Math.round(Math.max(0, 1 - 2 * sd) * 100),
+    days: days.length,
+    def: `100 heißt: jeder Tag gleich gut. Rechnung: 100 minus doppelte Schwankung (Standardabweichung ${Math.round(sd * 100)} Prozentpunkte) deiner Tagesleistung über ${days.length} Tage.`,
+  };
+}
+
+export interface Scores {
+  performance: Score;
+  business: Score;
+  personal: Score;
+  discipline: Score;
+  consistency: Score;
+}
+
+export const SCORE_WEIGHTS = { business: 0.4, personal: 0.25, discipline: 0.2, consistency: 0.15 } as const;
+
+export function scores(L: Ledger, goals: Goals, today: DateStr): Scores {
+  const business = businessScore(L, goals, today);
+  const personal = personalScore(L, today);
+  const discipline = disciplineIndex(L, today);
+  const consistency = consistencyIndex(L, today);
+  const parts: Part[] = [
+    { label: "Business", value: business.value == null ? null : business.value / 100, weight: SCORE_WEIGHTS.business, def: business.def },
+    { label: "Personal", value: personal.value == null ? null : personal.value / 100, weight: SCORE_WEIGHTS.personal, def: personal.def },
+    { label: "Disziplin", value: discipline.value == null ? null : discipline.value / 100, weight: SCORE_WEIGHTS.discipline, def: discipline.def },
+    { label: "Konsistenz", value: consistency.value == null ? null : consistency.value / 100, weight: SCORE_WEIGHTS.consistency, def: consistency.def },
+  ];
+  const have = parts.filter((p) => p.value != null);
+  const w = have.reduce((s, p) => s + p.weight, 0);
+  const days = Math.max(business.days, personal.days);
+  const performance: Score = have.length && business.value != null
+    ? {
+      value: Math.round((have.reduce((s, p) => s + (p.value ?? 0) * p.weight, 0) / w) * 100),
+      days,
+      def: `Gewichtetes Mittel: Business ${SCORE_WEIGHTS.business * 100} %, Personal ${SCORE_WEIGHTS.personal * 100} %, Disziplin ${SCORE_WEIGHTS.discipline * 100} %, Konsistenz ${SCORE_WEIGHTS.consistency * 100} %.${have.length < parts.length ? " Fehlende Teile werden ausgelassen, die übrigen Gewichte entsprechend hochgerechnet." : ""}`,
+      parts,
+    }
+    : { value: null, days, def: "Performance-Score", why: business.why ?? tooFew(days), parts };
+  return { performance, business, personal, discipline, consistency };
+}
+
+// ---------- Rekorde ----------
+
+export interface PersonalRecord {
+  id: string;
+  label: string;
+  value: string;
+  /** Wann aufgestellt, als Datum oder Zeitraum */
+  when: string;
+  date: DateStr;
+}
+
+const inputOf = (L: Ledger, d: DateStr) => sumActivity(L.days, [d]).total;
+
+export function records(L: Ledger, today: DateStr): PersonalRecord[] {
+  const from = countsFrom(L.days, today);
+  const all = Object.keys(L.days).filter((d) => d <= today && d >= from).sort();
+  const out: PersonalRecord[] = [];
+  let bestDay: { d: DateStr; p: number } | null = null;
+  let actDay: { d: DateStr; v: number } | null = null;
+  const weeks = new Map<DateStr, { sum: number; n: number; appts: number }>();
+  const months = new Map<string, { rev: number; clients: number; d: DateStr }>();
+  for (const d of all) {
+    const rest = isRest(L.days, d);
+    const p = rest ? null : dayPerf(L, d);
+    if (p != null && (!bestDay || p > bestDay.p)) bestDay = { d, p };
+    const a = inputOf(L, d);
+    if (a > 0 && (!actDay || a > actDay.v)) actDay = { d, v: a };
+    const mo = mondayOf(d);
+    const w = weeks.get(mo) ?? { sum: 0, n: 0, appts: 0 };
+    if (p != null) {
+      w.sum += p;
+      w.n++;
+    }
+    w.appts += appointmentTotal(outcomeOf(L.days, d));
+    weeks.set(mo, w);
+    const mk = d.slice(0, 7);
+    const m = months.get(mk) ?? { rev: 0, clients: 0, d };
+    const o = outcomeOf(L.days, d);
+    m.rev += o.revenue;
+    m.clients += o.clients;
+    months.set(mk, m);
+  }
+  if (bestDay) out.push({ id: "day", label: "Bester Tag", value: pct(bestDay.p), when: fmtDay(bestDay.d), date: bestDay.d });
+  let bestWeek: { mo: DateStr; v: number } | null = null;
+  let apptWeek: { mo: DateStr; v: number } | null = null;
+  for (const [mo, w] of weeks) {
+    if (w.n >= 3 && (!bestWeek || w.sum / w.n > bestWeek.v)) bestWeek = { mo, v: w.sum / w.n };
+    if (w.appts > 0 && (!apptWeek || w.appts > apptWeek.v)) apptWeek = { mo, v: w.appts };
+  }
+  if (bestWeek) out.push({ id: "week", label: "Beste Woche", value: pct(bestWeek.v), when: weekLabel(bestWeek.mo), date: bestWeek.mo });
+  if (actDay) out.push({ id: "activity", label: "Meiste Kontaktversuche an einem Tag", value: num(actDay.v), when: fmtDay(actDay.d), date: actDay.d });
+  if (apptWeek) out.push({ id: "appts", label: "Meiste Termine in einer Woche", value: num(apptWeek.v), when: weekLabel(apptWeek.mo), date: apptWeek.mo });
+  let revMonth: { k: string; v: number; d: DateStr } | null = null;
+  for (const [k, m] of months) if (m.rev > 0 && (!revMonth || m.rev > revMonth.v)) revMonth = { k, v: m.rev, d: m.d };
+  if (revMonth) out.push({ id: "revenue", label: "Höchster Monatsumsatz", value: eur(revMonth.v), when: monthLabel(revMonth.k), date: revMonth.d });
+  const ls = longestStreak(L, today);
+  if (ls.n >= 2) out.push({ id: "streak", label: "Längste Erfolgsserie", value: `${ls.n} Tage`, when: `bis ${fmtDay(ls.end)}`, date: ls.end });
+  return out;
+}
+
+export function longestStreak(L: Ledger, today: DateStr): { n: number; end: DateStr } {
+  const from = countsFrom(L.days, today);
+  let bestN = 0;
+  let bestEnd = today;
+  let n = 0;
+  for (const d of range(from, today)) {
+    if (isRest(L.days, d)) continue;
+    const p = dayPerf(L, d);
+    if (p != null && p >= STREAK_THRESHOLD) {
+      n++;
+      if (n > bestN) {
+        bestN = n;
+        bestEnd = d;
+      }
+    } else if (d !== today) n = 0;
+  }
+  return { n: bestN, end: bestEnd };
+}
+
+// ---------- Vergleiche ----------
+
+export interface Comparison {
+  label: string;
+  cur: number;
+  prev: number;
+  /** Veränderung als Anteil, null ohne Vergleichswert */
+  change: number | null;
+  format: "num" | "eur" | "pct";
+}
+
+export function compare(L: Ledger, span: "week" | "month", today: DateStr): { rows: Comparison[]; def: string } {
+  const { cur, prev } = comparableDates(span, today);
+  const ac = sumActivity(L.days, cur);
+  const ap = sumActivity(L.days, prev);
+  const oc = sumOutcome(L.days, cur);
+  const op = sumOutcome(L.days, prev);
+  const pc = perfOver(L, cur, today)?.pct ?? null;
+  const pp = perfOver(L, prev, today)?.pct ?? null;
+  const row = (label: string, c: number, p: number, format: Comparison["format"]): Comparison => ({
+    label, cur: c, prev: p, change: p > 0 ? (c - p) / p : null, format,
+  });
+  const rows = [
+    row("Tagesleistung im Schnitt", pc ?? 0, pp ?? 0, "pct"),
+    row("Kontaktversuche", ac.total, ap.total, "num"),
+    row("Termine", oc.appointments, op.appointments, "num"),
+    row("Mandanten", oc.clients, op.clients, "num"),
+    row("Vertriebspartner", oc.partners, op.partners, "num"),
+    row("Umsatz", oc.revenue, op.revenue, "eur"),
+  ];
+  if (pc == null || pp == null) rows[0] = { ...rows[0], change: null };
+  return {
+    rows,
+    def: span === "week"
+      ? `Diese Woche bis heute (${cur.length} Tage) gegen die Vorwoche bis zum gleichen Wochentag.`
+      : `Dieser Monat bis heute (${cur.length} Tage) gegen den Vormonat bis zum gleichen Tag.`,
+  };
+}
+
+// ---------- Trends ----------
+
+export interface TrendAlert {
+  id: string;
+  text: string;
+  /** Rückgang als Anteil, z. B. 0.35 */
+  drop: number;
+}
+
+/**
+ * Negative Trends: die letzten 14 Tage gegen die 14 davor. Gemeldet wird erst
+ * ab 20 % Rückgang und einer Grundlage, die Zufall unwahrscheinlich macht.
+ */
+export function negativeTrends(L: Ledger, today: DateStr): TrendAlert[] {
+  const recent = range(addDays(today, -13), today);
+  const before = range(addDays(today, -27), addDays(today, -14));
+  const from = countsFrom(L.days, today);
+  if (before[0] < from && before[before.length - 1] < from) return [];
+  const out: TrendAlert[] = [];
+  const a1 = sumActivity(L.days, recent);
+  const a0 = sumActivity(L.days, before);
+  for (const ch of CHANNELS) {
+    const now = a1[ch.id];
+    const was = a0[ch.id];
+    if (was >= 10 && now < was * 0.8) {
+      out.push({ id: `act-${ch.id}`, drop: 1 - now / was, text: `${ch.name}: ${num(now)} Kontaktversuche in den letzten 14 Tagen, davor ${num(was)} (${pct(1 - now / was)} weniger).` });
+    }
+  }
+  const o1 = sumOutcome(L.days, recent).appointments;
+  const o0 = sumOutcome(L.days, before).appointments;
+  if (o0 >= 3 && o1 < o0 * 0.8) out.push({ id: "appts", drop: 1 - o1 / o0, text: `Termine: ${num(o1)} in den letzten 14 Tagen, davor ${num(o0)}.` });
+  const p1 = perfOver(L, recent, today);
+  const p0 = perfOver(L, before, today);
+  if (p1 && p0 && p0.days >= 5 && p1.days >= 5 && p0.pct - p1.pct >= 0.1) {
+    out.push({ id: "perf", drop: (p0.pct - p1.pct) / Math.max(p0.pct, 0.01), text: `Tagesleistung: im Schnitt ${pct(p1.pct)} in den letzten 14 Tagen, davor ${pct(p0.pct)}.` });
+  }
+  return out.sort((x, y) => y.drop - x.drop);
+}
+
+// ---------- Erfolgreichste Aktivitäten ----------
+
+export interface ChannelSuccess {
+  id: ChannelId;
+  name: string;
+  activity: number;
+  appointments: number;
+  /** Termine je 100 Kontaktversuche, null bei zu wenig Daten */
+  per100: number | null;
+}
+
+/** Kanäle nach Terminen je 100 Kontaktversuchen, letzte 90 Tage, ab 10 Versuchen. */
+export function channelSuccess(L: Ledger, today: DateStr, window = 90): ChannelSuccess[] {
+  const dates = range(addDays(today, -(window - 1)), today);
+  const a = sumActivity(L.days, dates);
+  const o = sumOutcome(L.days, dates);
+  return CHANNELS.map((c) => ({
+    id: c.id, name: c.name, activity: a[c.id], appointments: o.byChannel[c.id],
+    per100: a[c.id] >= 10 ? (o.byChannel[c.id] / a[c.id]) * 100 : null,
+  })).sort((x, y) => (y.per100 ?? -1) - (x.per100 ?? -1));
+}
+
+// ---------- Prognose ----------
+
+export type GoalKey = keyof Goal;
+export const GOAL_LABELS: Record<GoalKey, string> = {
+  appointments: "Termine", clients: "Mandanten", partners: "Vertriebspartner", revenue: "Umsatz",
+};
+
+export interface Forecast {
+  key: GoalKey;
+  label: string;
+  goal: number;
+  actual: number;
+  /** Hochrechnung aufs Monatsende */
+  projected: number;
+  /** Nötig je verbleibendem Tag, um das Ziel zu erreichen */
+  perDayNeeded: number;
+  onTrack: boolean;
+  /** Voraussichtlicher Tag der Zielerreichung im Monat, oder null */
+  reachDate: DateStr | null;
+  def: string;
+}
+
+/** Hochrechnung der Monatsziele aus dem bisherigen Tempo. */
+export function forecastMonth(L: Ledger, goals: Goals, today: DateStr): Forecast[] {
+  const now = parseDate(today);
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const goal = goals[monthKey(y, m)] ?? EMPTY_GOAL;
+  const dim = daysInMonth(y, m);
+  const elapsed = now.getDate();
+  const left = dim - elapsed;
+  const so = sumOutcome(L.days, monthDates(y, m).filter((d) => d <= today));
+  const actual: Record<GoalKey, number> = { appointments: so.appointments, clients: so.clients, partners: so.partners, revenue: so.revenue };
+  return (Object.keys(GOAL_LABELS) as GoalKey[]).filter((k) => goal[k] > 0).map((k) => {
+    const rate = actual[k] / elapsed;
+    const projected = rate * dim;
+    const missing = Math.max(0, goal[k] - actual[k]);
+    let reachDate: DateStr | null = null;
+    if (actual[k] >= goal[k]) reachDate = today;
+    else if (rate > 0) {
+      const day = Math.ceil(goal[k] / rate);
+      if (day <= dim) reachDate = ymd(y, m, day);
+    }
+    const fmt = k === "revenue" ? eur : num;
+    return {
+      key: k, label: GOAL_LABELS[k], goal: goal[k], actual: actual[k], projected,
+      perDayNeeded: left > 0 ? missing / left : missing,
+      onTrack: projected >= goal[k] || actual[k] >= goal[k],
+      reachDate,
+      def: `Bisher ${fmt(actual[k])} in ${elapsed} Tagen, also ${fmt(Math.round(rate * 10) / 10)} pro Tag. Hochgerechnet auf ${dim} Tage: ${fmt(Math.round(projected))}.`,
+    };
+  });
+}
+
+// ---------- Zielrechner ----------
+
+export interface Assumption {
+  /** Wert, der gerechnet wird */
+  value: number;
+  /** "data": aus deinen Daten, "manual": von dir eingegeben, "default": Startwert ohne Daten */
+  source: "data" | "manual" | "default";
+  /** Grundlage, z. B. "12 Termine aus 180 Kontaktversuchen" */
+  basis: string;
+}
+
+export interface SimInput {
+  /** Monatsumsatz-Ziel in Euro */
+  revenue: number;
+  /** Arbeitstage im Monat */
+  workdays: number;
+  revenuePerClient: Assumption;
+  /** Termin → Abschluss */
+  closeRate: Assumption;
+  /** Gespräch → Termin */
+  apptPerTalk: Assumption;
+  /** Kontaktversuch → Gespräch */
+  talkRate: Assumption;
+}
+
+export interface SimResult {
+  clients: number;
+  appointments: number;
+  talks: number;
+  contacts: number;
+  perDay: { contacts: number; talks: number; appointments: number };
+  /** Erwartete Zielerreichung beim aktuellen Tempo, null ohne Tempo */
+  expected: number | null;
+  /** Aktuelles Tempo: Kontaktversuche je Arbeitstag (28 Tage) */
+  pace: number | null;
+  /** true, wenn eine Annahme fehlt oder 0 ist */
+  incomplete: boolean;
+}
+
+const MIN_BASE = 10;
+
+/** Schlägt Annahmen aus den eigenen Daten vor; bei zu wenig Daten neutrale Startwerte. */
+export function suggestAssumptions(L: Ledger, contacts: readonly { maxStage: number; status: string }[], today: DateStr): Omit<SimInput, "revenue" | "workdays"> {
+  const year = range(addDays(today, -364), today);
+  const q = range(addDays(today, -89), today);
+  const oy = sumOutcome(L.days, year);
+  const oq = sumOutcome(L.days, q);
+  const reached = (n: number) => contacts.filter((c) => c.maxStage >= n).length;
+  const contacted = reached(1);
+  const talks = reached(2);
+  const appts = reached(3);
+  return {
+    revenuePerClient: oy.clients >= 3
+      ? { value: Math.round(oy.revenue / oy.clients), source: "data", basis: `${eur(oy.revenue)} Umsatz aus ${num(oy.clients)} Mandanten (12 Monate)` }
+      : { value: 2500, source: "default", basis: "Startwert ohne Daten. Trage deinen Durchschnitt ein." },
+    closeRate: oq.appointments >= MIN_BASE
+      ? { value: oq.clients / oq.appointments, source: "data", basis: `${num(oq.clients)} Mandanten aus ${num(oq.appointments)} Terminen (90 Tage)` }
+      : { value: 0.25, source: "default", basis: "Startwert ohne Daten: jeder vierte Termin wird Mandant." },
+    apptPerTalk: talks >= MIN_BASE
+      ? { value: appts / talks, source: "data", basis: `${num(appts)} Termine aus ${num(talks)} Gesprächen (Namensliste)` }
+      : { value: 0.3, source: "default", basis: "Startwert ohne Daten: drei von zehn Gesprächen führen zum Termin." },
+    talkRate: contacted >= MIN_BASE
+      ? { value: talks / contacted, source: "data", basis: `${num(talks)} Gespräche aus ${num(contacted)} kontaktierten Namen (Namensliste)` }
+      : { value: 0.2, source: "default", basis: "Startwert ohne Daten: jeder fünfte Kontaktversuch wird ein Gespräch." },
+  };
+}
+
+/** Rechnet ein Umsatzziel rückwärts in Mandanten, Termine, Gespräche und Kontakte. */
+export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult {
+  const r = input.revenuePerClient.value;
+  const c = input.closeRate.value;
+  const t = input.apptPerTalk.value;
+  const k = input.talkRate.value;
+  const incomplete = !(r > 0 && c > 0 && t > 0 && k > 0 && input.workdays > 0);
+  const clients = r > 0 ? Math.ceil(input.revenue / r) : 0;
+  const appointments = c > 0 ? Math.ceil(clients / c) : 0;
+  const talks = t > 0 ? Math.ceil(appointments / t) : 0;
+  const contacts = k > 0 ? Math.ceil(talks / k) : 0;
+  const wd = Math.max(1, input.workdays);
+  const days = countedDays(L, today);
+  const act = sumActivity(L.days, days).total;
+  const pace = days.length >= MIN_DAYS ? act / days.length : null;
+  const expected = pace != null && contacts > 0 && !incomplete ? (pace * wd) / contacts : null;
+  return {
+    clients, appointments, talks, contacts,
+    perDay: { contacts: contacts / wd, talks: talks / wd, appointments: appointments / wd },
+    expected, pace, incomplete,
+  };
+}
+
+// ---------- Hilfen ----------
+
+function mondayOf(d: DateStr): DateStr {
+  const wd = (parseDate(d).getDay() + 6) % 7;
+  return addDays(d, -wd);
+}
+
+const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const fmtDay = (d: DateStr) => {
+  const dt = parseDate(d);
+  return `${dt.getDate()}. ${MON[dt.getMonth()]} ${dt.getFullYear()}`;
+};
+const weekLabel = (mo: DateStr) => `Woche ab ${fmtDay(mo)}`;
+const monthLabel = (k: string) => `${MON[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+
+/** Ganze Woche als Datumsliste (für Berichte). */
+export const weekDates = (today: DateStr) => spanDates("week", today);
+export { daysBetween };

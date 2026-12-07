@@ -314,7 +314,50 @@ export function importBackup(raw: unknown): ImportSummary {
   return { days: stats.days, newContacts, tasks: stats.tasks };
 }
 
+/** Einstellungen, die mit in die Sicherung gehören (Darstellung, Dashboard, Branding). */
+export const SETTING_KEYS = ["cockpit-prefs", "cockpit-look", "cockpit-brand"] as const;
+
 export function exportBackup(): string {
   const s = getSnapshot();
-  return JSON.stringify(writeBackup(s ? s.state.data : emptyDataset()), null, 1);
+  const settings: Record<string, unknown> = {};
+  for (const k of SETTING_KEYS) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw) settings[k] = JSON.parse(raw);
+    } catch {
+      /* ohne diese Einstellung */
+    }
+  }
+  return JSON.stringify({ ...writeBackup(s ? s.state.data : emptyDataset()), settings }, null, 1);
+}
+
+/**
+ * Stellt Einstellungen aus einer Sicherung wieder her. Die Werte werden beim
+ * nächsten Lesen von den jeweiligen Modulen geprüft und bereinigt.
+ */
+export function importSettings(raw: unknown): number {
+  const settings = (raw && typeof raw === "object" ? (raw as Record<string, unknown>).settings : null) as Record<string, unknown> | null;
+  if (!settings || typeof settings !== "object") return 0;
+  let n = 0;
+  for (const k of SETTING_KEYS) {
+    if (!(k in settings)) continue;
+    try {
+      localStorage.setItem(k, JSON.stringify(settings[k]));
+      n++;
+    } catch {
+      /* Speicher voll oder gesperrt */
+    }
+  }
+  return n;
+}
+
+/** Löscht alles, was das Cockpit auf diesem Gerät gespeichert hat. */
+export function wipeDevice() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("cockpit-")) localStorage.removeItem(k);
+  } catch {
+    /* nichts zu löschen */
+  }
+  snapshot = null;
+  listeners.forEach((l) => l());
 }

@@ -1,6 +1,7 @@
 /**
  * Ersatz für next/navigation in der Vorschau auf claude.ai. Dort gibt es keine
- * Pfade, nur einen schlichten #name in der Adresse.
+ * Pfade, nur einen schlichten #name in der Adresse. Abfrageparameter hängen
+ * am #name (#tarif?plan=plus); Sprungmarken (#dashboard) scrollen nach dem Wechsel.
  */
 import { useSyncExternalStore } from "react";
 
@@ -9,16 +10,37 @@ const BY_HASH: Record<string, string> = {
   "#tag": "/cockpit/tag",
   "#npl": "/cockpit/npl",
   "#auswertung": "/cockpit/auswertung",
+  "#berichte": "/cockpit/berichte",
   "#ziele": "/cockpit/ziele",
   "#daten": "/cockpit/daten",
+  "#einstellungen": "/cockpit/einstellungen",
+  "#tarif": "/cockpit/tarif",
+  "#konto": "/cockpit/konto",
+  "#admin": "/cockpit/admin",
 };
 
-export function toHash(href: string): string {
-  const hit = Object.entries(BY_HASH).find(([, path]) => path === href);
-  return hit ? hit[0] : href;
+/** Zerlegt /pfad?abfrage#marke. */
+function split(href: string) {
+  const [rest, frag = ""] = href.split("#");
+  const [path, query = ""] = rest.split("?");
+  return { path, query, frag };
 }
 
-const current = (): string => BY_HASH[location.hash] ?? "/cockpit";
+export function toHash(href: string): string {
+  const { path, query } = split(href);
+  const hit = Object.entries(BY_HASH).find(([, p]) => p === path);
+  if (!hit) return href;
+  return query ? `${hit[0]}?${query}` : hit[0];
+}
+
+/** Nach dem Seitenwechsel zur Sprungmarke scrollen, falls es eine gibt. */
+export function scrollToFragment(href: string) {
+  const { frag } = split(href);
+  if (!frag) return void scrollTo(0, 0);
+  setTimeout(() => document.getElementById(frag)?.scrollIntoView({ block: "start" }), 60);
+}
+
+const current = (): string => BY_HASH[location.hash.split("?")[0]] ?? "/cockpit";
 
 function subscribe(cb: () => void): () => void {
   addEventListener("hashchange", cb);
@@ -33,7 +55,7 @@ export function useRouter() {
   return {
     push: (href: string) => {
       location.hash = toHash(href);
-      scrollTo(0, 0);
+      scrollToFragment(href);
     },
   };
 }

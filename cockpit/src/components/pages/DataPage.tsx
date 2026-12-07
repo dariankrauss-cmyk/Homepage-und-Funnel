@@ -5,8 +5,12 @@ import { BackupError } from "@/lib/domain/backup";
 import { todayStr } from "@/lib/domain/dates";
 import { num } from "@/lib/domain/format";
 import { useStore } from "@/lib/store/hooks";
-import { exportBackup, importBackup } from "@/lib/store/local";
+import { exportBackup, importBackup, importSettings } from "@/lib/store/local";
+import { reloadLook } from "@/lib/design/look";
+import { brandSetting } from "@/lib/design/brand";
+import { prefs } from "@/lib/store/prefs";
 import { Card } from "../ui";
+import { Skeleton } from "../Skeleton";
 
 type Status = { kind: "ok" | "bad"; text: string } | null;
 
@@ -18,7 +22,7 @@ export default function DataPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>(null);
   const [copied, setCopied] = useState<Status>(null);
-  if (!s) return <p className="muted">Lade deine Daten…</p>;
+  if (!s) return <Skeleton />;
   const data = s.state.data;
   const dayCount = Object.values(data.days).filter((d) => Object.keys(d.counts).length || d.note || d.rest || d.appointments).length;
   const taskCount = new Set(data.versions.map((v) => v.id)).size;
@@ -46,9 +50,15 @@ export default function DataPage() {
     }
     try {
       const r = importBackup(raw);
+      const settings = importSettings(raw);
+      if (settings) {
+        prefs.reload();
+        brandSetting.reload();
+        reloadLook();
+      }
       setStatus({
         kind: "ok",
-        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen.`,
+        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen${settings ? " und deine Einstellungen" : ""}.`,
       });
     } catch (e) {
       setStatus({ kind: "bad", text: e instanceof BackupError ? e.message : "Die Sicherung konnte nicht gelesen werden." });

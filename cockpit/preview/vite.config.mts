@@ -13,9 +13,18 @@ export default defineConfig({
       "next/navigation": path.resolve(here, "shims/navigation.ts"),
     },
   },
+  // Jede Umgebungsvariable, die der Code liest, braucht hier einen Wert:
+  // Im Browser gibt es kein process.env. Die Vorschau hat keine Konten und
+  // keinen Server, aber den klar beschrifteten Testmodus für die Tarife.
   define: {
     "process.env.NEXT_PUBLIC_COCKPIT_PREVIEW": JSON.stringify("1"),
     "process.env.NODE_ENV": JSON.stringify("production"),
+    "process.env.NEXT_PUBLIC_DEV_TOOLS": JSON.stringify("1"),
+    "process.env.NEXT_PUBLIC_PLAN_SOURCE": JSON.stringify("beta"),
+    "process.env.NEXT_PUBLIC_ENTITLEMENTS_PUBLIC_KEY": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_SUPABASE_URL": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify(""),
   },
   build: {
     rollupOptions: {

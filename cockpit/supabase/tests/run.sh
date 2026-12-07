@@ -34,3 +34,4 @@ for m in "$root"/migrations/*.sql; do
   run -f "$m"
 done
 run -f "$here/rls_test.sql"
+run -f "$here/saas_test.sql"

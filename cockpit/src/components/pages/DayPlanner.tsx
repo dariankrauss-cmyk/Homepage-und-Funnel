@@ -13,13 +13,14 @@ import * as store from "@/lib/store/local";
 import { selectDay, useSelectedDay } from "@/lib/store/selected-day";
 import { RingWithValue } from "../charts";
 import { Card, CHECK_ICON, NoteField, NumberField } from "../ui";
+import { Skeleton } from "../Skeleton";
 
 export default function DayPlanner() {
   const s = useStore();
   const today = useToday();
   const sel = useSelectedDay();
   const [managing, setManaging] = useState(false);
-  if (!s || !today) return <p className="muted">Lade deine Daten…</p>;
+  if (!s || !today) return <Skeleton />;
   const day = sel ?? today;
   const L = ledgerOf(s);
   const rest = isRest(L.days, day);

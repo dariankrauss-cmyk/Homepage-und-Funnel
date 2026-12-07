@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_ORDER, moveTile, normalizeTiles, tilesFromTemplate } from "../dashboard/tiles";
+import { normalizePrefs } from "../store/prefs";
+import { DEFAULT_TASKS } from "./tasks";
+import { TEMPLATES, applyTemplateTasks, templateById } from "./templates";
+
+describe("Vorlagen", () => {
+  it("bietet alle sieben Tätigkeiten", () => {
+    expect(TEMPLATES.map((t) => t.name)).toEqual([
+      "Finanzberater", "Vertriebler", "Unternehmer", "Selbstständige", "Content Creator", "Personal Performance", "Individuelle Vorlage",
+    ]);
+    for (const t of TEMPLATES) expect(new Set(t.tasks.map((x) => x.id)).size, t.name).toBe(t.tasks.length);
+  });
+
+  it("archiviert statt zu löschen und übernimmt die Reihenfolge der Vorlage", () => {
+    const { tasks, skipped } = applyTemplateTasks(DEFAULT_TASKS, templateById("vertrieb"), null);
+    expect(skipped).toEqual([]);
+    const active = tasks.filter((t) => !t.archived).map((t) => t.id);
+    expect(active).toEqual(["calls", "online", "crm", "sport", "abschluss"]);
+    expect(tasks.find((t) => t.id === "calls")?.target).toBe(25);
+    // Was die Vorlage nicht kennt, bleibt archiviert erhalten.
+    expect(tasks.find((t) => t.id === "ttv")).toMatchObject({ archived: true });
+    expect(tasks).toHaveLength(DEFAULT_TASKS.length + 1);
+  });
+
+  it("hält die Aufgaben-Grenze des Tarifs ein und nennt, was fehlt", () => {
+    const { tasks, skipped } = applyTemplateTasks(DEFAULT_TASKS, templateById("finanzberater"), 5);
+    expect(tasks.filter((t) => !t.archived)).toHaveLength(5);
+    expect(skipped).toEqual(["Morgenroutine", "Tagesabschluss & Reflexion", "Weiterbildung"]);
+  });
+
+  it("lässt bei der individuellen Vorlage alles, wie es ist", () => {
+    expect(applyTemplateTasks(DEFAULT_TASKS, templateById("individuell"), 5).tasks).toEqual(DEFAULT_TASKS);
+  });
+});
+
+describe("Dashboard-Anordnung", () => {
+  it("ergänzt fehlende Kacheln und verwirft unbekannte", () => {
+    const t = normalizeTiles([{ id: "heatmap", hidden: true }, { id: "gibtsnicht" }, { id: "heatmap" }]);
+    expect(t[0]).toEqual({ id: "heatmap", hidden: true });
+    expect(t).toHaveLength(DEFAULT_ORDER.length);
+  });
+
+  it("verschiebt Kacheln und baut Anordnungen aus Vorlagen", () => {
+    const t = normalizeTiles([]);
+    const moved = moveTile(t, 0, 2);
+    expect(moved.slice(0, 3).map((x) => x.id)).toEqual(["kpis", "scores", "briefing"]);
+    expect(moveTile(t, 0, 99)).toEqual(t);
+    const tpl = tilesFromTemplate(["kpis", "today"]);
+    expect(tpl.slice(0, 2)).toEqual([{ id: "kpis", hidden: false }, { id: "today", hidden: false }]);
+    expect(tpl.filter((x) => !x.hidden)).toHaveLength(2);
+  });
+
+  it("liest Einstellungen robust", () => {
+    const p = normalizePrefs({ hiddenKpis: ["ttv", "quatsch"], template: "x", achievements: false });
+    expect(p.hiddenKpis).toEqual(["ttv"]);
+    expect(p.template).toBeNull();
+    expect(p.achievements).toBe(false);
+    expect(p.shortcuts).toBe(true);
+    expect(p.onboarded).toBe(false);
+  });
+});

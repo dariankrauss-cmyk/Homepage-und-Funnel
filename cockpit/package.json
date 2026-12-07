@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/check-build.mjs",
     "start": "wrangler dev",
     "deploy": "wrangler deploy",
     "lint": "eslint",
@@ -13,7 +13,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "test:db": "bash supabase/tests/run.sh",
-    "preview:build": "node preview/build.mjs"
+    "preview:build": "node --no-warnings preview/build.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.1",

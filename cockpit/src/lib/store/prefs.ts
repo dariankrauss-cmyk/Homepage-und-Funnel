@@ -1,0 +1,40 @@
+"use client";
+
+/**
+ * Einstellungen, die keine Messwerte sind: Dashboard-Anordnung, Vorlage,
+ * Einrichtung, Erfolge, Tastatur. Liegen auf dem Gerät und in der Sicherung.
+ */
+import { normalizeTiles, KPI_IDS, type KpiId, type TileState } from "../dashboard/tiles";
+import type { TemplateId } from "../domain/templates";
+import { createSetting } from "./setting";
+
+export interface Prefs {
+  tiles: TileState[];
+  hiddenKpis: KpiId[];
+  template: TemplateId | null;
+  /** Einrichtung abgeschlossen oder übersprungen */
+  onboarded: boolean;
+  /** Erfolge (Stufen, Challenge, Meilensteine) zeigen */
+  achievements: boolean;
+  /** Tastenkürzel aktiv */
+  shortcuts: boolean;
+}
+
+export const PREFS_KEY = "cockpit-prefs";
+const TEMPLATE_IDS: TemplateId[] = ["finanzberater", "vertrieb", "unternehmer", "selbststaendig", "creator", "personal", "individuell"];
+
+export function normalizePrefs(raw: unknown): Prefs {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    tiles: normalizeTiles(o.tiles),
+    hiddenKpis: Array.isArray(o.hiddenKpis) ? KPI_IDS.filter((k) => (o.hiddenKpis as unknown[]).includes(k)) : [],
+    template: TEMPLATE_IDS.includes(o.template as TemplateId) ? (o.template as TemplateId) : null,
+    onboarded: o.onboarded === true,
+    achievements: o.achievements !== false,
+    shortcuts: o.shortcuts !== false,
+  };
+}
+
+export const DEFAULT_PREFS = normalizePrefs({});
+export const prefs = createSetting<Prefs>(PREFS_KEY, normalizePrefs, DEFAULT_PREFS);
+export const usePrefs = prefs.use;

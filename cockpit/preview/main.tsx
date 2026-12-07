@@ -14,6 +14,11 @@ import DataPage from "@/components/pages/DataPage";
 import DayPlanner from "@/components/pages/DayPlanner";
 import GoalsPage from "@/components/pages/GoalsPage";
 import NplPage from "@/components/pages/NplPage";
+import ReportsPage from "@/components/pages/ReportsPage";
+import SettingsPage from "@/components/pages/SettingsPage";
+import PlanPage from "@/components/pages/PlanPage";
+import AccountPage from "@/components/pages/AccountPage";
+import AdminPage from "@/components/pages/AdminPage";
 
 /** Dieselben Seiten wie unter src/app/cockpit, je mit Titel. */
 const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
@@ -23,6 +28,11 @@ const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
   "/cockpit/auswertung": { title: "Auswertung", Page: Analytics },
   "/cockpit/ziele": { title: "Ziele und Reflexion", Page: GoalsPage },
   "/cockpit/daten": { title: "Daten", Page: DataPage },
+  "/cockpit/berichte": { title: "Briefing und Berichte", Page: ReportsPage },
+  "/cockpit/einstellungen": { title: "Einstellungen", Page: SettingsPage },
+  "/cockpit/tarif": { title: "Tarif und Abo", Page: PlanPage },
+  "/cockpit/konto": { title: "Konto", Page: AccountPage },
+  "/cockpit/admin": { title: "Administration", Page: AdminPage },
 };
 
 function App() {

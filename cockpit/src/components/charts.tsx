@@ -8,7 +8,11 @@ import { useCallback, useState } from "react";
 import { addDays, daysInMonth, fmtLong, fmtShort, monday, MONTHS, parseDate, WEEKDAYS, ymd, type DateStr } from "@/lib/domain/dates";
 import { num, pct } from "@/lib/domain/format";
 import { countAxis } from "@/lib/domain/scale";
+import { useLook } from "@/lib/design/look";
 import { Empty } from "./ui";
+
+/** Schriftgröße aus den Einstellungen; Beschriftungen und Ränder wachsen mit. */
+const useFontScale = () => useLook().scale;
 
 /**
  * Breite eines Diagramms in CSS-Pixeln. Die SVG-Fläche bekommt genau diese
@@ -20,7 +24,8 @@ function useChartWidth(fallback = 760) {
   const ref = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const measure = () => {
-      const w = Math.round(el.getBoundingClientRect().width);
+      // Ungerundet: Sonst weicht die Fläche um Bruchteile ab und die Schrift schrumpft mit.
+      const w = el.getBoundingClientRect().width;
       if (w > 0) setWidth(Math.max(260, w));
     };
     measure();
@@ -81,6 +86,7 @@ export function LineChart(props: {
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [box, W] = useChartWidth();
+  const fs = useFontScale();
   const { points } = props;
   const real = points.filter((p) => p.v != null) as { k: string; v: number }[];
   if (!real.length) return <Empty title="Noch keine Daten">Sobald du Tage einträgst, erscheint hier die Entwicklung.</Empty>;
@@ -94,8 +100,8 @@ export function LineChart(props: {
   const fmtTip = props.fmtTip ?? pct;
   const yLabels = axis.ticks.map(fmtY);
   // Linker Rand so breit wie die längste Achsenbeschriftung.
-  const L = Math.max(30, Math.ceil(Math.max(...yLabels.map((t) => t.length)) * 6.6) + 12);
-  const H = props.height ?? (W < 520 ? 200 : 230), R = 16, T = 16, B = 30;
+  const L = Math.max(30, Math.ceil(Math.max(...yLabels.map((t) => t.length)) * 6.6 * fs) + 12);
+  const H = props.height ?? (W < 520 ? 200 : 230), R = 16, T = 16, B = Math.round(30 * fs);
   const iw = W - L - R, ih = H - T - B;
   const X = (i: number) => L + (points.length > 1 ? (iw / (points.length - 1)) * i : iw / 2);
   const Y = (v: number) => T + ih - (v / max) * ih;
@@ -117,7 +123,7 @@ export function LineChart(props: {
   const last = real[real.length - 1];
   const li = points.indexOf(last);
   // So viele Datumsangaben, wie nebeneinander passen (rund 62 px je Angabe).
-  const maxLabels = Math.max(2, Math.min(8, Math.floor(iw / 62)));
+  const maxLabels = Math.max(2, Math.min(8, Math.floor(iw / (62 * fs))));
   const step = Math.max(1, Math.ceil((points.length - 1) / (maxLabels - 1)));
   const showKey = (i: number) => i === points.length - 1 || (i % step === 0 && points.length - 1 - i >= step * 0.6);
   const colW = iw / Math.max(1, points.length - 1);
@@ -130,13 +136,13 @@ export function LineChart(props: {
           return (
             <g key={v}>
               <line x1={L} x2={W - R} y1={y} y2={y} stroke={k === 0 ? "var(--axis)" : "var(--grid)"} strokeWidth={1} />
-              <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">{yLabels[k]}</text>
+              <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11 * fs} fill="var(--faint)">{yLabels[k]}</text>
             </g>
           );
         })}
         {points.map((p, i) =>
           !showKey(i) ? null : (
-            <text key={i} x={X(i)} y={H - B + 16} textAnchor="middle" fontSize={11} fill="var(--faint)">{p.k}</text>
+            <text key={i} x={X(i)} y={H - B + 16 * fs} textAnchor="middle" fontSize={11 * fs} fill="var(--faint)">{p.k}</text>
           ),
         )}
         {areaPath && <path d={areaPath} fill={color} fillOpacity={0.1} stroke="none" />}
@@ -171,31 +177,32 @@ export function LineChart(props: {
 
 export function TargetBars({ rows }: { rows: { name: string; actual: number; target: number }[] }) {
   const [box, W] = useChartWidth();
+  const fs = useFontScale();
   if (!rows.length) return <Empty title="Keine Aufgaben">Lege zuerst Aufgaben an.</Empty>;
   // Schmal (Handy): Name und Wert über dem Balken, damit er die ganze Breite hat.
   const stacked = W < 520;
-  const rowH = stacked ? 46 : 34, H = rows.length * rowH + 16;
-  const L = stacked ? 0 : 168, R = stacked ? 0 : 70;
+  const rowH = Math.round((stacked ? 46 : 34) * Math.max(1, fs)), H = rows.length * rowH + 16;
+  const L = stacked ? 0 : Math.round(168 * fs), R = stacked ? 0 : Math.round(70 * fs);
   const iw = W - L - R;
-  const maxChars = stacked ? Math.max(12, Math.floor((W - 90) / 6.8)) : 24;
+  const maxChars = stacked ? Math.max(12, Math.floor((W - 90 * fs) / (6.8 * fs))) : 24;
   return (
     <div ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} className="ch2" role="img" aria-label="Soll-Ist-Vergleich">
         {rows.map((r, i) => {
           const y = i * rowH + 8;
-          const barY = stacked ? y + 22 : y + 4;
+          const barY = stacked ? y + 22 * fs : y + 4 + (rowH - 34) / 2;
           const p = r.target > 0 ? Math.min(r.actual / r.target, 1) : 0;
           const done = r.target > 0 && r.actual >= r.target;
           return (
             <g key={i}>
-              <text x={stacked ? 0 : L - 10} y={y + 15} textAnchor={stacked ? "start" : "end"} fontSize={12} fill="var(--ink2)">
+              <text x={stacked ? 0 : L - 10} y={y + 15 * fs} textAnchor={stacked ? "start" : "end"} fontSize={12 * fs} fill="var(--ink2)">
                 {r.name.length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : r.name}
               </text>
               <rect x={L} y={barY} width={iw} height={13} rx={6.5} fill="var(--sf3)" />
               {p > 0 && <rect x={L} y={barY} width={Math.max(4, iw * p)} height={13} rx={6.5} fill={done ? "var(--good)" : "var(--s2)"} />}
               <text
-                x={stacked ? W : W - R + 8} y={y + 15} textAnchor={stacked ? "end" : "start"}
-                fontSize={12} fontWeight={600} fill={done ? "var(--good)" : "var(--ink)"}
+                x={stacked ? W : W - R + 8} y={y + 15 * fs} textAnchor={stacked ? "end" : "start"}
+                fontSize={12 * fs} fontWeight={600} fill={done ? "var(--good)" : "var(--ink)"}
               >
                 {num(r.actual)} / {num(r.target)}
               </text>
@@ -211,10 +218,11 @@ export function TargetBars({ rows }: { rows: { name: string; actual: number; tar
 
 export function Radar({ axes, series }: { axes: string[]; series: { vals: (number | null)[]; color: string; fill?: number; dash?: string; label: string }[] }) {
   const [box, W] = useChartWidth(420);
+  const fs = useFontScale();
   const has = series.some((s) => s.vals.some((v) => v != null && v > 0));
   if (!has) return <Empty title="Noch kein Profil">Sobald Aufgaben erledigt sind, siehst du hier deine Leistungsbereiche.</Empty>;
   // Links und rechts Platz für die längste Beschriftung; am Handy wird das Netz kleiner, nicht die Schrift.
-  const room = 28 + Math.max(...axes.map((a) => a.length)) * 6.9;
+  const room = 28 + Math.max(...axes.map((a) => a.length)) * 6.9 * fs;
   const R = Math.max(56, Math.min(108, W / 2 - room)), H = 2 * R + 114, cx = W / 2, cy = H / 2 + 6, n = axes.length;
   const pt = (i: number, r: number) => {
     const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
@@ -237,7 +245,7 @@ export function Radar({ axes, series }: { axes: string[]; series: { vals: (numbe
           return (
             <g key={a}>
               <line x1={cx} y1={cy} x2={p[0]} y2={p[1]} stroke="var(--grid)" strokeWidth={1} />
-              <text x={lp[0]} y={lp[1] + 4} textAnchor={lp[0] > cx + 6 ? "start" : lp[0] < cx - 6 ? "end" : "middle"} fontSize={11.5} fill="var(--muted)">{a}</text>
+              <text x={lp[0]} y={lp[1] + 4} textAnchor={lp[0] > cx + 6 ? "start" : lp[0] < cx - 6 ? "end" : "middle"} fontSize={11.5 * fs} fill="var(--muted)">{a}</text>
             </g>
           );
         })}
