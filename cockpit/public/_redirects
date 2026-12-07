@@ -1,0 +1,3 @@
+# Cloudflare liest diese Datei beim Ausliefern (siehe wrangler.jsonc).
+# Bis die Produkt-Homepage steht (M5), führt die Startadresse ins Cockpit.
+/ /cockpit 302

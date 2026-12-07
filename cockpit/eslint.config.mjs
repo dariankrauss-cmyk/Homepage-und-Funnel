@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Zwischendateien von "wrangler dev" und der Vorschau-Build.
+    ".wrangler/**",
+    "preview/dist/**",
   ]),
 ]);
 

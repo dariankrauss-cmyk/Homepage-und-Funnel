@@ -47,3 +47,6 @@ next-env.d.ts
 
 # Vorschau-Build für claude.ai
 /preview/dist/
+
+# Cloudflare (wrangler dev)
+/.wrangler/

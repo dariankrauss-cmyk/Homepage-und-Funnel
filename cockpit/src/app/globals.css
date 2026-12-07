@@ -389,3 +389,10 @@ details.past textarea { margin-top: 6px }
 }
 .plus:active, .minus:active { transform: scale(.92) }
 .tmain.one:active { background: var(--sf3) }
+
+/* ---------- Fehlerseite (404) ---------- */
+.nf { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px }
+.nf-card { width: 100%; max-width: 420px; padding: 28px 24px; text-align: center }
+.nf-code { font-family: var(--disp); font-size: 44px; font-weight: 800; line-height: 1; color: var(--gold); margin: 0 0 10px }
+.nf-card h1 { font-size: 22px; margin-bottom: 8px }
+.nf-card p.muted { margin: 0 0 18px }

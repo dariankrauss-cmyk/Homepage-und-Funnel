@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Name des Workers bei Cloudflare. Ohne eigene Domain ist das Cockpit unter
+  // https://cockpit.<deine-subdomain>.workers.dev erreichbar. Bei Workers
+  // Builds muss der Name des Workers im Dashboard genau so lauten.
+  "name": "cockpit",
+  "compatibility_date": "2026-12-01",
+
+  // Vor jedem "wrangler dev" und "wrangler deploy" wird das Cockpit mit
+  // "next build" nach out/ gebaut (auch bei Cloudflare Workers Builds).
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["src", "public"]
+  },
+
+  // Nur statische Seiten, kein eigener Server-Code: Die Daten liegen im Gerät
+  // und gehen später verschlüsselt direkt an Supabase.
+  // /cockpit/npl liefert out/cockpit/npl.html, unbekannte Adressen die 404-Seite.
+  // Weiterleitungen und Header stehen in public/_redirects und public/_headers.
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+
+  // Logs im Cloudflare-Dashboard (Workers > cockpit > Logs).
+  "observability": { "enabled": true },
+
+  "workers_dev": true,
+  "preview_urls": true
+}

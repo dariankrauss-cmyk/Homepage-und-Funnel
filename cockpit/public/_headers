@@ -1,0 +1,18 @@
+# Cloudflare setzt diese Header beim Ausliefern (siehe wrangler.jsonc).
+#
+# script-src braucht 'unsafe-inline': Next.js schreibt beim statischen Export
+# die Seitendaten als Inline-Skripte ins HTML, ebenso das Hell/Dunkel-Skript.
+# connect-src erlaubt Supabase für Anmeldung und Abgleich (M1/M3). Sobald die
+# Projektadresse feststeht, statt *.supabase.co genau diese eintragen.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+
+# Dateinamen unter /_next/static ändern sich mit jedem Build: dauerhaft cachen.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

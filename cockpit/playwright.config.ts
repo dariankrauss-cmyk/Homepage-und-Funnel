@@ -1,8 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * Oberflächentests. Der Server läuft als Produktions-Build auf einem eigenen
- * Port, damit nie ein alter Stand getestet wird, der noch auf 3000 läuft.
+ * Oberflächentests. Getestet wird der statische Produktions-Build (out/),
+ * ausgeliefert von "wrangler dev": Das ist Cloudflares eigener Server im
+ * Kleinen, mit denselben Weiterleitungen, Headern und 404-Regeln wie live.
+ * wrangler baut vorher selbst (build.command in wrangler.jsonc). Eigener Port,
+ * damit nie ein alter Stand getestet wird, der noch auf 3000 läuft.
  */
 const PORT = Number(process.env.E2E_PORT ?? 3210);
 
@@ -13,7 +16,7 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://127.0.0.1:${PORT}`,
     locale: "de-DE",
     timezoneId: "Europe/Berlin",
     trace: "off",
@@ -26,10 +29,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run build && npm run start -- -p ${PORT}`,
-    url: `http://localhost:${PORT}/cockpit`,
+    command: `npx wrangler dev --port ${PORT} --ip 127.0.0.1 --show-interactive-dev-session=false`,
+    url: `http://127.0.0.1:${PORT}/cockpit`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
-    env: { NEXT_TELEMETRY_DISABLED: "1" },
+    env: { NEXT_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false" },
   },
 });
