@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { num } from "@/lib/domain/format";
 
 export function Kpi(props: {
@@ -60,12 +60,14 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+/** Karte mit Überschrift. Die Überschrift benennt den Bereich, damit er sich ansteuern lässt. */
 export function Card(props: { title: string; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; level?: 2 | 3 }) {
   const H = props.level === 3 ? "h3" : "h2";
+  const id = useId();
   return (
-    <section className={`card ${props.className ?? ""}`}>
+    <section className={`card ${props.className ?? ""}`} aria-labelledby={id}>
       <div className="ch">
-        <H>{props.title}</H>
+        <H id={id}>{props.title}</H>
         {props.sub != null && <div className="sub">{props.sub}</div>}
         {props.extra}
       </div>
@@ -74,19 +76,22 @@ export function Card(props: { title: string; sub?: ReactNode; extra?: ReactNode;
   );
 }
 
-export function ProgressRow(props: { label: string; value: number; goal: number; format?: (v: number) => string; className?: string }) {
+/** Ist gegen Soll. Ohne Ist (null) steht „–“, ohne Soll „kein Ziel“; beides füllt keinen Balken. */
+export function ProgressRow(props: { label: string; value: number | null; goal: number; format?: (v: number) => string; className?: string }) {
   const f = props.format ?? num;
-  const reached = props.goal > 0 && props.value >= props.goal;
+  const v = props.value;
+  const reached = v != null && props.goal > 0 && v >= props.goal;
+  const width = v != null && props.goal > 0 ? Math.min(100, (v / props.goal) * 100) : 0;
   return (
     <div style={{ marginBottom: 11 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12.8 }}>
         <span>{props.label}</span>
         <span style={{ marginLeft: "auto", fontWeight: 700 }}>
-          {f(props.value)} / {props.goal > 0 ? f(props.goal) : "kein Ziel"}
+          {v == null ? "–" : f(v)} / {props.goal > 0 ? f(props.goal) : "kein Ziel"}
         </span>
       </div>
       <div className="bar2" aria-hidden="true">
-        <i className={reached ? "good" : props.className ?? ""} style={{ width: `${props.goal > 0 ? Math.min(100, (props.value / props.goal) * 100) : 0}%` }} />
+        <i className={reached ? "good" : props.className ?? ""} style={{ width: `${width}%` }} />
       </div>
     </div>
   );
@@ -115,6 +120,8 @@ export function NumberField(props: {
   onCommit: (v: number) => void;
   step?: number;
   hideLabel?: boolean;
+  /** Ausführlicherer Name für Bildschirmleser, wenn die Beschriftung allein mehrdeutig ist. */
+  ariaLabel?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (props.value ? String(props.value) : "0");
@@ -141,7 +148,7 @@ export function NumberField(props: {
           min={0}
           step={props.step ?? 1}
           value={shown}
-          aria-label={props.label}
+          aria-label={props.ariaLabel ?? props.label}
           onFocus={(e) => {
             setDraft(shown);
             e.currentTarget.select();
@@ -157,8 +164,76 @@ export function NumberField(props: {
   );
 }
 
+/**
+ * Einzeiliges Textfeld mit eigenem Entwurf wie NumberField: Während du tippst,
+ * überschreibt kein Speichervorgang den Text. Übernommen wird beim Verlassen
+ * des Felds, mit Enter und wenn die Seite in den Hintergrund geht.
+ */
+export function TextField(props: {
+  label: string;
+  value: string;
+  onCommit: (v: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  /** Leerer Text wird nicht übernommen, das Feld zeigt wieder den alten Wert. */
+  required?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft == null) return;
+    const v = draft.trim();
+    setDraft(null);
+    if (props.required && !v) return;
+    if (v !== props.value) props.onCommit(v);
+  };
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
+  const editing = draft != null;
+  useEffect(() => (editing ? onLeave(() => commitRef.current()) : undefined), [editing]);
+  // Schließt sich ein Dialog, während du tippst, gilt der Text trotzdem.
+  useEffect(() => () => commitRef.current(), []);
+  return (
+    <label className="fl">
+      {props.label}
+      <input
+        type="text"
+        aria-label={props.label}
+        value={draft ?? props.value}
+        placeholder={props.placeholder}
+        maxLength={props.maxLength ?? 200}
+        onFocus={() => setDraft(draft ?? props.value)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}
+
+/** Datumsfeld: Jede Wahl gilt sofort. Leeren entfernt das Datum. */
+export function DateField(props: { label: string; value: string; onCommit: (v: string) => void }) {
+  return (
+    <label className="fl">
+      {props.label}
+      <input
+        type="date"
+        aria-label={props.label}
+        value={props.value}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v !== props.value && (v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v))) props.onCommit(v);
+        }}
+      />
+    </label>
+  );
+}
+
 /** Mehrzeilige Notiz: speichert gebündelt beim Tippen und beim Verlassen, wird von außen nicht überschrieben. */
-export function NoteField(props: { label: string; initial: string; placeholder?: string; onSave: (v: string) => void }) {
+export function NoteField(props: { label: string; initial: string; placeholder?: string; id?: string; onSave: (v: string) => void }) {
   const timer = useRef<number | null>(null);
   const latest = useRef(props.initial);
   const saveRef = useRef(props.onSave);
@@ -182,6 +257,8 @@ export function NoteField(props: { label: string; initial: string; placeholder?:
   }, []);
   return (
     <textarea
+      id={props.id}
+      maxLength={20000}
       defaultValue={props.initial}
       placeholder={props.placeholder}
       aria-label={props.label}

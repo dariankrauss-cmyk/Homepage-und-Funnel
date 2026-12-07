@@ -122,3 +122,24 @@ export function comparableDates(span: Span, today: DateStr, custom?: CustomRange
   const end = span === "week" ? addDays(today, -7) : shiftMonths(today, span === "month" ? -1 : span === "quarter" ? -3 : -12);
   return { cur, prev: prevAll.filter((d) => d <= end) };
 }
+
+/** Montag der ISO-Woche w im ISO-Jahr y. Der 4. Januar liegt immer in KW 1. */
+export function isoWeekMonday(y: number, w: number): DateStr {
+  return addDays(monday(ymd(y, 0, 4)), (w - 1) * 7);
+}
+
+/**
+ * Bezeichnung und letzter Tag eines Rückblicks. Schlüssel wie im Prototyp:
+ * "2026-W48" für eine Woche, "M2026-11" für einen Monat.
+ */
+export function reflectionInfo(key: string): { label: string; end: DateStr } | null {
+  const w = /^(\d{4})-W(\d{2})$/.exec(key);
+  if (w) return { label: `KW ${w[2]} · ${w[1]}`, end: addDays(isoWeekMonday(+w[1], +w[2]), 6) };
+  const m = /^M(\d{4})-(0[1-9]|1[0-2])$/.exec(key);
+  if (m) {
+    const y = +m[1];
+    const mo = +m[2] - 1;
+    return { label: `${MONTHS[mo]} ${y}`, end: ymd(y, mo, daysInMonth(y, mo)) };
+  }
+  return null;
+}

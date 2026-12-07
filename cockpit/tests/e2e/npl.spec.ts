@@ -1,0 +1,266 @@
+import type { Locator, Page } from "@playwright/test";
+import { at, expect, overflowPx, test, TODAY } from "./fixtures";
+
+/** Ein vollständiger Kontakt, wie die App ihn speichert. */
+function contact(name: string, o: Record<string, unknown> = {}) {
+  return {
+    id: name.toLowerCase().replace(/[^a-z0-9]/g, "-"), name, reach: "", potential: "offen", proximity: "",
+    priority: "mittel", status: "neu", maxStage: 0, lastContact: "", nextStep: "", followUp: "", note: "",
+    age: "", job: "", income: "", topPartner: false, topClient: false, firstContact: "", wonAt: "", history: [],
+    createdAt: 1, ...o,
+  };
+}
+
+async function openNpl(page: Page) {
+  await page.goto("/cockpit/npl");
+  await expect(page.getByRole("heading", { name: "Namensliste", exact: true })).toBeVisible();
+}
+
+/** Legt Kontakte direkt im Gerätespeicher ab und lädt neu. */
+async function seed(page: Page, list: ReturnType<typeof contact>[]) {
+  await openNpl(page);
+  await page.evaluate((contacts) => {
+    const o = JSON.parse(localStorage.getItem("cockpit-v1")!);
+    o.data.contacts = contacts;
+    localStorage.setItem("cockpit-v1", JSON.stringify(o));
+  }, list);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Namensliste", exact: true })).toBeVisible();
+}
+
+const rows = (page: Page) => page.locator("table.npl tbody tr");
+const row = (page: Page, name: string) => rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
+const kpi = (page: Page, label: string) => page.locator(".kpi", { has: page.getByText(label, { exact: true }) });
+
+async function openContact(page: Page, name: string): Promise<Locator> {
+  await row(page, name).getByRole("button", { name, exact: true }).click();
+  const dlg = page.getByRole("dialog", { name });
+  await expect(dlg).toBeVisible();
+  return dlg;
+}
+
+test("Schnellerfassung: Enter speichert und springt zurück zum Namen", async ({ page }) => {
+  await openNpl(page);
+  await expect(page.getByText("Noch keine Kontakte", { exact: true })).toBeVisible();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Erika Muster");
+  await page.getByRole("textbox", { name: "Kontaktmöglichkeit" }).fill("0171 2345");
+  await page.getByRole("textbox", { name: "Kontaktmöglichkeit" }).press("Enter");
+  await expect(row(page, "Erika Muster")).toContainText("0171 2345");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");
+  await name.fill("Bernd Bau");
+  await name.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("„Bernd Bau“ steht jetzt in der Liste.");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(kpi(page, "Kontakte").locator(".vl")).toHaveText("2");
+  await expect(kpi(page, "Kontakte")).toContainText("noch 98 bis 100");
+  // ohne Namen passiert nichts
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test("Kontakt bearbeiten: Schnellaktionen schreiben Status, Wiedervorlage und Verlauf", async ({ page }) => {
+  await seed(page, [contact("Erika Muster")]);
+  const dlg = await openContact(page, "Erika Muster");
+  await dlg.getByRole("button", { name: "Heute kontaktiert" }).click();
+  await expect(dlg.getByLabel("Status", { exact: true })).toHaveValue("kontaktiert");
+  await dlg.getByRole("button", { name: "In 7 Tagen wieder" }).click();
+  await expect(dlg.getByLabel("Follow-up", { exact: true })).toHaveValue("2026-12-13");
+  await dlg.getByRole("button", { name: "Termin vereinbart" }).click();
+  await expect(dlg.getByRole("button", { name: "Termin vereinbart" })).toBeDisabled();
+  await dlg.getByLabel("Priorität", { exact: true }).selectOption("hoch");
+  await expect(dlg.locator(".hist li")).toHaveText([
+    "6. Dez · Status: Kontaktiert → Termin vereinbart",
+    "6. Dez · Wiedervorlage auf 13. Dez",
+    "6. Dez · Status: Neu → Kontaktiert",
+  ]);
+  const next = dlg.getByRole("textbox", { name: "Nächster Schritt" });
+  await next.fill("Unterlagen schicken");
+  await next.press("Tab");
+  await dlg.getByRole("button", { name: "Schließen" }).click();
+  await expect(dlg).toBeHidden();
+  const r = row(page, "Erika Muster");
+  await expect(r).toContainText("Termin vereinbart");
+  await expect(r).toContainText("Hoch");
+  await expect(r).toContainText("Unterlagen schicken");
+  await expect(r).toContainText("13. Dez");
+  await page.reload();
+  await expect(row(page, "Erika Muster")).toContainText("Unterlagen schicken");
+});
+
+test("Text im Kontakt geht nicht verloren, wenn du den Dialog mit Escape schließt", async ({ page }) => {
+  await seed(page, [contact("Erika Muster")]);
+  let dlg = await openContact(page, "Erika Muster");
+  await dlg.getByRole("textbox", { name: "Nächster Schritt" }).fill("Zurückrufen");
+  await dlg.getByRole("textbox", { name: "Notizen" }).fill("kennt Bernd");
+  await page.keyboard.press("Escape");
+  await expect(dlg).toBeHidden();
+  await page.reload();
+  dlg = await openContact(page, "Erika Muster");
+  await expect(dlg.getByRole("textbox", { name: "Nächster Schritt" })).toHaveValue("Zurückrufen");
+  await expect(dlg.getByRole("textbox", { name: "Notizen" })).toHaveValue("kennt Bernd");
+});
+
+test("Fehler 1 und 2 im Kontakt: Ein Feld, in dem du gerade schreibst, überschreibt kein anderer Tab", async ({ page, context }) => {
+  await seed(page, [contact("Erika Muster")]);
+  const dlg = await openContact(page, "Erika Muster");
+  const next = dlg.getByRole("textbox", { name: "Nächster Schritt" });
+  await next.click();
+  await next.pressSequentially("Angebot");
+
+  const other = await context.newPage();
+  await other.clock.setFixedTime(at(TODAY));
+  await openNpl(other);
+  const dlg2 = await openContact(other, "Erika Muster");
+  await dlg2.getByLabel("Priorität", { exact: true }).selectOption("hoch");
+
+  // der erste Tab sieht die fremde Änderung, behält aber Fokus und Entwurf
+  await expect(dlg.getByLabel("Priorität", { exact: true })).toHaveValue("hoch");
+  await expect(next).toBeFocused();
+  await expect(next).toHaveValue("Angebot");
+  await next.press("Enter");
+  await page.reload();
+  const again = await openContact(page, "Erika Muster");
+  await expect(again.getByRole("textbox", { name: "Nächster Schritt" })).toHaveValue("Angebot");
+  await expect(again.getByLabel("Priorität", { exact: true })).toHaveValue("hoch");
+  await other.close();
+});
+
+test("Vorschläge, Suche, Filter und Kanban", async ({ page }) => {
+  await seed(page, [
+    contact("Anna Alt", { priority: "niedrig", createdAt: 1 }),
+    contact("Carla Chef", { priority: "hoch", followUp: "2026-12-01", job: "Zahnärztin", createdAt: 2 }),
+    contact("Emil Eck", { status: "termin", maxStage: 3, topPartner: true, createdAt: 3 }),
+    contact("Nina Nein", { status: "nein", maxStage: 1, createdAt: 4 }),
+  ]);
+  const chips = page.locator(".chips button");
+  await expect(chips.first()).toHaveText("Carla Chef· überfällig");
+  await expect(chips.filter({ hasText: "Nina Nein" })).toHaveCount(0);
+  await expect(kpi(page, "Follow-ups fällig").locator(".vl")).toHaveText("1");
+  await expect(kpi(page, "Top 25 Vertriebspartner").locator(".vl")).toHaveText("1 / 25");
+
+  await page.getByRole("textbox", { name: "Kontakte durchsuchen" }).fill("zahn");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByText("1 von 4 sichtbar")).toBeVisible();
+  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Zurücksetzen" })).toBeDisabled();
+
+  await page.getByLabel("Schnellfilter").selectOption("od");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, "Carla Chef")).toHaveCount(1);
+  await page.getByLabel("Schnellfilter").selectOption("");
+  await page.getByLabel("Status", { exact: true }).selectOption("nein");
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+
+  await page.getByRole("button", { name: "Kanban" }).click();
+  await expect(page.getByRole("group", { name: "Termin: 1 Kontakt" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Kein Interesse: 1 Kontakt" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Neu: 2 Kontakte" })).toBeVisible();
+  await page.getByRole("group", { name: "Termin: 1 Kontakt" }).getByRole("button").click();
+  await expect(page.getByRole("dialog", { name: "Emil Eck" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // die Ansicht bleibt beim Seitenwechsel erhalten
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("link", { name: "NPL" }).click();
+  await expect(page.getByRole("button", { name: "Kanban" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Telefonbuch importieren: Vorschau, Dubletten, Übernahme", async ({ page }) => {
+  await seed(page, [contact("Erika Muster")]);
+  await page.getByRole("button", { name: "Importieren" }).click();
+  let dlg = page.getByRole("dialog", { name: "Kontakte importieren" });
+  await dlg.getByRole("button", { name: "Prüfen" }).click();
+  await expect(dlg.getByText("Wähl zuerst eine Datei oder füg Namen ein.")).toBeVisible();
+  await dlg.getByRole("textbox", { name: /Namen einfügen/ }).fill("Erika Muster\nZora Zahn\n- Anton Amsel\nZora Zahn\n");
+  await dlg.getByRole("button", { name: "Prüfen" }).click();
+  await expect(dlg.getByText("3 Namen aus der Eingabe gelesen")).toBeVisible();
+  await expect(dlg.getByText("2 neu, 1 schon vorhanden (werden übersprungen)")).toBeVisible();
+  await dlg.getByRole("button", { name: "2 Kontakte übernehmen" }).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("2 Kontakte übernommen. Nächster Schritt: Potenzial zuordnen.");
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Importieren" }).click();
+  dlg = page.getByRole("dialog", { name: "Kontakte importieren" });
+  const vcf = [
+    "BEGIN:VCARD", "VERSION:3.0", "N:Kranz;Paula;;;", "FN:Paula Kranz", "TEL;TYPE=CELL:+49 170 1111111", "END:VCARD",
+    "BEGIN:VCARD", "VERSION:2.1", "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=B6rg;;;", "TEL;CELL:0170 2222222", "END:VCARD",
+    "BEGIN:VCARD", "VERSION:3.0", "N:Zahn;Zora;;;", "END:VCARD",
+  ].join("\r\n");
+  await dlg.getByLabel("Datei wählen").setInputFiles({ name: "kontakte.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
+  await expect(dlg.getByText("3 Namen aus kontakte.vcf gelesen")).toBeVisible();
+  await expect(dlg.getByText("Jörg Müller", { exact: true })).toBeVisible();
+  await dlg.getByRole("button", { name: "2 Kontakte übernehmen" }).click();
+  await expect(row(page, "Paula Kranz")).toContainText("+49 170 1111111");
+  await expect(row(page, "Jörg Müller")).toContainText("0170 2222222");
+  await expect(rows(page)).toHaveCount(5);
+});
+
+test("Löschen fragt nach und lässt sich abbrechen", async ({ page }) => {
+  await seed(page, [contact("Erika Muster", { createdAt: 1 }), contact("Bernd Bau", { createdAt: 2 })]);
+  let dlg = await openContact(page, "Erika Muster");
+  await dlg.getByRole("button", { name: "Kontakt löschen" }).click();
+  await expect(dlg.getByText("„Erika Muster“ endgültig löschen?")).toBeVisible();
+  await dlg.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dlg.getByRole("button", { name: "Kontakt löschen" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(rows(page)).toHaveCount(2);
+
+  dlg = await openContact(page, "Erika Muster");
+  await dlg.getByRole("button", { name: "Kontakt löschen" }).click();
+  await dlg.getByRole("button", { name: "Ja, löschen" }).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("„Erika Muster“ wurde gelöscht.");
+  await expect(rows(page)).toHaveCount(1);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, "Bernd Bau")).toHaveCount(1);
+});
+
+test("Lange Listen werden in Seiten zu 100 gezeigt", async ({ page }) => {
+  const many = Array.from({ length: 130 }, (_, i) => contact(`Kontakt ${String(i + 1).padStart(3, "0")}`, { createdAt: i + 1 }));
+  await seed(page, many);
+  await expect(rows(page)).toHaveCount(100);
+  await page.getByRole("button", { name: "Weitere 30 anzeigen" }).click();
+  await expect(rows(page)).toHaveCount(130);
+  await page.getByRole("textbox", { name: "Kontakte durchsuchen" }).fill("Kontakt 12");
+  await expect(rows(page)).toHaveCount(10);
+  await page.getByRole("textbox", { name: "Kontakte durchsuchen" }).fill("");
+  await expect(rows(page)).toHaveCount(100);
+});
+
+test("Handy: Liste, Kanban und Kontakt sind mit dem Daumen bedienbar", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "nur auf dem Handy");
+  await seed(page, [
+    contact("Al", { priority: "hoch", topClient: true, createdAt: 1 }),
+    contact("Bea Berg", { followUp: "2026-12-01", createdAt: 2 }),
+  ]);
+  const tooSmall = () =>
+    page.evaluate(() => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, summary")) {
+        if (el.closest(".sr-only") || el.closest("dialog:not([open])")) continue;
+        const target = el.closest("label") ?? el;
+        const r = target.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        if (r.height < 44 || r.width < 44) out.push(`${el.tagName.toLowerCase()} „${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}“ ${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+      return out;
+    });
+  expect(await tooSmall()).toEqual([]);
+  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "Kanban" }).click();
+  expect(await tooSmall()).toEqual([]);
+  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
+  await page.getByRole("group", { name: "Neu: 2 Kontakte" }).getByRole("button", { name: /^Al/ }).click();
+  const dlg = page.getByRole("dialog", { name: "Al" });
+  await expect(dlg).toBeVisible();
+  await dlg.getByText("Zusatzfelder (Alter, Beruf, Einkommen)").click();
+  expect(await tooSmall()).toEqual([]);
+  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
+});

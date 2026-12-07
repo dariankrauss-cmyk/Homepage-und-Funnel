@@ -34,3 +34,13 @@ export async function openDay(page: Page, date: string) {
   await page.getByLabel("Tag wählen").fill(date);
   await expect(page.getByLabel("Tag wählen")).toHaveValue(date);
 }
+
+/**
+ * Wie viele Pixel die Seite breiter ist als der Bildschirm. Gemessen gegen die
+ * eingestellte Breite, nicht gegen innerWidth: Am Handy wächst innerWidth mit
+ * zu breitem Inhalt mit, dann fiele Überbreite nie auf.
+ */
+export async function overflowPx(page: Page): Promise<number> {
+  const width = page.viewportSize()!.width;
+  return (await page.evaluate(() => document.documentElement.scrollWidth)) - width;
+}

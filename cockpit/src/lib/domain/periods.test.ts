@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { comparableDates, prevSpanDates, spanDates } from "./periods";
+import { weekKey } from "./dates";
+import { comparableDates, isoWeekMonday, prevSpanDates, reflectionInfo, spanDates } from "./periods";
 
 const ends = (a: string[]) => [a[0], a[a.length - 1], a.length];
 
@@ -42,5 +43,20 @@ describe("Vergleichszeiträume", () => {
 
   it("der Zeitraum selbst bleibt vollständig", () => {
     expect(spanDates("week", "2026-12-02").length).toBe(7);
+  });
+});
+
+describe("Rückblicke", () => {
+  it("findet den Montag einer ISO-Woche, auch über den Jahreswechsel", () => {
+    expect(isoWeekMonday(2026, 49)).toBe("2026-11-30");
+    expect(isoWeekMonday(2026, 1)).toBe("2025-12-29");
+    expect(isoWeekMonday(2027, 1)).toBe("2027-01-04");
+    expect(weekKey(isoWeekMonday(2026, 53))).toBe("2026-W53");
+  });
+  it("benennt Wochen- und Monatsrückblicke und kennt ihr Ende", () => {
+    expect(reflectionInfo("2026-W49")).toEqual({ label: "KW 49 · 2026", end: "2026-12-06" });
+    expect(reflectionInfo("M2026-02")).toEqual({ label: "Februar 2026", end: "2026-02-28" });
+    expect(reflectionInfo("M2026-13")).toBeNull();
+    expect(reflectionInfo("Notiz")).toBeNull();
   });
 });

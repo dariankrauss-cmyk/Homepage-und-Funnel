@@ -138,7 +138,7 @@ textarea { resize: vertical; min-height: 72px; line-height: 1.55 }
 label.fl, .fl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700; margin-bottom: 4px }
 .fl input, .fl select, .fl textarea { display: block; margin-top: 4px; font-family: var(--body); font-size: 14.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink) }
 
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden }
+.card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); overflow: hidden }
 .card + .card { margin-top: 14px }
 .grid .card + .card, .kpis .card + .card { margin-top: 0 }
 .ch { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--line2) }
@@ -174,7 +174,8 @@ label.fl, .fl { display: block; font-size: 11px; text-transform: uppercase; lett
 .bar2 i.good { background: var(--good) }
 
 /* ---------- Tabellen ---------- */
-.scroll { overflow-x: auto }
+/* position: relative hält auch absolut gesetzte Kinder (etwa .sr-only) im Rahmen, sonst wird die Seite am Handy breiter. */
+.scroll { overflow-x: auto; position: relative }
 table { border-collapse: collapse; width: 100%; font-size: 13.2px }
 th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line2); white-space: nowrap }
 thead th { position: sticky; top: 0; background: var(--sf2); font-weight: 600; font-size: 10.8px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); border-bottom: 1px solid var(--line); z-index: 2 }
@@ -260,19 +261,97 @@ dialog.dlg .ch { position: sticky; top: 0; background: var(--surface); z-index: 
 .tcard.arch { background: var(--sf2) }
 .tcard .r2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 7px }
 
+/* ---------- Namensliste (NPL) ---------- */
+dialog.dlg.narrow { width: min(620px, calc(100% - 24px)) }
+.dlg-f { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 16px 16px }
+.btn.danger { background: var(--crit); border-color: var(--crit); color: #fff }
+.btn.sec.crit { color: var(--crit) }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px }
+button.chip { cursor: pointer; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600 }
+button.chip:hover { border-color: var(--teal) }
+.qadd { display: flex; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); flex-wrap: wrap; align-items: center }
+.qadd input { flex: 1 1 180px; width: auto; min-width: 0 }
+.qadd input + input { flex: 1 1 160px; max-width: 260px }
+.npl-msg { margin: 0; padding: 9px 14px; border-bottom: 1px solid var(--line2); background: var(--teal-soft); color: var(--teal-ink); font-weight: 600 }
+.tb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--line2); background: var(--sf2) }
+.tb input[type=text] { flex: 1 1 160px; width: auto; min-width: 0 }
+.tb select { width: auto; flex: 0 1 auto; max-width: 100% }
+table.npl td { vertical-align: middle }
+.nmbtn { background: none; border: 0; cursor: pointer; font: inherit; font-weight: 600; color: var(--ink); padding: 0; text-align: left; margin-right: 6px }
+.nmbtn:hover { color: var(--teal-ink); text-decoration: underline }
+table.npl .pill + .pill { margin-left: 4px }
+td.late { color: var(--crit); font-weight: 700 }
+td.clip { max-width: 220px; overflow: hidden; text-overflow: ellipsis }
+.kan { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); padding: 14px; align-items: start }
+.kcol { background: var(--sf2); border: 1px solid var(--line2); border-radius: var(--rs); min-width: 0 }
+.kcol h3 { display: flex; align-items: center; gap: 6px; font-family: var(--disp); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 10px 10px 6px; margin: 0 }
+.kcol h3 em { font-style: normal; margin-left: auto; color: var(--ink); font-size: 12.5px }
+.kc { display: block; width: calc(100% - 16px); margin: 0 8px 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: pointer; color: var(--ink); font: inherit }
+.kc:hover { border-color: var(--teal) }
+.kc b { display: block; font-size: 13.4px; font-weight: 600 }
+.kc span { display: block; font-size: 11.6px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.qact { display: flex; gap: 7px; flex-wrap: wrap; align-items: center }
+.ck { display: flex; gap: 7px; align-items: center; font-size: 13px; cursor: pointer; margin-right: 8px }
+.ck input { width: 18px; height: 18px; margin: 0 }
+.r3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 9px }
+details > summary { cursor: pointer; color: var(--muted); font-weight: 600 }
+.hist { padding: 0 16px 16px }
+.hist ul { margin: 4px 0 0; padding-left: 16px }
+.hist li { font-size: 12.4px; color: var(--muted); padding: 3px 0 }
+.impbox { margin-top: 12px; background: var(--sf2); border: 1px solid var(--line); border-radius: 10px; padding: 12px }
+.impbox > b { display: block; font-family: var(--disp); font-weight: 700; margin-bottom: 4px }
+.impbox ul { margin: 8px 0; padding-left: 18px; font-size: 12.8px; color: var(--muted); max-height: 140px; overflow: auto }
+input[type=file] { display: block; margin-top: 4px; font: inherit; font-size: 13px; color: var(--muted); max-width: 100% }
+
+/* ---------- Auswertung ---------- */
+.qgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)) }
+.qgrid .card + .card { margin-top: 0 }
+.qcard .ch { flex-wrap: nowrap }
+.qcard .qv { font-family: var(--disp); font-size: 29px; font-weight: 800; letter-spacing: -.025em; line-height: 1 }
+.fun { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.fun li { display: grid; grid-template-columns: 96px minmax(0, 1fr) 92px; gap: 10px; align-items: center; font-size: 12.8px }
+.fun-l { color: var(--ink2); text-align: right }
+.fun-b { display: flex; justify-content: center; height: 28px; background: var(--sf2); border-radius: 7px; overflow: hidden }
+.fun-b i { display: block; height: 100%; border-radius: 7px }
+.fun-v { font-weight: 700 }
+.fun-v small { font-weight: 600; color: var(--muted) }
+
+/* ---------- Ziele und Reflexion ---------- */
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.ggrid { display: grid; gap: 11px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) }
+.gbox { border: 1px solid var(--line); border-radius: 10px; padding: 4px 11px 11px; margin: 0; min-width: 0; display: grid; gap: 7px }
+.gbox legend { padding: 0 4px }
+tr.sum td { background: var(--sf2); font-weight: 700 }
+tr.now td { background: var(--teal-soft) }
+.notes { list-style: none; margin: 0; padding: 0 }
+.notes li { padding: 11px 16px; border-bottom: 1px solid var(--line2) }
+.notes li:last-child { border-bottom: 0 }
+.notes-h { display: flex; gap: 10px; align-items: center; font-size: 12.8px }
+.notes-h .linkbtn { margin-left: auto; font-size: 12.5px }
+.notes p { margin: 4px 0 0; font-size: 13.4px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden }
+details.past { border-bottom: 1px solid var(--line2); padding: 6px 0 }
+details.past:last-of-type { border-bottom: 0 }
+details.past > summary { padding: 4px 0; color: var(--ink); font-size: 13.2px }
+details.past textarea { margin-top: 6px }
+.nv-s { display: none }
+
 /* Nur auf schmalen Bildschirmen sichtbar; muss vor der Media-Query stehen, sonst gewinnt es immer. */
 .mobile-only { display: none !important }
-@media (max-width: 1080px) { .g23 { grid-template-columns: minmax(0, 1fr) } .kpi.hero { grid-column: span 2 } }
+@media (max-width: 1080px) { .g23, .g3 { grid-template-columns: minmax(0, 1fr) } .kpi.hero { grid-column: span 2 } }
 @media (max-width: 520px) { .chgrid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr) }
   .rail {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: auto; flex-direction: row;
-    border-right: 0; border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-right: 0; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     z-index: 50; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(12px);
   }
   .logo, .rail-f { display: none }
-  .nv { flex-direction: column; gap: 3px; padding: 7px 2px; font-size: 10.5px; text-align: center; flex: 1; justify-content: center }
+  .nv { flex-direction: column; gap: 3px; padding: 7px 1px; font-size: 10.5px; text-align: center; flex: 1 1 0; min-width: 0; justify-content: center }
+  .nv-l, .nv-s { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .nv.has-short .nv-l { display: none }
+  .nv-s { display: block }
+  .fun li { grid-template-columns: 78px minmax(0, 1fr) 72px; gap: 8px }
   .page { padding: 16px 14px 92px }
   .bar { padding: calc(10px + env(safe-area-inset-top)) 14px 10px }
   .bar h1 { font-size: 17px }
@@ -291,7 +370,7 @@ dialog.dlg .ch { position: sticky; top: 0; background: var(--surface); z-index: 
   .tmain { padding: 10px 0; min-height: 44px }
   .tn { font-size: 15.5px }
   .tcnt { font-size: 18px; min-width: 52px }
-  .nv { padding: 9px 2px; min-height: 48px }
+  .nv { padding: 9px 1px; min-height: 48px }
   .btn { padding: 11px 16px; min-height: 44px; min-width: 44px }
   .btn.sm { padding: 8px 13px; min-height: 44px; min-width: 44px }
   input[type=text], input[type=number], input[type=date], input[type=month], select { min-height: 44px }
@@ -300,6 +379,13 @@ dialog.dlg .ch { position: sticky; top: 0; background: var(--surface); z-index: 
   .icb { padding: 8px 10px; min-width: 44px; min-height: 44px }
   .seg button { padding: 9px 14px; min-height: 44px }
   .hmc { width: 14px; height: 14px }
+  button.chip { min-height: 44px; padding: 8px 13px }
+  .nmbtn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center }
+  .ck { min-height: 44px }
+  .kc { min-height: 48px }
+  details > summary { min-height: 44px; display: flex; align-items: center }
+  input[type=file] { min-height: 44px }
+  .r3 { grid-template-columns: minmax(0, 1fr) }
 }
 .plus:active, .minus:active { transform: scale(.92) }
 .tmain.one:active { background: var(--sf3) }

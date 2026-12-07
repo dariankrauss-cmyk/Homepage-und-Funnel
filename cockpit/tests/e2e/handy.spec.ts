@@ -1,25 +1,24 @@
-import { expect, openPlanner, test } from "./fixtures";
+import { expect, openPlanner, overflowPx, test } from "./fixtures";
 
 test.beforeEach(({ isMobile }) => test.skip(!isMobile, "nur auf dem Handy"));
 
-const PAGES = ["/cockpit", "/cockpit/tag", "/cockpit/daten"];
+const PAGES = ["/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten"];
 
 for (const path of PAGES) {
   test(`${path}: keine Überbreite bei 390 px`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("main")).toBeVisible();
     await expect(page.getByText("Lade deine Daten…")).toHaveCount(0);
-    const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: window.innerWidth }));
-    expect(o.sw).toBeLessThanOrEqual(o.w);
+    expect(await overflowPx(page)).toBeLessThanOrEqual(0);
   });
 
   test(`${path}: jede Tippfläche ist mindestens 44 px groß`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText("Lade deine Daten…")).toHaveCount(0);
-    await expect(page.locator("main button").first()).toBeVisible();
+    await expect(page.locator("main :is(button, input, select, textarea)").first()).toBeVisible();
     const small = await page.evaluate(() => {
       const out: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=button]")) {
+      for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, summary, [role=button]")) {
         if (el.closest(".sr-only") || el.classList.contains("sr-only")) continue;
         const target = el.closest("label") ?? el;
         const r = target.getBoundingClientRect();
@@ -55,10 +54,22 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
   await page.goto("/cockpit");
   const nav = page.getByRole("navigation", { name: "Bereiche" });
   await expect(nav).toBeInViewport();
-  await nav.getByRole("link", { name: "Tagesplanung" }).click();
-  await expect(page).toHaveURL(/\/cockpit\/tag$/);
-  await nav.getByRole("link", { name: "Daten" }).click();
-  await expect(page).toHaveURL(/\/cockpit\/daten$/);
+  for (const [name, url, title] of [
+    ["Tagesplanung", "/cockpit/tag", "Tagesplanung"],
+    ["NPL", "/cockpit/npl", "Namensliste (NPL)"],
+    ["Auswertung", "/cockpit/auswertung", "Auswertung"],
+    ["Ziele", "/cockpit/ziele", "Ziele und Reflexion"],
+    ["Daten", "/cockpit/daten", "Daten, Sicherung und Übernahme"],
+    ["Dashboard", "/cockpit", "Dashboard"],
+  ]) {
+    await nav.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  }
+  // die Beschriftungen passen in die Leiste
+  const clipped = await nav.locator(".nv-l, .nv-s").evaluateAll((els) =>
+    els.filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(clipped).toEqual([]);
 });
 
 test("Monatskalender: Vormonat blättern und einen Tag öffnen", async ({ page }) => {

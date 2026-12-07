@@ -204,3 +204,84 @@ export function todayList(all: readonly Contact[], today: DateStr, limit = 12): 
     .slice(0, limit)
     .map((o) => o.c);
 }
+
+// ---------- Namensliste: Filter, Reihenfolge, Spalten ----------
+
+export type QuickFilter = "" | "fu" | "od" | "topvp" | "topmd";
+
+export interface ContactFilter {
+  q: string;
+  potential: PotentialId | "";
+  priority: PriorityId | "";
+  status: StatusId | "";
+  only: QuickFilter;
+}
+
+export const NO_FILTER: ContactFilter = { q: "", potential: "", priority: "", status: "", only: "" };
+
+export const QUICK_FILTERS: { id: QuickFilter; name: string }[] = [
+  { id: "", name: "Alle anzeigen" },
+  { id: "fu", name: "Follow-up fällig" },
+  { id: "od", name: "Überfällig" },
+  { id: "topvp", name: "Top 25 Vertriebspartner" },
+  { id: "topmd", name: "Top 50 Mandanten" },
+];
+
+export const isFiltered = (f: ContactFilter): boolean =>
+  Boolean(f.q.trim() || f.potential || f.priority || f.status || f.only);
+
+const PRIO_ORDER: Record<PriorityId, number> = { hoch: 0, mittel: 1, niedrig: 2 };
+
+/**
+ * Filter und Reihenfolge der Namensliste wie im Prototyp: zuerst Priorität,
+ * dann die früheste Wiedervorlage, dann die Reihenfolge der Erfassung.
+ */
+export function filterContacts(all: readonly Contact[], f: ContactFilter, today: DateStr): Contact[] {
+  const q = f.q.trim().toLowerCase();
+  return all
+    .filter((c) => {
+      if (q && !`${c.name} ${c.reach} ${c.nextStep} ${c.note} ${c.job}`.toLowerCase().includes(q)) return false;
+      if (f.potential && c.potential !== f.potential) return false;
+      if (f.priority && c.priority !== f.priority) return false;
+      if (f.status && c.status !== f.status) return false;
+      switch (f.only) {
+        case "fu":
+          return Boolean(c.followUp) && c.followUp <= today && c.status !== "nein";
+        case "od":
+          return Boolean(c.followUp) && c.followUp < today && c.status !== "nein";
+        case "topvp":
+          return c.topPartner;
+        case "topmd":
+          return c.topClient;
+        default:
+          return true;
+      }
+    })
+    .sort((x, y) => {
+      const d = PRIO_ORDER[x.priority] - PRIO_ORDER[y.priority];
+      if (d) return d;
+      const fx = x.followUp || "9999";
+      const fy = y.followUp || "9999";
+      if (fx !== fy) return fx < fy ? -1 : 1;
+      return x.createdAt - y.createdAt;
+    });
+}
+
+/** Spalten der Kanban-Ansicht. Jeder Status gehört zu genau einer Spalte. */
+export const KANBAN: { name: string; statuses: StatusId[] }[] = [
+  { name: "Neu", statuses: ["neu", "offen"] },
+  { name: "Kontaktiert", statuses: ["kontaktiert"] },
+  { name: "Im Gespräch", statuses: ["gespraech", "interesse", "followup"] },
+  { name: "Termin", statuses: ["termin"] },
+  { name: "Beratung", statuses: ["beratung"] },
+  { name: "Gewonnen", statuses: ["gewonnen"] },
+  { name: "Kein Interesse", statuses: ["nein"] },
+];
+
+/** Warum ein Kontakt in „Heute kontaktieren“ steht, in wenigen Worten. */
+export function todayReason(c: Contact, today: DateStr): "überfällig" | "heute fällig" | "hohe Priorität" | "" {
+  if (c.followUp && c.followUp < today) return "überfällig";
+  if (c.followUp === today) return "heute fällig";
+  if (c.priority === "hoch") return "hohe Priorität";
+  return "";
+}

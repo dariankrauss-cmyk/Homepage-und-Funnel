@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { AREAS, CATEGORIES, CATEGORY_ORDER } from "@/lib/domain/catalog";
 import { dueFollowUps, overdueFollowUps } from "@/lib/domain/contacts";
 import { fmtLong, fmtShort, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
@@ -11,21 +10,29 @@ import {
   best, countOf, dayDone, dayGoalCount, dayPerf, heatLevel, isRest, perfOver, shownDayPerf, streak,
   sumActivity, sumOutcome, type Ledger,
 } from "@/lib/domain/performance";
-import { comparableDates, COMPARE, monthDates, prevDates, spanDates, spanLabel, SPANS, type CustomRange, type Span } from "@/lib/domain/periods";
+import { monthDates, prevDates, spanDates } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
 import { currentTaskList, targetOf, tasksOn } from "@/lib/domain/tasks";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
+import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
 import { LineChart, MonthCalendar, Radar, RingWithValue, TargetBars, YearHeatmap } from "../charts";
+import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, Empty, Kpi, ProgressRow, Trend } from "../ui";
 
 export default function Dashboard() {
   const s = useStore();
   const today = useToday();
   const router = useRouter();
-  const [span, setSpan] = useState<Span>("week");
-  const [custom, setCustom] = useState<CustomRange | null>(null);
   if (!s || !today) return <p className="muted">Lade deine Daten…</p>;
+  return <DashboardView s={s} today={today} openDay={(d) => {
+    selectDay(d === today ? null : d);
+    router.push("/cockpit/tag");
+  }} />;
+}
+
+function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
+  const { dates, cmp, vs, label } = useSpan(today);
 
   const L = ledgerOf(s);
   const contacts = s.state.data.contacts;
@@ -33,10 +40,6 @@ export default function Dashboard() {
   const now = parseDate(today);
   const y = now.getFullYear();
   const m = now.getMonth();
-  const range = custom ?? { from: today, to: today };
-  const dates = spanDates(span, today, range);
-  const cmp = comparableDates(span, today, range);
-  const vs = COMPARE[span];
   const wk = spanDates("week", today);
   const mNow = monthDates(y, m);
   const pm = m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 };
@@ -70,10 +73,6 @@ export default function Dashboard() {
       text: rest ? "Ruhetag" : p == null ? "keine Daten" : `${pct(p)} · ${dayDone(L, d)}/${dayGoalCount(L, d)}`,
     };
   };
-  const openDay = (d: DateStr) => {
-    selectDay(d === today ? null : d);
-    router.push("/cockpit/tag");
-  };
 
   return (
     <>
@@ -89,29 +88,7 @@ export default function Dashboard() {
         <Kpi label="Bestleistung" value={pct(b?.pct)} sub={b ? fmtShort(b.date) : "noch keine"} />
       </div>
 
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "16px 0 12px" }}>
-        <div className="seg" role="group" aria-label="Zeitraum">
-          {SPANS.map((sp) => (
-            <button
-              key={sp.id} type="button" aria-pressed={span === sp.id}
-              onClick={() => {
-                setSpan(sp.id);
-                if (sp.id === "custom" && !custom) setCustom({ from: wk[0], to: today });
-              }}
-            >
-              {sp.name}
-            </button>
-          ))}
-        </div>
-        {span === "custom" && (
-          <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-            <input type="date" aria-label="Von" value={range.from} style={{ width: "auto" }} onChange={(e) => e.target.value && setCustom({ ...range, from: e.target.value })} />
-            <span className="muted">bis</span>
-            <input type="date" aria-label="Bis" value={range.to} style={{ width: "auto" }} onChange={(e) => e.target.value && setCustom({ ...range, to: e.target.value })} />
-          </span>
-        )}
-        <span className="tiny muted">{spanLabel(span, today, range)} · {vs.long}</span>
-      </div>
+      <SpanPicker today={today} />
 
       <div className="kpis">
         <Kpi area="inp" label="Online-Akquise" value={num(act.online)} sub={vs.short} trend={<Trend cur={actCur.online} prev={actPrev.online} />} />
@@ -158,7 +135,7 @@ export default function Dashboard() {
             </div>
           </div>
         </Card>
-        <Card title="Performance-Entwicklung" sub={spanLabel(span, today, range)}>
+        <Card title="Performance-Entwicklung" sub={label}>
           <div className="cb">
             <LineChart
               label="Performance-Entwicklung" max={1} area
@@ -202,7 +179,7 @@ export default function Dashboard() {
 }
 
 function AreaRow({ label, value, gold }: { label: string; value: number | null; gold?: boolean }) {
-  return <ProgressRow label={label} value={Math.round((value ?? 0) * 100)} goal={100} format={(v) => `${v} %`} className={gold ? "gold" : ""} />;
+  return <ProgressRow label={label} value={value == null ? null : Math.round(value * 100)} goal={100} format={(v) => `${v} %`} className={gold ? "gold" : ""} />;
 }
 
 /** Soll über alle vergangenen Arbeitstage, je Tag mit der damals gültigen Fassung der Aufgabe. */

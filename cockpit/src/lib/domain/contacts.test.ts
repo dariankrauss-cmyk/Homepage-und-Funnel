@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createContact, markContacted, normalizeContact, setStatus, todayList } from "./contacts";
+import { STATUSES } from "./catalog";
+import {
+  createContact, filterContacts, isFiltered, KANBAN, markContacted, NO_FILTER, normalizeContact, setStatus, todayList,
+  todayReason, type ContactFilter,
+} from "./contacts";
 import { funnel, outputPerf, quotas } from "./quotas";
 
 describe("Umschlüsselung aus der Planungstabelle", () => {
@@ -82,5 +86,51 @@ describe("Quoten und Trichter", () => {
     const days = { "2026-12-01": { counts: {}, appointments: { online: 3 }, revenue: 5000 } };
     expect(outputPerf(days, ["2026-12-01"], undefined)).toBeNull();
     expect(outputPerf(days, ["2026-12-01"], { appointments: 6, clients: 0, partners: 0, revenue: 2500 })).toBe(0.75);
+  });
+});
+
+describe("Namensliste: Filter und Reihenfolge", () => {
+  const T = "2026-12-06";
+  const mk = (o: Record<string, unknown>) => normalizeContact(o);
+  const list = [
+    mk({ id: "a", name: "Anna Alt", priority: "niedrig", createdAt: 1 }),
+    mk({ id: "b", name: "Bernd Bau", priority: "hoch", followUp: "2026-12-09", createdAt: 2 }),
+    mk({ id: "c", name: "Carla Chef", priority: "hoch", followUp: "2026-12-01", job: "Zahnärztin", createdAt: 3 }),
+    mk({ id: "d", name: "Dora Dorn", priority: "mittel", followUp: "2026-12-06", status: "nein", createdAt: 4 }),
+    mk({ id: "e", name: "Emil Eck", priority: "mittel", topPartner: true, potential: "vp", createdAt: 5 }),
+    mk({ id: "f", name: "Frida Fink", priority: "hoch", createdAt: 0 }),
+  ];
+  const ids = (f: Partial<ContactFilter>) => filterContacts(list, { ...NO_FILTER, ...f }, T).map((c) => c.id);
+
+  it("ordnet nach Priorität, dann früheste Wiedervorlage, dann Erfassung", () => {
+    expect(ids({})).toEqual(["c", "b", "f", "d", "e", "a"]);
+  });
+  it("sucht in Name, Kontakt, nächstem Schritt, Notiz und Beruf, ohne Groß- und Kleinschreibung", () => {
+    expect(ids({ q: "zahn" })).toEqual(["c"]);
+    expect(ids({ q: "  EMIL " })).toEqual(["e"]);
+  });
+  it("Schnellfilter: fällig, überfällig, Top-Listen; „Kein Interesse“ ist nie fällig", () => {
+    expect(ids({ only: "fu" })).toEqual(["c"]);
+    expect(ids({ only: "od" })).toEqual(["c"]);
+    expect(ids({ only: "topvp" })).toEqual(["e"]);
+    expect(ids({ only: "topmd" })).toEqual([]);
+  });
+  it("Potenzial, Priorität und Status lassen sich kombinieren", () => {
+    expect(ids({ priority: "mittel", status: "nein" })).toEqual(["d"]);
+    expect(ids({ potential: "vp", priority: "hoch" })).toEqual([]);
+    expect(isFiltered(NO_FILTER)).toBe(false);
+    expect(isFiltered({ ...NO_FILTER, q: "  " })).toBe(false);
+    expect(isFiltered({ ...NO_FILTER, only: "od" })).toBe(true);
+  });
+  it("jeder Status steht in genau einer Kanban-Spalte", () => {
+    const all = KANBAN.flatMap((k) => k.statuses);
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual(STATUSES.map((s) => s.id).sort());
+  });
+  it("nennt den Grund für einen Vorschlag", () => {
+    expect(todayReason(list[2], T)).toBe("überfällig");
+    expect(todayReason(mk({ name: "X", followUp: T }), T)).toBe("heute fällig");
+    expect(todayReason(list[5], T)).toBe("hohe Priorität");
+    expect(todayReason(list[0], T)).toBe("");
   });
 });

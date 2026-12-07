@@ -138,4 +138,94 @@ describe("Speicher auf dem Gerät", () => {
     const s = store.getSnapshot()!.state;
     expect(s.outbox).toContain(`contact:${s.data.contacts[0].id}`);
   });
+
+  describe("Kontakte", () => {
+    it("Schnellerfassung legt einen Kontakt an und stellt ihn in die Warteschlange", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const id = store.addContact("  Erika Muster ", " 0171 123 ");
+      const s = store.getSnapshot()!.state;
+      expect(s.data.contacts).toHaveLength(1);
+      expect(s.data.contacts[0]).toMatchObject({ id, name: "Erika Muster", reach: "0171 123", status: "neu" });
+      expect(s.outbox).toContain(`contact:${id}`);
+    });
+
+    it("ändert auf dem neuesten Stand und stempelt nur echte Änderungen", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const id = store.addContact("Erika", "");
+      const before = store.getSnapshot()!.state.stamps[`contact:${id}`];
+      store.updateContact(id, (c) => c);
+      expect(store.getSnapshot()!.state.stamps[`contact:${id}`]).toEqual(before);
+      store.updateContact(id, (c) => ({ ...c, nextStep: "Anrufen", priority: "hoch" }));
+      expect(store.getSnapshot()!.state.data.contacts[0]).toMatchObject({ nextStep: "Anrufen", priority: "hoch" });
+    });
+
+    it("ein in einem anderen Tab gelöschter Kontakt entsteht durch eine Änderung nicht neu", async () => {
+      const b = fakeBrowser();
+      const store = await freshStore();
+      const id = store.addContact("Erika", "");
+      b.otherTabWrites((o) => {
+        (o.data as unknown as { contacts: unknown[] }).contacts = [];
+      });
+      store.updateContact(id, (c) => ({ ...c, note: "zu spät" }));
+      expect(store.getSnapshot()!.state.data.contacts).toEqual([]);
+    });
+
+    it("Löschen entfernt den Kontakt und lässt ihn für den Grabstein in der Warteschlange", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const id = store.addContact("Erika", "");
+      const keep = store.addContact("Bernd", "");
+      store.deleteContact(id);
+      const s = store.getSnapshot()!.state;
+      expect(s.data.contacts.map((c) => c.id)).toEqual([keep]);
+      expect(s.outbox).toContain(`contact:${id}`);
+      expect(s.stamps[`contact:${id}`]).toBeDefined();
+    });
+
+    it("Import überspringt vorhandene und doppelte Namen und behält die Reihenfolge", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      store.addContact("Erika Muster", "");
+      const n = store.importContacts([
+        { name: "erika muster", reach: "" },
+        { name: "Zora Zahn", reach: "0151" },
+        { name: "Anton Amsel", reach: "" },
+        { name: "Zora  Zahn", reach: "" },
+        { name: "  ", reach: "" },
+      ]);
+      expect(n).toBe(2);
+      const s = store.getSnapshot()!.state;
+      expect(s.data.contacts.map((c) => c.name)).toEqual(["Erika Muster", "Zora Zahn", "Anton Amsel"]);
+      expect(s.data.contacts[1].reach).toBe("0151");
+      for (const c of s.data.contacts) expect(s.outbox).toContain(`contact:${c.id}`);
+      expect(store.importContacts([{ name: "Anton Amsel", reach: "" }])).toBe(0);
+    });
+  });
+
+  describe("Ziele und Reflexionen", () => {
+    it("setzt einzelne Zielwerte, rundet Stückzahlen und behält Cent beim Umsatz", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      store.setGoal("2026-12", "appointments", 10.6);
+      store.setGoal("2026-12", "revenue", 1234.567);
+      store.setGoal("2026", "clients", -3);
+      const s = store.getSnapshot()!.state;
+      expect(s.data.goals["2026-12"]).toEqual({ appointments: 11, clients: 0, partners: 0, revenue: 1234.57 });
+      expect(s.data.goals["2026"].clients).toBe(0);
+      expect(s.outbox).toEqual(expect.arrayContaining(["goal:2026-12", "goal:2026"]));
+    });
+
+    it("speichert Rückblicke und entfernt leere, der Schlüssel bleibt für den Abgleich", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      store.setReflection("2026-W49", "Mehr Calls");
+      expect(store.getSnapshot()!.state.data.reflections["2026-W49"]).toBe("Mehr Calls");
+      store.setReflection("2026-W49", "   ");
+      const s = store.getSnapshot()!.state;
+      expect(s.data.reflections).toEqual({});
+      expect(s.outbox).toContain("reflection:2026-W49");
+    });
+  });
 });

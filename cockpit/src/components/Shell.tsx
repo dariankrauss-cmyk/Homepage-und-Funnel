@@ -23,12 +23,50 @@ const NAV = [
   {
     href: "/cockpit/tag",
     name: "Tagesplanung",
+    short: "Planung",
     title: "Tagesplanung",
     icon: (
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
         <rect x="2.4" y="3.4" width="13.2" height="12.2" rx="2.2" stroke="currentColor" strokeWidth="1.5" />
         <path d="M2.4 7.2h13.2M6 2.2v2.4M12 2.2v2.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         <path d="M6 11.4l1.6 1.6 3.4-3.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    href: "/cockpit/npl",
+    name: "NPL",
+    title: "Namensliste (NPL)",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="6.8" cy="6.2" r="2.7" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M2.2 15.2c0-2.4 2-4 4.6-4s4.6 1.6 4.6 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M13.2 6.2h3M13.2 9.4h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    href: "/cockpit/auswertung",
+    name: "Auswertung",
+    short: "Analyse",
+    title: "Auswertung",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path d="M2.6 15.2V2.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M2.6 15.2h12.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M5.6 12.2V9M9 12.2V5.6M12.4 12.2V7.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    href: "/cockpit/ziele",
+    name: "Ziele",
+    title: "Ziele und Reflexion",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="6.6" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="9" cy="9" r="3.3" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="9" cy="9" r="1" fill="currentColor" />
       </svg>
     ),
   },
@@ -100,9 +138,19 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
         {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className="nv" aria-current={n.href === path ? "page" : undefined}>
+          <Link
+            key={n.href} href={n.href} className={"short" in n ? "nv has-short" : "nv"} aria-label={n.name}
+            aria-current={n.href === path ? "page" : undefined}
+          >
             <span className="ic">{n.icon}</span>
-            <span>{n.name}</span>
+            {"short" in n ? (
+              <>
+                <span className="nv-l">{n.name}</span>
+                <span className="nv-s" aria-hidden="true">{n.short}</span>
+              </>
+            ) : (
+              <span className="nv-l">{n.name}</span>
+            )}
           </Link>
         ))}
         <div className="rail-f">

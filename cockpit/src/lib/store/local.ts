@@ -16,8 +16,11 @@
  */
 import type { ChannelId } from "../domain/catalog";
 import { emptyDataset, mergeBackup, readBackup, writeBackup, type Dataset } from "../domain/backup";
+import { createContact, nameKey, normalizeContact, type Contact } from "../domain/contacts";
 import type { DateStr } from "../domain/dates";
 import type { DayRecord } from "../domain/performance";
+import type { ParsedContact } from "../domain/phonebook";
+import { EMPTY_GOAL, type Goal } from "../domain/quotas";
 import { DEFAULT_TASKS, initialVersions, reviseTasks, targetOf, tasksOnAll, type Task } from "../domain/tasks";
 
 export const STORAGE_KEY = "cockpit-v1";
@@ -200,6 +203,88 @@ export function setNote(date: DateStr, note: string) {
 /** Aufgabenliste speichern. Gilt ab heute, die Vergangenheit bleibt, wie sie war. */
 export function saveTasks(list: Task[], today: DateStr) {
   update(["tasks"], (data) => ({ ...data, versions: reviseTasks(data.versions, list, today) }));
+}
+
+// ---------- Kontakte (NPL) ----------
+// Jeder Kontakt ist ein eigener Datensatz "contact:<id>". Gelöscht wird, indem
+// der Kontakt verschwindet und sein Schlüssel in der Warteschlange bleibt: Der
+// Abgleich (M3) schickt daraus einen Grabstein an den Server.
+
+/** Neuer Kontakt aus der Schnellerfassung. Gibt seine Kennung zurück. */
+export function addContact(name: string, reach: string): string {
+  const c = createContact(name.trim(), reach.trim());
+  update([`contact:${c.id}`], (data) => ({ ...data, contacts: [...data.contacts, c] }));
+  return c.id;
+}
+
+/**
+ * Ändert einen Kontakt auf dem neuesten gespeicherten Stand. Gibt fn den
+ * Kontakt unverändert zurück oder ist er inzwischen gelöscht, wird nichts
+ * gestempelt.
+ */
+export function updateContact(id: string, fn: (c: Contact) => Contact) {
+  let changed = false;
+  update(
+    () => (changed ? [`contact:${id}`] : []),
+    (data) => {
+      const contacts = data.contacts.map((c) => {
+        if (c.id !== id) return c;
+        const next = fn(c);
+        if (next === c) return c;
+        changed = true;
+        return normalizeContact({ ...next, id });
+      });
+      return changed ? { ...data, contacts } : data;
+    },
+  );
+}
+
+export function deleteContact(id: string) {
+  update([`contact:${id}`], (data) => ({ ...data, contacts: data.contacts.filter((c) => c.id !== id) }));
+}
+
+/** Übernimmt gelesene Namen. Schon vorhandene Namen werden übersprungen. Gibt die Zahl neuer Kontakte zurück. */
+export function importContacts(rows: readonly ParsedContact[]): number {
+  let added: Contact[] = [];
+  update(
+    () => added.map((c) => `contact:${c.id}`),
+    (data) => {
+      const have = new Set(data.contacts.map((c) => nameKey(c.name)));
+      const now = Date.now();
+      added = [];
+      for (const r of rows) {
+        const key = nameKey(r.name);
+        if (!key || have.has(key)) continue;
+        have.add(key);
+        // Fortlaufende Zeitstempel halten die Reihenfolge der Datei.
+        added.push(createContact(r.name.trim(), r.reach.trim(), now + added.length));
+      }
+      return added.length ? { ...data, contacts: [...data.contacts, ...added] } : data;
+    },
+  );
+  return added.length;
+}
+
+// ---------- Ziele und Reflexionen ----------
+
+/** Ein Zielwert für einen Monat ("YYYY-MM") oder ein Jahr ("YYYY"). Umsatz mit Cent, sonst ganze Zahlen. */
+export function setGoal(key: string, field: keyof Goal, value: number) {
+  const v = Math.max(0, Number(value) || 0);
+  const clean = field === "revenue" ? Math.round(v * 100) / 100 : Math.round(v);
+  update([`goal:${key}`], (data) => ({
+    ...data,
+    goals: { ...data.goals, [key]: { ...EMPTY_GOAL, ...data.goals[key], [field]: clean } },
+  }));
+}
+
+/** Rückblick für eine Woche ("YYYY-Www") oder einen Monat ("MYYYY-MM"). Leerer Text entfernt ihn. */
+export function setReflection(key: string, text: string) {
+  update([`reflection:${key}`], (data) => {
+    const reflections = { ...data.reflections };
+    if (text.trim()) reflections[key] = text;
+    else delete reflections[key];
+    return { ...data, reflections };
+  });
 }
 
 export interface ImportSummary {
