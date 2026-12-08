@@ -9,8 +9,8 @@
 const { subtle } = globalThis.crypto;
 
 const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-// eslint-disable-next-line no-unused-vars
-const clean = ({ key_ops, ext, ...k }) => k;
+// Nur die Felder eines ES256-Schlüssels, ohne key_ops und ext.
+const clean = ({ kty, crv, x, y, d }) => (d ? { kty, crv, x, y, d } : { kty, crv, x, y });
 const priv = clean(await subtle.exportKey("jwk", pair.privateKey));
 const pub = clean(await subtle.exportKey("jwk", pair.publicKey));
 

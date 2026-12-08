@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Card, TextField } from "@/components/ui";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Card, Seg, TextField } from "@/components/ui";
 import { LOCK_ICON, Locked, PlanBadge, PlanTag, upgradeHref } from "@/components/plan/Gate";
 import { allowedPalettes, paletteUpgrade } from "@/lib/design/access";
 import { brandSetting, readLogo, useBrand } from "@/lib/design/brand";
@@ -11,9 +11,9 @@ import {
   DENSITIES, FONT_SCALES, PALETTES, derivePalette, seedOf,
   type CustomColors, type Look, type PaletteId,
 } from "@/lib/design/themes";
-import { DEV_TOOLS, testPlan, useAccess } from "@/lib/plans/client";
-import { PLANS, SELLABLE, type PlanId } from "@/lib/plans/config";
-import type { SubscriptionStatus } from "@/lib/plans/entitlements";
+import { TEST_SECTION, TestModeCard } from "@/components/plan/TestTools";
+import { useAccess } from "@/lib/plans/client";
+import { PLANS } from "@/lib/plans/config";
 import { DashboardSettings, ProfileSettings, ExtrasSettings } from "@/components/settings/sections";
 import { scrollToSection } from "@/lib/url";
 
@@ -33,23 +33,6 @@ function Swatch({ look, mode }: { look: Look; mode: "light" | "dark" }) {
         </span>
       </span>
     </span>
-  );
-}
-
-function Seg<T extends string | number>(props: { label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void }) {
-  // Eigene Kennung statt der Beschriftung: Leerzeichen in einer id machen aria-labelledby wirkungslos.
-  const id = useId();
-  return (
-    <div className="set-row">
-      <span className="set-l" id={id}>{props.label}</span>
-      <div className="seg" role="group" aria-labelledby={id}>
-        {props.options.map((o) => (
-          <button key={String(o.v)} type="button" aria-pressed={o.v === props.value} onClick={() => props.onChange(o.v)}>
-            {o.name}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -252,57 +235,13 @@ function Branding() {
   );
 }
 
-const STATUS_NAMES: { v: SubscriptionStatus; name: string }[] = [
-  { v: "active", name: "Aktiv" },
-  { v: "trialing", name: "Probezeit" },
-  { v: "past_due", name: "Zahlung offen" },
-  { v: "canceled", name: "Gekündigt" },
-  { v: "unpaid", name: "Unbezahlt" },
-];
-
-/**
- * Abo-Status beim Wechsel des simulierten Tarifs: FREE hat kein Abo, ein
- * bezahlter Tarif ohne Abo wäre wieder FREE. Ein gewählter Sonderfall (etwa
- * „Zahlung offen“) bleibt beim Wechsel zwischen bezahlten Tarifen erhalten.
- */
-function simStatus(plan: PlanId, cur: SubscriptionStatus | undefined): SubscriptionStatus {
-  if (plan === "free") return "none";
-  return cur && cur !== "none" ? cur : "active";
-}
-
-function TestMode() {
-  const t = testPlan?.use() ?? null;
-  if (!testPlan) return null;
-  const set = testPlan.set;
-  return (
-    <Card title="Testmodus" sub="Nur in Entwicklung, Vorschau und Testbuild. Im veröffentlichten Cockpit gibt es diesen Bereich nicht." className="devtools">
-      <div className="cb">
-        <Seg<string>
-          label="Tarif simulieren" value={t?.plan ?? "off"}
-          options={[{ v: "off", name: "Aus" }, ...SELLABLE.map((p) => ({ v: p, name: PLANS[p].name }))]}
-          onChange={(v) => set(v === "off" ? null : { plan: v as PlanId, status: simStatus(v as PlanId, t?.status) })}
-        />
-        {t && (
-          <div className="set-row">
-            <label className="set-l" htmlFor="dev-status">Abo-Status</label>
-            <select id="dev-status" value={t.status} style={{ width: "auto" }} onChange={(e) => set({ ...t, status: e.target.value as SubscriptionStatus })}>
-              {STATUS_NAMES.map((s) => <option key={s.v} value={s.v}>{s.name}</option>)}
-            </select>
-          </div>
-        )}
-        <p className="tiny muted">Simuliert nur, was du siehst. Es wird nichts bezahlt, kein Konto angelegt und nichts auf einem Server freigeschaltet.</p>
-      </div>
-    </Card>
-  );
-}
-
 const SECTIONS = [
   { id: "darstellung", name: "Darstellung" },
   { id: "dashboard", name: "Dashboard" },
   { id: "profil", name: "Profil und Vorlage" },
   { id: "branding", name: "Branding" },
   { id: "extras", name: "Erfolge und Tastatur" },
-  { id: "testmodus", name: "Testmodus" },
+  ...(TEST_SECTION ? [TEST_SECTION] : []),
 ];
 
 function Section({ id, children }: { id: string; children: ReactNode }) {
@@ -313,7 +252,7 @@ export default function SettingsPage() {
   return (
     <>
       <nav className="set-nav" aria-label="Abschnitte">
-        {SECTIONS.filter((x) => x.id !== "testmodus" || DEV_TOOLS).map((x) => (
+        {SECTIONS.map((x) => (
           <a key={x.id} href={`#${x.id}`} onClick={(e) => { e.preventDefault(); scrollToSection(x.id); }}>{x.name}</a>
         ))}
       </nav>
@@ -322,7 +261,7 @@ export default function SettingsPage() {
       <Section id="profil"><ProfileSettings /></Section>
       <Section id="branding"><Branding /></Section>
       <Section id="extras"><ExtrasSettings /></Section>
-      {DEV_TOOLS && <Section id="testmodus"><TestMode /></Section>}
+      {TEST_SECTION && TestModeCard && <Section id={TEST_SECTION.id}><TestModeCard /></Section>}
       <p className="tiny muted set-foot">
         {LOCK_ICON} Gesperrte Bereiche zeigen, was dein Tarif noch nicht enthält. Deine Daten bleiben bei jedem Tarifwechsel erhalten.
       </p>

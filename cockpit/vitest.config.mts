@@ -6,7 +6,7 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
-    include: ["src/**/*.test.ts", "worker/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "worker/**/*.test.ts", "scripts/**/*.test.ts"],
     environment: "node",
     // Deutsche Zeitzone, damit Sommer- und Winterzeit mitgetestet werden.
     env: { TZ: "Europe/Berlin" },

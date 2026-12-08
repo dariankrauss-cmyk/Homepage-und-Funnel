@@ -535,6 +535,7 @@ describe("Checkout", () => {
       subscription_data: { metadata: { user_id: U, plan: "plus" }, trial_period_days: 14 }, allow_promotion_codes: true,
     });
     expect(s.automatic_tax).toBeUndefined();
+    expect(s.consent_collection).toBeUndefined();
     // Zweiter Versuch: derselbe Kunde, kein neuer.
     await buy({ plan: "plus", interval: "year" });
     expect(stripe.calls.filter((x) => x.path === "/customers")).toHaveLength(1);
@@ -549,6 +550,14 @@ describe("Checkout", () => {
     expect(s.automatic_tax).toEqual({ enabled: true });
     expect(s.customer_update).toEqual({ address: "auto", name: "auto" });
     expect(stripe.calls.some((x) => x.path === "/customers")).toBe(false);
+  });
+
+  it("verlangt die Zustimmung im Checkout, wenn ein Text hinterlegt ist", async () => {
+    env.STRIPE_CONSENT_TEXT = "  Ich stimme den AGB zu und verlange den sofortigen Beginn.  ";
+    await buy({ plan: "plus", interval: "month" });
+    const s = stripe.calls.find((x) => x.path === "/checkout/sessions")!.params as Record<string, unknown>;
+    expect(s.consent_collection).toEqual({ terms_of_service: "required" });
+    expect(s.custom_text).toEqual({ terms_of_service_acceptance: { message: "Ich stimme den AGB zu und verlange den sofortigen Beginn." } });
   });
 
   it("verweigert ein zweites Abo neben einem laufenden", async () => {

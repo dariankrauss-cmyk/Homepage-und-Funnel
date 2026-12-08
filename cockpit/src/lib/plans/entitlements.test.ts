@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURE_IDS, PLANS, SELLABLE, planFeatures, planLimits } from "./config";
+import { FEATURE_IDS, PLANS, SELLABLE, isSoon, planFeatures, planLimits } from "./config";
 import {
   canCreateResource, getEntitlements, getPlanLimit, getUpgradePlan, hasFeature, limitState, paidPlan, planDiff,
   type Subject,
@@ -168,5 +168,12 @@ describe("Verlaufsgrenze", async () => {
     expect(historyFrom(free, "2026-12-06")).toBe("2026-11-07");
     expect(clampDates(["2026-11-06", "2026-11-07", "2026-12-06"], "2026-11-07")).toEqual(["2026-11-07", "2026-12-06"]);
     expect(historyFrom(getEntitlements(sub({ plan: "premium", status: "active" }), NOW), "2026-12-06")).toBeNull();
+  });
+});
+
+describe("Angekündigte Funktionen", () => {
+  it("nennt genau die Funktionen, die es noch nicht gibt; die Tarifseite verkauft sie nicht als enthalten", () => {
+    expect(FEATURE_IDS.filter(isSoon)).toEqual(["cloud.sync"]);
+    expect(isSoon("goal.simulator")).toBe(false);
   });
 });

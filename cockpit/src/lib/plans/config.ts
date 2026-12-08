@@ -27,7 +27,8 @@ export const FEATURES = {
   "followups.advanced": { name: "Intelligente Wiedervorlagen", value: "Vorschläge für den nächsten Kontakt, nach Potenzial und Fälligkeit sortiert." },
   "reports.pdf": { name: "Berichte als PDF", value: "Wochen- und Monatsbericht zum Ausdrucken oder Weitergeben." },
   "insights.basic": { name: "Hinweise", value: "Tagesbriefing mit drei Prioritäten und erkannten Trends." },
-  "cloud.sync": { name: "Geräteabgleich", value: "Dieselben Daten auf Handy und Rechner." },
+  // Noch nicht gebaut (Abgleich, M3): auf der Tarifseite als „in Vorbereitung“ markiert, nie als enthalten.
+  "cloud.sync": { name: "Geräteabgleich", value: "Dieselben Daten auf Handy und Rechner.", soon: true },
   // PREMIUM
   "analytics.premium": { name: "Premium-Auswertung", value: "Jahres-Heatmaps, Kanal-Erfolg und Konversionsraten über alle Stufen." },
   "insights.advanced": { name: "Tiefe Analysen", value: "Stärken, Schwächen und Potenziale in Wochen- und Monatsberichten." },
@@ -40,7 +41,10 @@ export const FEATURES = {
   "team.workspace": { name: "Team-Bereich", value: "Gemeinsame Ziele und Challenges für dein Team." },
   "team.analytics": { name: "Team-Auswertung", value: "Leistung des Teams, mit Freigabe jedes Mitglieds." },
   "team.roles": { name: "Rollen und Rechte", value: "Wer was sehen und ändern darf." },
-} as const satisfies Record<string, { name: string; value: string }>;
+} as const satisfies Record<string, { name: string; value: string; soon?: boolean }>;
+
+/** Funktion ist geplant, aber noch nicht nutzbar: wird angekündigt, nicht verkauft. */
+export const isSoon = (f: Feature): boolean => "soon" in FEATURES[f] && FEATURES[f].soon === true;
 
 export type Feature = keyof typeof FEATURES;
 export const FEATURE_IDS = Object.keys(FEATURES) as Feature[];

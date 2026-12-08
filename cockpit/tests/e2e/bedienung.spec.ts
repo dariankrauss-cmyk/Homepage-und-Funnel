@@ -68,14 +68,14 @@ test("PREMIUM: Eigene Farbwelt, Akzentfarbe, Schriftgröße und Dichte gelten so
   await page.getByRole("group", { name: "Dichte" }).getByRole("button", { name: "Kompakt" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
   const fs = await cssVar(page, "--fs");
-  await page.getByRole("group", { name: "Schriftgröße" }).getByRole("button", { name: "Groß" }).click();
+  await page.getByRole("group", { name: "Schriftgröße" }).getByRole("button", { name: "Groß", exact: true }).click();
   await expect.poll(() => cssVar(page, "--fs")).not.toBe(fs);
 
   await page.reload();
   await expect(own).toHaveAttribute("aria-pressed", "true");
   await expect(blue).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
-  await expect(page.getByRole("group", { name: "Schriftgröße" }).getByRole("button", { name: "Groß" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Schriftgröße" }).getByRole("button", { name: "Groß", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("PLUS: Kacheln verschieben und ausblenden, Kennzahlen abwählen; nach Downgrade bleibt die Anordnung", async ({ page, isMobile }) => {
@@ -326,8 +326,13 @@ test("Tarifseite: Preise inklusive Umsatzsteuer, gewünschter Tarif vorn, Wechse
   await expect(page.getByText("Testmodus: PLUS wird jetzt simuliert. Es wurde nichts bezahlt.")).toBeVisible();
   await expect(plan("PLUS")).toContainText("Dein Tarif");
   await expect(plan("FREE")).toContainText(
-    "Danach nicht mehr enthalten: Erweitertes Dashboard, Dashboard anpassen, Erweiterte Auswertung, Kanban-Ansicht und 5 weitere. Deine Daten bleiben erhalten.",
+    "Danach nicht mehr enthalten: Erweitertes Dashboard, Dashboard anpassen, Erweiterte Auswertung, Kanban-Ansicht und 4 weitere. Deine Daten bleiben erhalten.",
   );
+  // Noch nicht gebaut: angekündigt, nicht als enthalten verkauft
+  await expect(plan("PLUS").locator(".plan-f li.soon")).toHaveText("Geräteabgleich · in Vorbereitung");
+  const sync = page.getByRole("row").filter({ hasText: "Geräteabgleich" }).getByRole("cell");
+  await expect(sync.nth(2)).toHaveAttribute("aria-label", "in Vorbereitung");
+  await expect(sync.nth(2)).toHaveText("folgt");
 });
 
 test("Vorabversion: alles frei, Buchen erst mit Tarifstart, keine Scheinzahlung", async ({ page }) => {
@@ -371,4 +376,17 @@ test("PREMIUM: Firmenname und Logo erscheinen in Navigation und Bericht; ohne Fr
   await switchPlan(page, "PREMIUM");
   await page.goto("/cockpit/berichte");
   await expect(page.locator(".rp-brand")).toHaveText("Muster Finanz GmbH");
+});
+
+test("Rechtstexte sind von jeder Seite erreichbar, am Handy über „Mehr“", async ({ page, isMobile }) => {
+  await page.goto("/cockpit/tag");
+  if (isMobile) await page.getByRole("button", { name: "Mehr" }).click();
+  const nav = page.getByRole("navigation", { name: "Rechtliches" }).filter({ visible: true });
+  await expect(nav.getByRole("link")).toHaveText(["Impressum", "Datenschutz", "AGB", "Widerruf", "Verträge hier kündigen"]);
+  await expect(nav.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "https://example.test/impressum");
+  await expect(nav.getByRole("link", { name: "Verträge hier kündigen" })).toHaveAttribute("href", "https://example.test/kuendigen");
+  if (isMobile) await page.keyboard.press("Escape");
+
+  await page.goto("/cockpit/tarif");
+  await expect(page.locator(".plan-foot").getByRole("link", { name: "AGB" })).toHaveAttribute("href", "https://example.test/agb");
 });

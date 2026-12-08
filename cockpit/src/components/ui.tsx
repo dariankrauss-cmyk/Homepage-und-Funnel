@@ -62,6 +62,24 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
 }
 
 /** Karte mit Überschrift. Die Überschrift benennt den Bereich, damit er sich ansteuern lässt. */
+/** Umschalter aus Knöpfen, als Gruppe beschriftet (aria-pressed je Knopf). */
+export function Seg<T extends string | number>(props: { label: string; value: T; options: { v: T; name: string }[]; onChange: (v: T) => void }) {
+  // Eigene Kennung statt der Beschriftung: Leerzeichen in einer id machen aria-labelledby wirkungslos.
+  const id = useId();
+  return (
+    <div className="set-row">
+      <span className="set-l" id={id}>{props.label}</span>
+      <div className="seg" role="group" aria-labelledby={id}>
+        {props.options.map((o) => (
+          <button key={String(o.v)} type="button" aria-pressed={o.v === props.value} onClick={() => props.onChange(o.v)}>
+            {o.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Card(props: {
   title: string; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; level?: 2 | 3;
   /** Sprungmarke, etwa für /cockpit/ziele#zielrechner */

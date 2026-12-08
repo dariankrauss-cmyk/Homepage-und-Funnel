@@ -5,16 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui";
 import { LimitMeter, PlanBadge } from "@/components/plan/Gate";
+import { LegalLinks } from "@/components/LegalLinks";
 import { ACCOUNTS_ENABLED } from "@/lib/account/config";
 import { checkout, invoices, portal, refreshMe, type Invoice, type Me } from "@/lib/account/api";
 import { useSession } from "@/lib/account/session";
 import { num } from "@/lib/domain/format";
 import {
-  FEATURES, PLANS, PLAN_ORDER, RECOMMENDED_PLAN, RESOURCES, SELLABLE, euros, planFeatures, planLimits,
+  FEATURES, PLANS, PLAN_ORDER, RECOMMENDED_PLAN, RESOURCES, SELLABLE, euros, isSoon, planFeatures, planLimits,
   type Feature, type PlanId, type Resource,
 } from "@/lib/plans/config";
 import { planDiff } from "@/lib/plans/entitlements";
-import { PLAN_SOURCE, testPlan, useAccess } from "@/lib/plans/client";
+import { PLAN_SOURCE, useAccess } from "@/lib/plans/client";
+import { simulatePlan } from "@/components/plan/TestTools";
 import { useStore, useToday } from "@/lib/store/hooks";
 import { currentTaskList } from "@/lib/domain/tasks";
 import { useQueryParam } from "@/lib/url";
@@ -69,9 +71,8 @@ export default function PlanPage() {
 
   const buy = async (plan: PlanId) => {
     setMsg(null);
-    if (access.source === "test" && testPlan) {
-      testPlan.set({ plan, status: "active" });
-      setMsg(`Testmodus: ${PLANS[plan].name} wird jetzt simuliert. Es wurde nichts bezahlt.`);
+    if (access.source === "test" && simulatePlan) {
+      setMsg(simulatePlan(plan));
       return;
     }
     if (PLAN_SOURCE !== "server" || !ACCOUNTS_ENABLED) return;
@@ -139,7 +140,12 @@ export default function PlanPage() {
 
       {want.feature && (
         <div className="notice" role="status">
-          <span><b>{FEATURES[want.feature].name}</b> ist in {want.plan ? PLANS[want.plan].name : "einem höheren Tarif"} enthalten: {FEATURES[want.feature].value}</span>
+          <span>
+            <b>{FEATURES[want.feature].name}</b>
+            {isSoon(want.feature) ? " ist in Vorbereitung und kommt mit " : " ist in "}
+            {want.plan ? PLANS[want.plan].name : "einem höheren Tarif"}
+            {isSoon(want.feature) ? "" : " enthalten"}: {FEATURES[want.feature].value}
+          </span>
         </div>
       )}
       {(msg ?? returned) && <p className="npl-msg" role="status" style={{ borderRadius: 10, marginBottom: 14 }}>{msg ?? returned}</p>}
@@ -166,7 +172,8 @@ export default function PlanPage() {
           const isCur = id === cur;
           const highlight = want.plan === id || (!want.plan && id === RECOMMENDED_PLAN);
           const down = PLANS[id].rank < PLANS[cur].rank;
-          const lost = down ? planDiff(cur, id).lost : [];
+          // Angekündigte Funktionen fehlen nach einem Wechsel nicht, es gibt sie noch nicht.
+          const lost = down ? planDiff(cur, id).lost.filter((f) => !isSoon(f)) : [];
           return (
             <section key={id} className={`plan${highlight ? " hl" : ""}${isCur ? " cur" : ""}`} aria-labelledby={`plan-${id}`}>
               <div className="plan-top">
@@ -182,7 +189,11 @@ export default function PlanPage() {
               {interval === "year" && price > 0 && <p className="tiny muted" style={{ margin: "-6px 0 8px" }}>entspricht {euros(Math.round(price / 12))} im Monat</p>}
               <ul className="plan-f">
                 {id !== "free" && <li className="inh">Alles aus {PLANS[p.inherits!].name}</li>}
-                {own.map((f) => <li key={f}>{FEATURES[f].name}</li>)}
+                {own.map((f) => (
+                  <li key={f} className={isSoon(f) ? "soon" : undefined}>
+                    {FEATURES[f].name}{isSoon(f) && <small> · in Vorbereitung</small>}
+                  </li>
+                ))}
               </ul>
               <ul className="plan-l">
                 {(["tasks", "contacts", "historyDays"] as Resource[]).map((r) => <li key={r}>{limitText(r, limits[r])}</li>)}
@@ -227,11 +238,15 @@ export default function PlanPage() {
           {PLAN_ORDER.filter((id) => SOLD.includes(id)).flatMap((id) => PLANS[id].features).map((f) => (
             <div role="row" key={f}>
               <span role="cell"><b>{FEATURES[f].name}</b><small>{FEATURES[f].value}</small></span>
-              {SOLD.map((id) => (
-                <span role="cell" key={id} aria-label={planFeatures(id).has(f) ? "enthalten" : "nicht enthalten"} className={planFeatures(id).has(f) ? "yes" : "no"}>
-                  {planFeatures(id).has(f) ? "✓" : "–"}
-                </span>
-              ))}
+              {SOLD.map((id) => {
+                const has = planFeatures(id).has(f);
+                const soon = has && isSoon(f);
+                return (
+                  <span role="cell" key={id} aria-label={soon ? "in Vorbereitung" : has ? "enthalten" : "nicht enthalten"} className={soon ? "soon" : has ? "yes" : "no"}>
+                    {soon ? "folgt" : has ? "✓" : "–"}
+                  </span>
+                );
+              })}
             </div>
           ))}
         </div>
@@ -278,6 +293,7 @@ export default function PlanPage() {
       <div className="plan-foot">
         <p className="tiny muted">Preise inklusive gesetzlicher Umsatzsteuer. Die Zahlung läuft über Stripe; Kartendaten erreichen dieses Cockpit nie.</p>
         <Link className="btn sec sm" href="/cockpit/konto">Zum Konto</Link>
+        <LegalLinks />
       </div>
     </>
   );

@@ -19,6 +19,12 @@ export interface Env {
   STRIPE_PRICES?: string;
   /** "1": Stripe Tax berechnet die Umsatzsteuer (vorher in Stripe einrichten). */
   STRIPE_AUTOMATIC_TAX?: string;
+  /**
+   * Zustimmungstext im Checkout, z. B. zu AGB und sofortigem Beginn (Widerruf).
+   * Gesetzt: Kaufen geht erst nach dem Haken. Vorher in Stripe unter
+   * Settings > Public details die AGB-Adresse eintragen. Höchstens 1200 Zeichen.
+   */
+  STRIPE_CONSENT_TEXT?: string;
   /** Probezeit in Tagen für das erste Abo, z. B. "14". Leer: keine. */
   TRIAL_DAYS?: string;
   /** SECRET: privater ES256-Schlüssel als JWK (JSON) zum Signieren der Freischaltungen. */

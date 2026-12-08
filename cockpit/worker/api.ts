@@ -280,6 +280,7 @@ async function checkout(c: Ctx) {
   const trialDays = Math.max(0, Math.min(90, Math.floor(Number(c.deps.env.TRIAL_DAYS) || 0)));
   const firstTime = !sub?.started_at && !sub?.stripe_subscription_id;
   const tax = c.deps.env.STRIPE_AUTOMATIC_TAX === "1";
+  const consent = c.deps.env.STRIPE_CONSENT_TEXT?.trim().slice(0, 1200) || null;
   const base = appUrl(c);
   const params: Params = {
     mode: "subscription",
@@ -295,6 +296,7 @@ async function checkout(c: Ctx) {
     },
     ...(discounts ? { discounts } : { allow_promotion_codes: true }),
     ...(tax ? { automatic_tax: { enabled: true }, customer_update: { address: "auto", name: "auto" }, tax_id_collection: { enabled: true } } : {}),
+    ...(consent ? { consent_collection: { terms_of_service: "required" }, custom_text: { terms_of_service_acceptance: { message: consent } } } : {}),
   };
   const session = await stripe.post<{ url: string }>("/checkout/sessions", params);
   return json({ url: session.url });

@@ -28,7 +28,7 @@ zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
 | Darstellung | `src/lib/design` | Farbwelten, eigene Akzentfarbe, Hell/Dunkel/System, Schriftgröße, Dichte, Branding |
 | Konto | `src/lib/account` | Anmeldung (Supabase Auth), Aufrufe an `/api` |
 | Verschlüsselung | `src/lib/crypto` | Tresor (Weg B) für Kontakte, Notizen, Rückblicke |
-| Oberfläche | `src/components` | Seiten (`pages/`), Gating-Bausteine (`plan/Gate.tsx`), Zielrechner und Prognose (`goals/`), Einstellungen (`settings/`), Diagramme, Befehlspalette, Einrichtung |
+| Oberfläche | `src/components` | Seiten (`pages/`), Gating-Bausteine (`plan/Gate.tsx`), Testmodus (`plan/TestTools.tsx`), Zielrechner und Prognose (`goals/`), Einstellungen (`settings/`), Diagramme, Befehlspalette, Einrichtung |
 | Routen | `src/app/cockpit/*` | je Seite eine dünne `page.tsx`, statisch exportiert |
 | Server | `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung |
 | Datenbank | `supabase/migrations` | Schema, Row Level Security, Tarifgrenzen als Trigger, Verwaltungsfunktionen |
@@ -44,8 +44,34 @@ Cloudflare Worker liefert sie aus; nur `/api/*` läuft durch eigenen Code
 (`assets.run_worker_first` in `wrangler.jsonc`). Header und
 Content-Security-Policy stehen in `public/_headers`.
 
-`scripts/check-build.mjs` läuft nach jedem Build und bricht ab, wenn der
-Testmodus (simulierter Tarif) in einem Build für die Veröffentlichung steckt.
+`scripts/check-build.mjs` läuft nach jedem `npm run build`, also auch bei
+Cloudflare vor dem Veröffentlichen, und bricht ab, wenn
+
+- eine Spur des Testmodus (simulierter Tarif) im Build steckt, also sein
+  Speicherschlüssel oder das Wort „Testmodus“, ohne dass
+  `NEXT_PUBLIC_DEV_TOOLS=1` gesetzt ist, oder diese Variable in einem Build
+  zum Veröffentlichen gesetzt ist (`NEXT_PUBLIC_PLAN_SOURCE=server` oder
+  Cloudflare-Build mit `WORKERS_CI`);
+- ein Geheimnis im Browser-Code steht: Stripe-Schlüssel (`sk_…`, `rk_…`),
+  Webhook-Secret (`whsec_…`), Supabase `sb_secret_…` oder ein JWT mit der
+  Rolle `service_role`, ein privater Signaturschlüssel (JWK mit `d`);
+- mit `NEXT_PUBLIC_PLAN_SOURCE=server` ein öffentlicher Wert fehlt
+  (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+  `NEXT_PUBLIC_ENTITLEMENTS_PUBLIC_KEY`, `NEXT_PUBLIC_LEGAL_BASE`), der
+  Freischaltungs-Schlüssel kein öffentlicher ES256-Schlüssel ist oder die
+  Rechtstexte nicht unter https liegen.
+
+Die Prüfung hat eigene Tests (`scripts/check-build.test.ts`).
+
+### Rechtstexte
+
+`src/lib/legal.ts` baut aus `NEXT_PUBLIC_LEGAL_BASE` die Links zu Impressum,
+Datenschutz, AGB, Widerruf und „Verträge hier kündigen“ (§ 312k BGB). Die
+Texte selbst liegen auf der Homepage, nicht im Cockpit. `LegalLinks` zeigt
+sie in der Seitenleiste, im Menü „Mehr“ am Handy und auf der Tarifseite; die
+Kontoanlage verlinkt AGB und Datenschutz. Ohne https-Adresse erscheinen keine
+Links (Vorabversion, Vorschau), und ein Build mit Tarifen vom Server bricht
+ab.
 
 ## Gestaltung
 
@@ -81,6 +107,14 @@ Funktionen erben vom kleineren Tarif. Dieselben Grenzen stehen in der Tabelle
 `plan_limits` (Migration `0002_saas.sql`); ein Test prüft, dass beide
 übereinstimmen.
 
+- `RECOMMENDED_PLAN` legt fest, welcher Tarif auf der Tarifseite
+  hervorgehoben ist; `SELLABLE` sind die buchbaren Tarife in Reihenfolge.
+- Funktionen mit `soon: true` (`isSoon`, derzeit nur `cloud.sync`) sind
+  angekündigt, aber noch nicht gebaut. Die Tarifseite zeigt sie als
+  „in Vorbereitung“ beziehungsweise „folgt“, und beim Wechsel auf einen
+  kleineren Tarif stehen sie nicht in der Liste dessen, was wegfällt. Erst
+  wenn die Funktion fertig ist, fällt das Kennzeichen weg.
+
 ### Ablauf
 
 1. Stripe meldet Abo-Änderungen per Webhook an den Worker. Der Worker prüft
@@ -109,7 +143,16 @@ Nur über die Bausteine in `src/components/plan/Gate.tsx`:
   „Beispielansicht“ (erfundene Daten, so beschriftet) und dem Weg zur
   Tarifseite. Keine Pop-ups, keine Sperrbildschirme.
 - `<LimitMeter>` zeigt Bestand gegen Grenze mit einem Satz Erklärung.
+- `<PlanTag feature="…">` zeigt am Abschnitt, ab welchem Tarif er enthalten
+  ist, und nichts, wenn er schon enthalten ist.
 - `upgradeHref(feature, plan)` baut den Link zur Tarifseite.
+
+Welcher Tarif nötig ist, steht nie als Text in einer Komponente:
+`getUpgradePlan(feature)` liefert den kleinsten Tarif mit der Funktion,
+`limitState(…).upgrade` den kleinsten mit höherer Grenze, und
+`paletteUpgrade(id)` (`src/lib/design/access.ts`) den kleinsten, dessen
+Farbwelt-Grenze eine bestimmte Farbwelt einschließt. Ändern sich Tarife in
+`config.ts`, folgen alle Hinweise, Links und Schilder.
 
 **Downgrade:** Daten werden nie gelöscht. Über der Grenze bleibt alles
 sichtbar und bearbeitbar; nur Neuanlagen ruhen, bis der Bestand unter der
@@ -125,7 +168,17 @@ bleiben gespeichert und erscheinen nach einem Upgrade sofort wieder.
 
 Der **Testmodus** (`NEXT_PUBLIC_DEV_TOOLS=1` oder Entwicklung) simuliert einen
 Tarif im Browser, mit Banner. Er schaltet nichts auf dem Server frei und ist
-im veröffentlichten Build nicht enthalten (`check-build.mjs`).
+im veröffentlichten Build nicht enthalten, auch nicht als toter Code:
+
+- Seine Oberfläche (Einstellungen, Banner, Sofortwechsel auf der
+  Tarifseite) liegt ganz in `src/components/plan/TestTools.tsx`, der
+  Speicher in `src/lib/plans/client.ts`. Beide berechnen den Schalter aus
+  `process.env` in der eigenen Datei, weil Next nur solche Ausdrücke beim
+  Bauen einsetzt, keine importierten Werte.
+- `next.config.ts` setzt `NEXT_PUBLIC_DEV_TOOLS` immer fest ein, auch leer.
+  Eine ungesetzte Variable bliebe sonst als Abfrage zur Laufzeit stehen, und
+  der Code fiele nicht weg.
+- `check-build.mjs` bricht ab, sobald eine Spur im Build steht.
 
 ## Rechenregeln (Auswahl)
 
@@ -140,6 +193,7 @@ Alle Formeln stehen auch in der Oberfläche bei der jeweiligen Zahl.
 | Konsistenz-Index | 100 minus doppelte Standardabweichung der Tagesleistung | ab 5 Tagen |
 | Performance-Score | Business 40 %, Personal 25 %, Disziplin 20 %, Konsistenz 15 %; fehlende Teile werden ausgelassen und die übrigen Gewichte hochgerechnet | wie Business |
 | Prognose | bisheriges Monatsergebnis ÷ vergangene Tage × Tage im Monat; Zieltag = Ziel ÷ Tagesrate | nur für gesetzte Monatsziele |
+| Nötig pro Tag | offener Rest ÷ restliche Tage des Monats nach heute (am Monatsletzten der ganze Rest); angezeigt auf eine Nachkommastelle **aufgerundet** (Umsatz auf ganze Euro), damit das angezeigte Tempo wirklich reicht (`fmtPerDay`) | nur für gesetzte Monatsziele |
 | Zielrechner | Umsatzziel ÷ Umsatz je Mandant = Mandanten; ÷ Abschlussquote = Termine; ÷ Terminquote = Gespräche; ÷ Gesprächsquote = Kontaktversuche; je Schritt aufgerundet; ÷ Arbeitstage | Startwerte, als solche markiert |
 | Kanal-Erfolg | Termine ÷ Kontaktversuche × 100 je Kanal, letzte 90 Tage | ab 10 Versuchen je Kanal |
 | Konversion | Anteil an der Stufe davor und am Start; Engpass = kleinste Quote mit mindestens 5 Kontakten auf der Stufe davor | „–“ ohne Kontakte |
@@ -185,6 +239,10 @@ Regeln:
 - **Webhook:** Signatur mit Zeitfenster (5 Minuten), jedes Ereignis nur
   einmal (`stripe_events`), das Abo immer frisch von Stripe, veraltete
   Ereignisse ändern nichts.
+- **Checkout:** Preise nur aus `STRIPE_PRICES` (der Browser nennt Tarif und
+  Abrechnung, nie einen Preis), Steuer mit `STRIPE_AUTOMATIC_TAX=1`. Ist
+  `STRIPE_CONSENT_TEXT` gesetzt, verlangt der Checkout eine ausdrückliche
+  Zustimmung zu den AGB; der Text erscheint neben dem Häkchen.
 - **Wartung** stoppt Käufe, nie Kündigungen oder das Kundenportal.
 
 ## Datenbank
@@ -212,7 +270,7 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
 
 | Befehl | Prüft |
 | --- | --- |
-| `npm test` | Fachlogik, Speicher, Tarife, Token, Worker (Vitest) |
+| `npm test` | Fachlogik, Speicher, Tarife, Token, Worker, Build-Prüfung (Vitest) |
 | `npm run e2e` | Oberfläche am Rechner und am Handy, gegen `wrangler dev` mit Testmodus |
 | `npm run test:db` | Migrationen, Row Level Security, Tarifgrenzen, Verwaltungsfunktionen gegen echtes Postgres |
 | `npm run typecheck`, `npm run lint` | TypeScript, ESLint |

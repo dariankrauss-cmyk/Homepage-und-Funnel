@@ -1,28 +1,40 @@
 # Cockpit (Arbeitstitel)
 
 Akquise messen statt schätzen: Tagesplanung mit Zählern, Dashboard mit
-Quoten und Trends, Namensliste (NPL), Auswertung, Ziele und Reflexion. Später
-Anmeldung, Abgleich zwischen Geräten und Tarife. Der Name ist ein Platzhalter
+Scores, Prognosen und Trends, Namensliste (NPL), Auswertung mit Drill-down,
+Berichte, Ziele mit Zielrechner, Reflexion. Dazu Tarife (FREE, PLUS,
+PREMIUM), Konten, Stripe und eine Verwaltung. Der Name ist ein Platzhalter
 und steht nur in `src/lib/brand.ts`.
+
+- **[ARCHITEKTUR.md](ARCHITEKTUR.md):** Aufbau, Tarife und Freischaltung,
+  Rechenregeln, Server, Datenbank, Tests.
+- **[VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md):** alle Schritte bis zum
+  Verkauf: Supabase, Stripe, Cloudflare, Rechtstexte, Testplan, Betrieb.
 
 ## Stand
 
 | Bereich | Stand |
 | --- | --- |
-| Tagesplanung, Dashboard, Daten (Übernahme und Sicherung) | fertig, nur auf diesem Gerät |
-| Namensliste (NPL): Tabelle, Kanban, Schnellerfassung, Import, Vorschläge für heute | fertig, nur auf diesem Gerät |
-| Auswertung: Quoten mit Zähler und Nenner, Kanäle, Trichter, Verlauf | fertig |
-| Ziele, Fortschritt, Wochen- und Monatsrückblick, Tagesnotizen | fertig, nur auf diesem Gerät |
-| Fachlogik aus dem Prototyp (Aufgaben, Performance, Quoten, Kontakte, Importe) | portiert und getestet |
-| Tresor (Weg B) für Kontakte, Tagesnotizen und Rückblicke | Verschlüsselung und Schema fertig; Oberfläche kommt mit dem Abgleich (M1/M3) |
-| Datenbank-Schema mit Zugriffsregeln (Supabase) | fertig und getestet, noch nicht eingespielt |
+| Tagesplanung, Dashboard (anpassbar), Daten (Übernahme und Sicherung) | fertig, Daten auf diesem Gerät |
+| Namensliste: 7 Spalten, Kanban, Import, Kontaktstopp, Dubletten, Wiedervorlage-Vorschläge, Auto-Priorität, CSV | fertig, Daten auf diesem Gerät |
+| Auswertung: Quoten mit Zähler und Nenner, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
+| Scores, Rekorde, Vergleiche, Prognose, Zielrechner mit gekennzeichneten Annahmen | fertig |
+| Tagesbriefing, Wochen- und Monatsberichte (PDF über Drucken, CSV), Erfolge | fertig |
+| Gestaltung: 9 Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
+| Tarife FREE, PLUS, PREMIUM (TEAM, ENTERPRISE vorbereitet), Freischaltung, Grenzen, Downgrade ohne Datenverlust | fertig und getestet |
+| Server (`worker/`): Konto, Stripe Checkout und Portal, Webhook, Verwaltung mit Protokoll | fertig und getestet, noch ohne Schlüssel |
+| Datenbank-Schema mit Zugriffsregeln und Tarifgrenzen (Supabase) | fertig und getestet, noch nicht eingespielt |
 | Auslieferung über Cloudflare Workers | eingerichtet und lokal getestet, noch nicht mit Cloudflare verbunden |
-| Anmeldung, Abgleich, Offline-Betrieb | offen (M1/M3) |
-| Tarife, Homepage, Rechtstexte | offen (M4/M5) |
+| Geräteabgleich mit Tresor-Oberfläche | offen (M3); auf der Tarifseite als „in Vorbereitung“ markiert |
+| Rechtstexte, Kündigungsseite, Homepage-Anbindung | offen, siehe VEROEFFENTLICHUNG.md |
 
-Bis zur Anmeldung liegen alle Daten nur im Browser (`localStorage`,
+Bis zum Geräteabgleich liegen alle Daten nur im Browser (`localStorage`,
 Schlüssel `cockpit-v1`). Die App sagt das selbst und bietet unter „Daten“ eine
-Sicherung an.
+Sicherung an. Ein Konto dient bis dahin dem Tarif, nicht den Daten.
+
+Ohne Server-Schlüssel läuft das Cockpit als Vorabversion: alle Funktionen
+frei, nichts buchbar, keine Scheinzahlung (`NEXT_PUBLIC_PLAN_SOURCE` nicht
+gesetzt).
 
 ## Starten und prüfen
 
@@ -34,14 +46,18 @@ npm start              # wie bei Cloudflare: baut und startet wrangler dev, http
 
 npm run typecheck      # TypeScript
 npm run lint           # ESLint
-npm test               # Vitest: Fachlogik, Speicher, Verschlüsselung
+npm test               # Vitest: Fachlogik, Speicher, Verschlüsselung, Tarife, Worker, Build-Prüfung
 npm run e2e            # Playwright: Oberfläche am Rechner und am Handy (390 px)
 npm run test:db        # Migrationen und Zugriffsregeln gegen ein temporäres Postgres
 npm run preview:build  # Vorschau als eine HTML-Datei für claude.ai
+npm run key:entitlements  # Schlüsselpaar für Freischaltungen (siehe VEROEFFENTLICHUNG.md)
 ```
 
 `npm run e2e` baut die App und liefert sie mit `wrangler dev` auf Port 3210
 aus, also mit denselben Weiterleitungen, Headern und 404-Regeln wie live.
+Dieser Testbuild enthält den Testmodus (`NEXT_PUBLIC_DEV_TOOLS=1`), mit dem
+die Tests FREE, PLUS und PREMIUM simulieren; im veröffentlichten Build fehlt
+er, dafür sorgt `scripts/check-build.mjs`.
 `npm run test:db` braucht nur die Postgres-Programme (`initdb`, `pg_ctl`,
 `psql`), kein Docker und kein Supabase-Konto.
 
@@ -49,13 +65,18 @@ aus, also mit denselben Weiterleitungen, Headern und 404-Regeln wie live.
 
 | Ordner oder Datei | Inhalt |
 | --- | --- |
-| `src/lib/domain` | Fachlogik ohne React, aus dem Prototyp übernommen |
+| `src/lib/domain` | Fachlogik ohne React: Leistung, Quoten, Scores, Prognose, Zielrechner, Drill-down, Berichte |
+| `src/lib/plans` | Tarife: Konfiguration (einzige Stelle), Freischaltungen, Token, Herkunft |
+| `src/lib/design` | Farbwelten, Hell und Dunkel, Schriftgröße, Dichte, Branding |
+| `src/lib/account` | Anmeldung (Supabase) und Aufrufe an den eigenen Server |
 | `src/lib/crypto` | Weg B: Tresor und Verschlüsselung von Kontakten, Notizen, Rückblicken |
-| `src/lib/store` | Speicher auf dem Gerät, Zeitstempel, Warteschlange, Regel für Serverantworten |
-| `src/components` | Oberfläche |
-| `supabase/migrations` | Datenbank-Schema mit Row Level Security |
+| `src/lib/store` | Speicher auf dem Gerät, Einstellungen, Zeitstempel, Regel für Serverantworten |
+| `src/components` | Oberfläche; `plan/Gate.tsx` ist der einzige Ort für gesperrte Funktionen, `plan/TestTools.tsx` der für den Testmodus |
+| `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung |
+| `scripts/` | Build-Prüfung (Testmodus, Geheimnisse, Pflichtwerte), Schlüsselerzeugung |
+| `supabase/migrations` | Datenbank-Schema mit Row Level Security, Tarifgrenzen, Verwaltung |
 | `supabase/tests` | Prüfung der Zugriffsregeln gegen ein echtes Postgres |
-| `tests/e2e` | Playwright-Tests |
+| `tests/e2e` | Playwright-Tests am Rechner und am Handy |
 | `wrangler.jsonc`, `public/_redirects`, `public/_headers` | Auslieferung über Cloudflare |
 | `preview` | Vorschau-Build für claude.ai (Navigation über `#tag`, `#npl`, `#auswertung`, `#ziele`, `#daten`) |
 
@@ -85,9 +106,10 @@ aus, also mit denselben Weiterleitungen, Headern und 404-Regeln wie live.
 
 ## Abweichungen vom Briefing
 
-- **Tresor-Passwort statt Schlüssel aus dem Login-Passwort.** Mit Magic Link
-  gibt es kein Passwort, und ein Schlüssel aus dem Login-Passwort wäre für den
-  Anmeldedienst ableitbar. Darum schützt ein eigenes Tresor-Passwort den
+- **Tresor-Passwort statt Schlüssel aus dem Login-Passwort.** Das
+  Login-Passwort sieht der Anmeldedienst bei jeder Anmeldung; ein Schlüssel
+  daraus wäre für ihn ableitbar, und ein Zurücksetzen per E-Mail machte die
+  Daten unlesbar. Darum schützt ein eigenes Tresor-Passwort den
   Datenschlüssel, dazu ein Wiederherstellungsschlüssel zum Ausdrucken. Ohne
   beides sind Kontakte, Notizen und Rückblicke verloren, auch für uns.
 - **Verschlüsselt wird, was das Gerät verlässt.** Auf dem Gerät liegen die
@@ -119,11 +141,11 @@ aus, also mit denselben Weiterleitungen, Headern und 404-Regeln wie live.
   zum Tippen zu klein sind.
 - **Diagramme zeichnen in echter Breite:** Beschriftungen sind am Handy wie am
   Rechner 11 bis 12 px groß; Soll-Ist steht am Handy über dem Balken.
-- **Statische Seiten statt Server:** `next build` erzeugt reine HTML-Dateien
-  (`output: "export"`), es gibt keinen eigenen Server-Code. Anmeldung und
-  Abgleich laufen später direkt vom Browser zu Supabase, geschützt durch Row
-  Level Security. Was einen Server braucht (Stripe-Webhooks in M4), kommt als
-  eigener Worker oder Supabase Edge Function dazu.
+- **Statische Seiten plus ein schlanker Worker:** `next build` erzeugt reine
+  HTML-Dateien (`output: "export"`). Nur `/api/*` läuft durch eigenen Code im
+  selben Cloudflare Worker: Konto, Stripe und Verwaltung. Freischaltungen
+  entscheidet der Server und signiert sie; der Browser prüft nur die
+  Signatur, die Datenbank prüft Grenzen zusätzlich selbst.
 - **Vitest 4 statt 5**, weil Vitest 5 Node 24.15 voraussetzt.
 - **wrangler 4.171.1 im Cockpit** (Homepage: 4.153.0): Ältere Versionen
   bringen eine bekannte Lücke im lokalen Entwicklungsserver mit.
@@ -191,15 +213,13 @@ Sobald die Supabase-Adresse feststeht, in `public/_headers` statt
 
 ## Nächste Schritte
 
-1. **M1:** Supabase-Projekt in Frankfurt anlegen, Migration einspielen,
-   Anmeldung per E-Mail-Link einbauen, dazu die Tresor-Oberfläche:
-   Tresor-Passwort anlegen, Wiederherstellungsschlüssel zeigen, einmal je
-   Gerät entsperren. Dafür braucht es Projekt-URL und öffentlichen Schlüssel.
-2. **Cloudflare:** Worker „cockpit“ mit dem Repository verbinden (siehe oben).
-3. **M3:** Abgleich über die Warteschlange (Kontakte, Notizen und Rückblicke
-   verschlüsselt), Service Worker, Tests gegen einen Server, der 400 bis
-   900 ms je Schreibvorgang braucht, 1 s nachhängt und leer startet.
-4. **M4 bis M6:** Tarife mit Stripe im Testmodus, Homepage und Rechtstexte,
-   Start.
+1. **Veröffentlichen:** Supabase, Schlüssel, Stripe im Testmodus, Cloudflare,
+   Rechtstexte, Testplan, live schalten. Alles Schritt für Schritt in
+   [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
+2. **M3:** Geräteabgleich über die Warteschlange (Kontakte, Notizen und
+   Rückblicke verschlüsselt) mit Tresor-Oberfläche, Service Worker, Tests
+   gegen einen Server, der 400 bis 900 ms je Schreibvorgang braucht, 1 s
+   nachhängt und leer startet. Danach `soon: true` bei `cloud.sync` entfernen.
+3. **M7:** Team-Funktionen; Schema, Tarif TEAM und Rechte sind vorbereitet.
 
 `AGENTS.md` erzeugt Next.js selbst; die Datei gehört ins Repository.

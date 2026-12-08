@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ACCOUNTS_ENABLED } from "@/lib/account/config";
 import { status, type Status } from "@/lib/account/api";
-import { PLANS } from "@/lib/plans/config";
-import { testPlan, useAccess } from "@/lib/plans/client";
+import { useAccess } from "@/lib/plans/client";
+import { TestBanner } from "./plan/TestTools";
 
 /** Hinweise über allen Seiten: Wartung, Zahlungsproblem, Testmodus. Ruhig, nie blockierend. */
 export function StatusBanner() {
@@ -31,13 +31,6 @@ export function StatusBanner() {
       </div>,
     );
   }
-  if (access?.source === "test" && testPlan) {
-    out.push(
-      <div key="t" className="banner test" role="status">
-        <b>Testmodus:</b> Tarif {PLANS[access.ent.plan].name} wird simuliert, nichts ist bezahlt.
-        {" "}<Link href="/cockpit/einstellungen#testmodus">Ändern</Link>
-      </div>,
-    );
-  }
+  if (access?.source === "test" && TestBanner) out.push(<TestBanner key="t" plan={access.ent.plan} />);
   return out.length ? <div className="banners">{out}</div> : null;
 }

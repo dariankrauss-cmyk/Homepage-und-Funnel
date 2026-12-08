@@ -15,6 +15,7 @@ import { useAccess } from "@/lib/plans/client";
 import { exportBackup, wipeDevice } from "@/lib/store/local";
 import { PlanBadge } from "../plan/Gate";
 import { useQueryParam } from "@/lib/url";
+import { legalHref } from "@/lib/legal";
 
 type Msg = { kind: "ok" | "bad"; text: string } | null;
 
@@ -118,7 +119,12 @@ function AuthForms({ next }: { next: string | null }) {
           </label>
         )}
         <button type="submit" className="btn" disabled={busy}>{mode === "in" ? "Anmelden" : mode === "up" ? "Konto anlegen" : "Link schicken"}</button>
-        {mode === "up" && <p className="tiny muted">Mit dem Anlegen akzeptierst du die Nutzungsbedingungen und die Datenschutzerklärung.</p>}
+        {mode === "up" && (
+          <p className="tiny muted">
+            Mit dem Anlegen akzeptierst du die <Ext href={legalHref("agb")}>Nutzungsbedingungen</Ext>. Wie wir deine Daten
+            verarbeiten, steht in der <Ext href={legalHref("datenschutz")}>Datenschutzerklärung</Ext>.
+          </p>
+        )}
         <Note msg={msg} />
       </form>
     </Card>
@@ -240,6 +246,11 @@ function SignedIn() {
       )}
     </>
   );
+}
+
+/** Link zu einem Rechtstext, oder nur der Text, solange die Adresse fehlt. */
+function Ext({ href, children }: { href: string | null; children: string }) {
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <>{children}</>;
 }
 
 export default function AccountPage() {

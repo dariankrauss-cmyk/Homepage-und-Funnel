@@ -37,6 +37,7 @@ export default defineConfig({
     timeout: 240_000,
     // Testbuild: Testmodus (simulierter Tarif) eingebaut, damit FREE, PLUS und
     // PREMIUM geprüft werden können. check-build.mjs lässt das nur hier zu.
-    env: { NEXT_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false", NEXT_PUBLIC_DEV_TOOLS: "1" },
+    // NEXT_PUBLIC_LEGAL_BASE: Rechtstexte verlinkt, wie im veröffentlichten Build.
+    env: { NEXT_TELEMETRY_DISABLED: "1", WRANGLER_SEND_METRICS: "false", NEXT_PUBLIC_DEV_TOOLS: "1", NEXT_PUBLIC_LEGAL_BASE: "https://example.test" },
   },
 });

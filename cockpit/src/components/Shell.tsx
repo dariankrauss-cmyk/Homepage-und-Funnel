@@ -17,6 +17,7 @@ import { useSession } from "@/lib/account/session";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { GROUPS, NAV, navFor, type NavItem } from "./nav";
 import { ShortcutHelp } from "./settings/sections";
+import { LegalLinks } from "./LegalLinks";
 import { StatusBanner } from "./StatusBanner";
 
 function Logo() {
@@ -135,6 +136,7 @@ function MoreSheet({ items, path, onClose }: { items: NavItem[]; path: string; o
         <StorageChip />
         <PlanChip />
       </div>
+      <LegalLinks className="sheet-legal" />
     </dialog>
   );
 }
@@ -229,6 +231,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <PlanChip />
           <StorageChip />
           <button type="button" className="btn sec sm" onClick={toggleMode}>Hell / dunkel</button>
+          <LegalLinks />
         </div>
       </nav>
       <div className="main">
