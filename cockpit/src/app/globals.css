@@ -177,6 +177,7 @@ label.fl, .fl { display: block; font-size: calc(11px * var(--fs)); text-transfor
 .ad.inp { background: var(--teal) }
 .ad.out { background: var(--gold) }
 .kpi .lb { font-size: calc(10.5px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.kpi .lb .lt { min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .kpi .vl { font-family: var(--disp); font-size: calc(27px * var(--fs)); font-weight: 800; line-height: 1.08; margin: 6px 0 2px; letter-spacing: -.025em; font-variant-numeric: tabular-nums }
 .kpi .vl small { font-size: calc(14px * var(--fs)); font-weight: 700; color: var(--faint); letter-spacing: 0 }
 .kpi .sb { font-size: calc(11.8px * var(--fs)); color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap }

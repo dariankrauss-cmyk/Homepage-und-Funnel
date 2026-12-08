@@ -144,7 +144,7 @@ Nur über die Bausteine in `src/components/plan/Gate.tsx`:
   Tarifseite. Keine Pop-ups, keine Sperrbildschirme.
 - `<LimitMeter>` zeigt Bestand gegen Grenze mit einem Satz Erklärung.
 - `<PlanTag feature="…">` zeigt am Abschnitt, ab welchem Tarif er enthalten
-  ist, und nichts, wenn er schon enthalten ist.
+  ist, aus der Konfiguration gerechnet (`getUpgradePlan`).
 - `upgradeHref(feature, plan)` baut den Link zur Tarifseite.
 
 Welcher Tarif nötig ist, steht nie als Text in einer Komponente:

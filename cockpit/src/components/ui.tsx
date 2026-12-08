@@ -19,7 +19,8 @@ export function Kpi(props: {
     <div className={`kpi${props.hero ? " hero" : ""}`}>
       <div className="lb">
         {props.area && <span className={`ad ${props.area}`} aria-hidden="true" />}
-        {props.label}
+        {/* Eigenes Element: In der Flex-Zeile greift die Auslassung „…“ nur so. */}
+        <span className="lt" title={props.label}>{props.label}</span>
       </div>
       <div className="vl">
         <CountText value={props.value} />
