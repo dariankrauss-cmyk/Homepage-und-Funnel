@@ -21,7 +21,7 @@ export const FEATURES = {
   // PLUS
   "dashboard.advanced": { name: "Erweitertes Dashboard", value: "Scores, Rekorde und Vergleiche zur Vorperiode." },
   "dashboard.customize": { name: "Dashboard anpassen", value: "Kacheln ein- und ausblenden und frei anordnen." },
-  "analytics.advanced": { name: "Erweiterte Auswertung", value: "Trichter, Kanalvergleich, eigener Zeitraum und Drill-down bis zum Tag." },
+  "analytics.advanced": { name: "Erweiterte Analyse", value: "Umsatzentwicklung, Drill-down bis zum Tag, Kanalvergleich, Trichter und eigener Zeitraum." },
   "crm.kanban": { name: "Kanban-Ansicht", value: "Kontakte nach Status als Spalten, ideal für die Wochenplanung." },
   "crm.import": { name: "Kontakte importieren", value: "Telefonbuch oder Tabelle übernehmen statt abtippen." },
   "followups.advanced": { name: "Intelligente Wiedervorlagen", value: "Vorschläge für den nächsten Kontakt, nach Potenzial und Fälligkeit sortiert." },
@@ -30,7 +30,7 @@ export const FEATURES = {
   // Noch nicht gebaut (Abgleich, M3): auf der Tarifseite als „in Vorbereitung“ markiert, nie als enthalten.
   "cloud.sync": { name: "Geräteabgleich", value: "Dieselben Daten auf Handy und Rechner.", soon: true },
   // PREMIUM
-  "analytics.premium": { name: "Premium-Auswertung", value: "Jahres-Heatmaps, Kanal-Erfolg und Konversionsraten über alle Stufen." },
+  "analytics.premium": { name: "Premium-Analyse", value: "Jahres-Heatmaps, Kanal-Erfolg und Konversionsraten über alle Stufen." },
   "insights.advanced": { name: "Tiefe Analysen", value: "Stärken, Schwächen und Potenziale in Wochen- und Monatsberichten." },
   forecasting: { name: "Prognosen", value: "Wann du dein Ziel erreichst, wenn du so weitermachst." },
   "goal.simulator": { name: "Zielrechner", value: "Rechnet dein Umsatzziel in Kontakte, Gespräche und Termine pro Tag um." },
@@ -39,7 +39,7 @@ export const FEATURES = {
   "reports.advanced": { name: "Erweiterte Berichte", value: "Berichte mit Prognose, Rekorden und Empfehlungen." },
   // TEAM (vorbereitet, noch nicht buchbar)
   "team.workspace": { name: "Team-Bereich", value: "Gemeinsame Ziele und Challenges für dein Team." },
-  "team.analytics": { name: "Team-Auswertung", value: "Leistung des Teams, mit Freigabe jedes Mitglieds." },
+  "team.analytics": { name: "Team-Analyse", value: "Leistung des Teams, mit Freigabe jedes Mitglieds." },
   "team.roles": { name: "Rollen und Rechte", value: "Wer was sehen und ändern darf." },
 } as const satisfies Record<string, { name: string; value: string; soon?: boolean }>;
 

@@ -1,7 +1,7 @@
 # Cockpit (Arbeitstitel)
 
 Akquise messen statt schätzen: Tagesplanung mit Zählern, Dashboard mit
-Scores, Prognosen und Trends, Namensliste (NPL), Auswertung mit Drill-down,
+Scores, Prognosen und Trends, Namensliste (NPL), Analyse mit Drill-down,
 Berichte, Ziele mit Zielrechner, Reflexion. Dazu Tarife (FREE, PLUS,
 PREMIUM), Konten, Stripe und eine Verwaltung. Der Name ist ein Platzhalter
 und steht nur in `src/lib/brand.ts`.
@@ -17,7 +17,7 @@ und steht nur in `src/lib/brand.ts`.
 | --- | --- |
 | Tagesplanung, Dashboard (anpassbar), Daten (Übernahme und Sicherung) | fertig, Daten auf diesem Gerät |
 | Namensliste: 7 Spalten, Kanban, Import, Kontaktstopp, Dubletten, Wiedervorlage-Vorschläge, Auto-Priorität, CSV | fertig, Daten auf diesem Gerät |
-| Auswertung: Quoten mit Zähler und Nenner, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
+| Analyse: Quoten mit Zähler und Nenner, Verlauf mit Vorzeitraum, Soll und Ist, Leistungsprofil, Umsatzentwicklung, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
 | Scores, Rekorde, Vergleiche, Prognose, Zielrechner mit gekennzeichneten Annahmen | fertig |
 | Tagesbriefing, Wochen- und Monatsberichte (PDF über Drucken, CSV), Erfolge | fertig |
 | Gestaltung: 9 Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
@@ -126,9 +126,11 @@ er, dafür sorgt `scripts/check-build.mjs`.
   vortäuschen würde: Quoten ohne Nenner, Tagesziele ohne Arbeitstag.
 - **Trends vergleichen Summen auf gleichem Stand:** am Mittwoch Montag bis
   Mittwoch gegen Montag bis Mittwoch der Vorwoche.
-- **„Auswertung“ statt „Analytics“**, weil die Oberfläche ohne Anglizismen
-  auskommt. In der unteren Leiste am Handy heißen Tagesplanung und Auswertung
-  „Planung“ und „Analyse“, damit bei 390 px nichts abgeschnitten wird.
+- **„Analyse“ statt „Analytics“**, weil die Oberfläche ohne Anglizismen
+  auskommt. Die Adresse bleibt `/cockpit/auswertung`, damit gespeicherte Links
+  weiter gehen. In der unteren Leiste am Handy heißen Dashboard und
+  Tagesplanung „Start“ und „Planung“, damit bei 390 px nichts abgeschnitten
+  wird.
 - **Jede Quote sagt, worauf sie sich bezieht:** „Zeitraum“ (Tageszahlen im
   gewählten Zeitraum) oder „Gesamtbestand“ (alle Kontakte der NPL).
 - **Lange Listen in Seiten:** Die NPL-Tabelle zeigt 100 Kontakte und auf

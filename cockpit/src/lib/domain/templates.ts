@@ -28,7 +28,7 @@ const t = (id: string, name: string, o: Partial<Task> = {}): Task => ({
 const count = (id: string, name: string, target: number, o: Partial<Task> = {}) => t(id, name, { kind: "count", target, weight: 2, ...o });
 
 const ACQ_NAMES = { online: "Online-Akquise", offline: "Offline-Akquise", ttv: "TTV", calls: "Calls" } as const;
-/** Akquise-Aufgaben in der angegebenen Reihenfolge; die Kennungen sind die Kanäle der Auswertung. */
+/** Akquise-Aufgaben in der angegebenen Reihenfolge; die Kennungen sind die Kanäle der Analyse. */
 const ACQ = (o: Partial<Record<keyof typeof ACQ_NAMES, number>>) =>
   (Object.entries(o) as [keyof typeof ACQ_NAMES, number][]).map(([id, n]) => count(id, ACQ_NAMES[id], n));
 const SPORT = t("sport", "Sport", { category: "gesundheit", area: "personal" });

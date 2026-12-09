@@ -14,7 +14,7 @@ export const GO: Shortcut[] = [
   { keys: ["G", "D"], text: "Dashboard", href: "/cockpit" },
   { keys: ["G", "T"], text: "Tagesplanung", href: "/cockpit/tag" },
   { keys: ["G", "N"], text: "Namensliste", href: "/cockpit/npl" },
-  { keys: ["G", "A"], text: "Auswertung", href: "/cockpit/auswertung" },
+  { keys: ["G", "A"], text: "Analyse", href: "/cockpit/auswertung" },
   { keys: ["G", "B"], text: "Berichte", href: "/cockpit/berichte" },
   { keys: ["G", "Z"], text: "Ziele", href: "/cockpit/ziele" },
   { keys: ["G", "E"], text: "Einstellungen", href: "/cockpit/einstellungen" },

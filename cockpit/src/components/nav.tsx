@@ -48,7 +48,7 @@ export const NAV: NavItem[] = [
     </>),
   },
   {
-    href: "/cockpit/auswertung", name: "Auswertung", short: "Analyse", title: "Auswertung", group: "review", bar: true, terms: "analyse quoten trichter kanäle diagramme",
+    href: "/cockpit/auswertung", name: "Analyse", title: "Analyse", group: "review", bar: true, terms: "auswertung analytics statistik quoten trichter kanäle diagramme umsatz soll ist",
     icon: I(<>
       <path d="M2.6 15.2V2.8M2.6 15.2h12.8" {...S} />
       <path d="M5.6 12.2V9M9 12.2V5.6M12.4 12.2V7.4" {...S} strokeWidth={2} />

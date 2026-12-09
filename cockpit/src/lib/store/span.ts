@@ -10,7 +10,7 @@ export interface SpanState {
 }
 
 /**
- * Der gewählte Zeitraum gilt für Dashboard und Auswertung gemeinsam und bleibt
+ * Der gewählte Zeitraum gilt für Dashboard und Analyse gemeinsam und bleibt
  * erhalten, solange der Tab offen ist.
  */
 let state: SpanState = { span: "week", custom: null };

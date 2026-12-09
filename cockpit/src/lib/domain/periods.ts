@@ -98,14 +98,14 @@ export function prevSpanDates(span: Span, today: DateStr, custom?: CustomRange):
   return spanDates(span, shiftMonths(today, span === "month" ? -1 : span === "quarter" ? -3 : -12));
 }
 
-/** Wie ein Vergleich in der Oberfläche heißt: kurz neben der Zahl, lang als Erklärung. */
-export const COMPARE: Record<Span, { short: string; long: string }> = {
-  today: { short: "gegen gestern", long: "Vergleich mit gestern" },
-  week: { short: "gegen Vorwoche", long: "Vergleich mit der Vorwoche bis zum gleichen Wochentag" },
-  month: { short: "gegen Vormonat", long: "Vergleich mit dem Vormonat bis zum gleichen Tag" },
-  quarter: { short: "gegen Vorquartal", long: "Vergleich mit dem Vorquartal bis zum gleichen Tag" },
-  year: { short: "gegen Vorjahr", long: "Vergleich mit dem Vorjahr bis zum gleichen Tag" },
-  custom: { short: "gegen Zeitraum davor", long: "Vergleich mit gleich vielen Tagen direkt davor" },
+/** Wie ein Vergleich in der Oberfläche heißt: kurz neben der Zahl, lang als Erklärung, dazu der Name des Vorzeitraums. */
+export const COMPARE: Record<Span, { short: string; long: string; prev: string }> = {
+  today: { short: "gegen gestern", long: "Vergleich mit gestern", prev: "Gestern" },
+  week: { short: "gegen Vorwoche", long: "Vergleich mit der Vorwoche bis zum gleichen Wochentag", prev: "Vorwoche" },
+  month: { short: "gegen Vormonat", long: "Vergleich mit dem Vormonat bis zum gleichen Tag", prev: "Vormonat" },
+  quarter: { short: "gegen Vorquartal", long: "Vergleich mit dem Vorquartal bis zum gleichen Tag", prev: "Vorquartal" },
+  year: { short: "gegen Vorjahr", long: "Vergleich mit dem Vorjahr bis zum gleichen Tag", prev: "Vorjahr" },
+  custom: { short: "gegen Zeitraum davor", long: "Vergleich mit gleich vielen Tagen direkt davor", prev: "Zeitraum davor" },
 };
 
 /**

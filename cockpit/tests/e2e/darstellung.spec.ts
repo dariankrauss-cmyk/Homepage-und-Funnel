@@ -49,7 +49,7 @@ test("Diagramm-Beschriftungen sind am Handy wie am Rechner gut lesbar", async ({
   });
   const charts: Record<string, string[]> = {
     "/cockpit": ["Performance-Entwicklung", "Soll-Ist-Vergleich", "Leistungsbereiche im Vergleich"],
-    "/cockpit/auswertung": ["Termine im Verlauf", "Umsatz im Verlauf"],
+    "/cockpit/auswertung": ["Termine im Verlauf", "Soll-Ist-Vergleich", "Leistungsprofil im Vergleich", "Umsatz je Monat"],
   };
   for (const [path, labels] of Object.entries(charts)) {
     await page.goto(path);

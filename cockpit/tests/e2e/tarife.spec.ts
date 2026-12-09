@@ -68,18 +68,22 @@ test("FREE: Tagesplanung erlaubt 10 aktive Aufgaben; Archivieren macht Platz", a
   await expect(add).toBeEnabled();
 });
 
-test("FREE: Die Auswertung bleibt nutzbar; mehr gibt es als ruhiger Hinweis", async ({ page }) => {
+test("FREE: Die Analyse bleibt nutzbar; mehr gibt es als ruhiger Hinweis", async ({ page }) => {
   await asPlan(page, "free");
   await seed(page, "/cockpit/auswertung", {
     days: { "2026-12-01": { counts: { online: 10 }, appointments: { online: 2 } } },
   });
   await expect(page.getByRole("region", { name: "Terminierungsquote", exact: true }).locator(".qv")).toHaveText("20 %");
-  await expect(page.getByRole("region", { name: "Termine und Umsatz im Verlauf" })).toBeVisible();
+  // Verlauf, Soll und Ist und Leistungsprofil gehören zur Gratisversion.
+  for (const name of ["Verlauf", "Soll und Ist", "Leistungsprofil"]) {
+    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+  }
   await expect(page.getByRole("region", { name: "Drill-down" })).toHaveCount(0);
-  const plus = locked(page, "Erweiterte Auswertung", "PLUS");
-  await expect(plus).toContainText("Trichter, Kanalvergleich, eigener Zeitraum und Drill-down bis zum Tag.");
+  await expect(page.getByRole("region", { name: "Umsatzentwicklung" })).toHaveCount(0);
+  const plus = locked(page, "Erweiterte Analyse", "PLUS");
+  await expect(plus).toContainText("Umsatzentwicklung, Drill-down bis zum Tag, Kanalvergleich, Trichter und eigener Zeitraum.");
   await expect(plus.getByRole("link", { name: "Mit PLUS freischalten" })).toHaveAttribute("href", "/cockpit/tarif?plan=plus&f=analytics.advanced");
-  await expect(locked(page, "Premium-Auswertung", "PREMIUM")).toBeVisible();
+  await expect(locked(page, "Premium-Analyse", "PREMIUM")).toBeVisible();
 
   // Eigener Zeitraum ist PLUS; die festen Zeiträume bleiben.
   const span = page.getByRole("group", { name: "Zeitraum" });

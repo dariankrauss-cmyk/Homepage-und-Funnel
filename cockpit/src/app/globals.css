@@ -337,7 +337,7 @@ details > summary { cursor: pointer; color: var(--muted); font-weight: 600 }
 .impbox ul { margin: 8px 0; padding-left: 18px; font-size: calc(12.8px * var(--fs)); color: var(--muted); max-height: 140px; overflow: auto }
 input[type=file] { display: block; margin-top: 4px; font: inherit; font-size: calc(13px * var(--fs)); color: var(--muted); max-width: 100% }
 
-/* ---------- Auswertung ---------- */
+/* ---------- Analyse: Quoten ---------- */
 .qgrid { display: grid; gap: calc(14px * var(--d)); grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)) }
 .qgrid .card + .card { margin-top: 0 }
 .qcard .ch { flex-wrap: nowrap }
@@ -812,7 +812,7 @@ ul.adm-flags small { display: block; color: var(--faint); font-family: ui-monosp
 /* Gesperrte Bereiche und ihr Ladezustand direkt in einer Karte bekommen den Innenabstand der Karte. */
 .card > .locked, .card > .skel { margin: 0 16px 16px }
 
-/* ---------- Auswertung: Drill-down ---------- */
+/* ---------- Analyse: Drill-down ---------- */
 .drill { display: grid; gap: 6px }
 .drill-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 70px; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); font-size: calc(13px * var(--fs)); min-height: 40px }
 .drill-row:hover, .drill-row[aria-expanded="true"] { background: var(--sf2) }
@@ -826,6 +826,34 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
 .drill-row.static { cursor: default }
 .drill-row.static:hover { background: none }
 .drill-row small { grid-column: 1 / -1; margin-top: -6px; color: var(--muted); font-size: calc(11.8px * var(--fs)) }
+
+/* ---------- Analyse ---------- */
+.ana-pair { display: grid; gap: calc(14px * var(--d)); grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) }
+.ana-pair > .card + .card { margin-top: 0 }
+.ana-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 10px }
+.ana-line { margin: 0 0 8px; font-size: calc(13.2px * var(--fs)); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px }
+.ana-line b { font-family: var(--disp); font-weight: 800; font-size: calc(17px * var(--fs)) }
+.ana-vs { flex-basis: 100%; color: var(--muted); font-size: calc(12.3px * var(--fs)) }
+.ana-how { margin-top: 10px }
+.ana-how p { margin: 6px 0 0; max-width: 76ch; line-height: 1.5 }
+.ana-how .scroll { margin-top: 6px }
+.ana-lgd { padding: 8px 0 0 }
+.lgd i.ln-dash, .lgd i.ln-goal { width: 16px; height: 0; border-radius: 0; vertical-align: 3px }
+.lgd i.ln-dash { border-top: 2px dashed var(--faint) }
+.lgd i.ln-goal { border-top: 3px solid var(--ink) }
+.lgd i.sw-part { background: color-mix(in srgb, var(--s1) 50%, transparent); outline: 1px dashed var(--s1); outline-offset: -1px }
+.ana-tab { margin-top: 10px }
+.ana-tab td:first-child { white-space: normal; min-width: 140px }
+.ana-tab td small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs)) }
+.ana-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px }
+.ana-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; background: var(--sf2); border: 1px solid var(--line2); border-radius: 12px }
+.ana-l { font-size: calc(11.5px * var(--fs)); color: var(--muted); font-weight: 600 }
+.ana-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-family: var(--disp); font-weight: 800; font-size: calc(18px * var(--fs)) }
+.ana-v .trend { font-family: var(--body) }
+.ana-stat small { color: var(--muted); font-size: calc(11.5px * var(--fs)); line-height: 1.4 }
+.chart-i:focus-visible { outline-offset: 4px; border-radius: 8px }
+/* Lange Hinweise brechen um, statt über den Rand zu laufen. */
+.chart-i > .tip { white-space: normal; width: max-content; max-width: min(100%, 340px) }
 .fun.conv li { grid-template-rows: auto auto; row-gap: 2px }
 .fun-s { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: calc(11.8px * var(--fs)) }
 .fun.conv li.neck .fun-l { color: var(--warn); font-weight: 700 }
@@ -834,7 +862,7 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
 /* Nur auf schmalen Bildschirmen sichtbar; muss vor der Media-Query stehen, sonst gewinnt es immer. */
 .mobile-only { display: none !important }
 @media (max-width: 1080px) {
-  .g23, .g3 { grid-template-columns: minmax(0, 1fr) }
+  .g23, .g3, .ana-pair { grid-template-columns: minmax(0, 1fr) }
   .kpi.hero { grid-column: span 2 }
   .slot[data-span] { grid-column: span 12 }
   .rec-g, .ach { grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -890,6 +918,8 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
   .drill-row { grid-template-columns: 92px minmax(0, 1fr) 56px }
 }
 @media (max-width: 560px) {
+  .ana-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .ana-stat:last-child:nth-child(odd) { grid-column: 1 / -1 }
   .scores { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px }
   .score.main { grid-column: 1 / -1 }
   .cmp-grid > div { grid-template-columns: minmax(0, 1fr) repeat(3, 52px) }

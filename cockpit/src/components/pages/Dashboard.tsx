@@ -3,21 +3,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { AREAS, CATEGORIES, CATEGORY_ORDER } from "@/lib/domain/catalog";
+import { AREAS } from "@/lib/domain/catalog";
 import { dueFollowUps, overdueFollowUps } from "@/lib/domain/contacts";
 import { fmtLong, fmtShort, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
 import { insights } from "@/lib/domain/insights";
+import { profile, targetRows } from "@/lib/domain/analysis";
 import { awards, level, milestones, weeklyChallenge } from "@/lib/domain/achievements";
 import { briefing } from "@/lib/domain/briefing";
 import { compare, forecastMonth, negativeTrends, records, scores, type Comparison, type Score } from "@/lib/domain/intelligence";
 import {
-  best, countOf, dayDone, dayGoalCount, dayPerf, heatLevel, isRest, perfOver, shownDayPerf, streak,
+  best, dayDone, dayGoalCount, dayPerf, heatLevel, isRest, perfOver, shownDayPerf, streak,
   sumActivity, sumOutcome, type Ledger,
 } from "@/lib/domain/performance";
 import { monthDates, prevDates, spanDates } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
-import { currentTaskList, targetOf, tasksOn } from "@/lib/domain/tasks";
 import { TILES, tileSpans, type KpiId, type TileId } from "@/lib/dashboard/tiles";
 import { PLANS } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
@@ -26,7 +26,8 @@ import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import type { StoreSnapshot } from "@/lib/store/local";
 import { usePrefs } from "@/lib/store/prefs";
 import { selectDay } from "@/lib/store/selected-day";
-import { LineChart, MonthCalendar, Radar, Ring, RingWithValue, TargetBars, YearHeatmap } from "../charts";
+import { LineChart, MonthCalendar, Ring, RingWithValue, TargetBars, YearHeatmap } from "../charts";
+import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, CountText, Empty, Kpi, Modal, ProgressRow, Trend } from "../ui";
 import { DashboardCustomizer } from "../settings/sections";
@@ -438,23 +439,18 @@ function TargetsTile({ ctx }: { ctx: Ctx }) {
 
 function RadarTile({ ctx }: { ctx: Ctx }) {
   const { L, today, span, s } = ctx;
-  const now = parseDate(today);
-  const goal = s.state.data.goals[monthKey(now.getFullYear(), now.getMonth())];
+  const axes = profile(L, span.cmp.cur, span.cmp.prev, today, s.state.data.goals);
   return (
     <Card title="Leistungsbereiche" sub={`Bis heute, ${span.vs.long}`} className="tile">
       <div className="cb">
-        <Radar
-          axes={[...CATEGORY_ORDER.map((k) => CATEGORIES[k].name), "Output"]}
-          series={[
-            { label: "Vorzeitraum", vals: areaValues(L, span.cmp.prev, today, outputPerf(L.days, span.cmp.prev, goal)), color: "var(--faint)", fill: 0.05, dash: "4 4" },
-            { label: "Zeitraum", vals: areaValues(L, span.cmp.cur, today, outputPerf(L.days, span.cmp.cur, goal)), color: "var(--s2)", fill: 0.18 },
-          ]}
-        />
+        <ProfileRadar axes={axes} />
       </div>
-      <div className="lgd">
-        <span><i style={{ background: "var(--s2)" }} />Zeitraum</span>
-        <span><i style={{ background: "var(--faint)" }} />Vorzeitraum</span>
-      </div>
+      {profileState(axes) === "ok" && (
+        <div className="lgd">
+          <span><i style={{ background: "var(--s2)" }} />Zeitraum</span>
+          <span><i className="ln-dash" />Vorzeitraum</span>
+        </div>
+      )}
     </Card>
   );
 }
@@ -524,23 +520,3 @@ function AreaRow({ label, value, gold }: { label: string; value: number | null; 
   return <ProgressRow label={label} value={value == null ? null : Math.round(value * 100)} goal={100} format={(v) => `${v} %`} className={gold ? "gold" : ""} />;
 }
 
-/** Soll über alle vergangenen Arbeitstage, je Tag mit der damals gültigen Fassung der Aufgabe. */
-function targetRows(L: Ledger, dates: DateStr[], today: DateStr) {
-  return currentTaskList(L.versions, today)
-    .filter((t) => !t.archived)
-    .map((t) => {
-      let actual = 0;
-      let target = 0;
-      for (const d of dates) {
-        actual += countOf(L.days, d, t.id);
-        if (d > today || isRest(L.days, d)) continue;
-        const then = tasksOn(L.versions, d).find((x) => x.id === t.id);
-        if (then) target += targetOf(then);
-      }
-      return { name: t.name, actual, target };
-    });
-}
-
-function areaValues(L: Ledger, dates: DateStr[], today: DateStr, output: number | null): (number | null)[] {
-  return [...CATEGORY_ORDER.map((k) => perfOver(L, dates, today, (t) => t.category === k)?.pct ?? 0), output ?? 0];
-}

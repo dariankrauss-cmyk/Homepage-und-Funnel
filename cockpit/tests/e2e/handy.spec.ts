@@ -61,7 +61,7 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
   for (const [name, url, title] of [
     ["Tagesplanung", "/cockpit/tag", "Tagesplanung"],
     ["NPL", "/cockpit/npl", "Namensliste (NPL)"],
-    ["Auswertung", "/cockpit/auswertung", "Auswertung"],
+    ["Analyse", "/cockpit/auswertung", "Analyse"],
     ["Dashboard", "/cockpit", "Dashboard"],
   ]) {
     await nav.getByRole("link", { name, exact: true }).click();

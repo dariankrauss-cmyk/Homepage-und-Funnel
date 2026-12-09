@@ -22,13 +22,13 @@ zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
 
 | Schicht | Ordner | Inhalt |
 | --- | --- | --- |
-| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Kontakte, Scores, Prognose, Zielrechner, Drill-down, Berichte, Vorlagen, Erfolge |
+| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Kontakte, Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
 | Tarife | `src/lib/plans` | `config.ts` (Tarife, Funktionen, Grenzen, Preise), `entitlements.ts` (`getEntitlements`, `hasFeature`, `getPlanLimit`, `canCreateResource`, `getUpgradePlan`, `limitState`), `history.ts` (Verlaufsgrenze), `client.ts` (Freischaltung im Browser), `token.ts` (Signatur) |
 | Speicher | `src/lib/store` | Gerätespeicher `cockpit-v1`, Zeitstempel je Datensatz, Warteschlange, Einstellungen (`prefs`, `look`, `brand`) |
 | Darstellung | `src/lib/design` | Farbwelten, eigene Akzentfarbe, Hell/Dunkel/System, Schriftgröße, Dichte, Branding |
 | Konto | `src/lib/account` | Anmeldung (Supabase Auth), Aufrufe an `/api` |
 | Verschlüsselung | `src/lib/crypto` | Tresor (Weg B) für Kontakte, Notizen, Rückblicke |
-| Oberfläche | `src/components` | Seiten (`pages/`), Gating-Bausteine (`plan/Gate.tsx`), Testmodus (`plan/TestTools.tsx`), Zielrechner und Prognose (`goals/`), Einstellungen (`settings/`), Diagramme, Befehlspalette, Einrichtung |
+| Oberfläche | `src/components` | Seiten (`pages/`), Gating-Bausteine (`plan/Gate.tsx`), Testmodus (`plan/TestTools.tsx`), Zielrechner und Prognose (`goals/`), Leistungsprofil (`analysis/`), Einstellungen (`settings/`), Diagramme (`charts.tsx`, mit Maus, Finger und Pfeiltasten bedienbar), Befehlspalette, Einrichtung |
 | Routen | `src/app/cockpit/*` | je Seite eine dünne `page.tsx`, statisch exportiert |
 | Server | `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung |
 | Datenbank | `supabase/migrations` | Schema, Row Level Security, Tarifgrenzen als Trigger, Verwaltungsfunktionen |
@@ -195,6 +195,10 @@ Alle Formeln stehen auch in der Oberfläche bei der jeweiligen Zahl.
 | Prognose | bisheriges Monatsergebnis ÷ vergangene Tage × Tage im Monat; Zieltag = Ziel ÷ Tagesrate | nur für gesetzte Monatsziele |
 | Nötig pro Tag | offener Rest ÷ restliche Tage des Monats nach heute (am Monatsletzten der ganze Rest); angezeigt auf eine Nachkommastelle **aufgerundet** (Umsatz auf ganze Euro), damit das angezeigte Tempo wirklich reicht (`fmtPerDay`) | nur für gesetzte Monatsziele |
 | Zielrechner | Umsatzziel ÷ Umsatz je Mandant = Mandanten; ÷ Abschlussquote = Termine; ÷ Terminquote = Gespräche; ÷ Gesprächsquote = Kontaktversuche; je Schritt aufgerundet; ÷ Arbeitstage | Startwerte, als solche markiert |
+| Verlauf | Kennzahl je Tag; gestrichelt der Vorzeitraum Tag für Tag an gleicher Stelle (3. Tag gegen 3. Tag); oben die Summe bis heute gegen den Vorzeitraum bis zum gleichen Tag, bei der Tagesleistung der Durchschnitt der Arbeitstage | leer für künftige Tage und vor dem ersten Eintrag |
+| Soll und Ist | Ist = Summe der Zähler bis heute; Soll = Tagessoll der am Tag gültigen Fassung über vergangene Arbeitstage ab dem ersten Eintrag; Ruhetage zählen nicht | Hinweis ohne Aufgaben |
+| Leistungsprofil | je Kategorie die Erfüllung wie die Tagesleistung, nur mit ihren Aufgaben; Output = je Monatsziel Ist ÷ anteiliges Soll (Ziel ÷ Tage im Monat je Tag ab dem ersten Eintrag), höchstens 100 %, gemittelt | Bereich fehlt ohne Aufgaben oder Ziele; Netz ab 3 Bereichen |
+| Umsatzentwicklung | Umsatz je Kalendermonat, 12 Monate, laufender Monat bis heute; seit Jahresbeginn gegen das Vorjahr bis zum gleichen Tag; Jahresziel = Summe der Umsatz-Monatsziele des Jahres; Durchschnitt nur aus vollen Monaten; Umsatz je Mandant = Umsatz ÷ neue Mandanten | Monate vor dem ersten Eintrag oder der Verlaufsgrenze leer; fehlendes Vorjahr mit Grund |
 | Kanal-Erfolg | Termine ÷ Kontaktversuche × 100 je Kanal, letzte 90 Tage | ab 10 Versuchen je Kanal |
 | Konversion | Anteil an der Stufe davor und am Start; Engpass = kleinste Quote mit mindestens 5 Kontakten auf der Stufe davor | „–“ ohne Kontakte |
 

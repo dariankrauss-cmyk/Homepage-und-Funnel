@@ -326,7 +326,7 @@ test("Tarifseite: Preise inklusive Umsatzsteuer, gewünschter Tarif vorn, Wechse
   await expect(page.getByText("Testmodus: PLUS wird jetzt simuliert. Es wurde nichts bezahlt.")).toBeVisible();
   await expect(plan("PLUS")).toContainText("Dein Tarif");
   await expect(plan("FREE")).toContainText(
-    "Danach nicht mehr enthalten: Erweitertes Dashboard, Dashboard anpassen, Erweiterte Auswertung, Kanban-Ansicht und 4 weitere. Deine Daten bleiben erhalten.",
+    "Danach nicht mehr enthalten: Erweitertes Dashboard, Dashboard anpassen, Erweiterte Analyse, Kanban-Ansicht und 4 weitere. Deine Daten bleiben erhalten.",
   );
   // Noch nicht gebaut: angekündigt, nicht als enthalten verkauft
   await expect(plan("PLUS").locator(".plan-f li.soon")).toHaveText("Geräteabgleich · in Vorbereitung");

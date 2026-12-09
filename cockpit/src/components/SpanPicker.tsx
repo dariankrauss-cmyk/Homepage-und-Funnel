@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { fmtShort, type DateStr } from "@/lib/domain/dates";
-import { comparableDates, COMPARE, spanDates, spanLabel, SPANS } from "@/lib/domain/periods";
+import { comparableDates, COMPARE, prevSpanDates, spanDates, spanLabel, SPANS } from "@/lib/domain/periods";
 import { useAccess } from "@/lib/plans/client";
 import { PLANS } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature, limitState } from "@/lib/plans/entitlements";
@@ -10,7 +10,7 @@ import { clampDates, historyFrom } from "@/lib/plans/history";
 import { setSpanState, useSpanState } from "@/lib/store/span";
 import { LOCK_ICON, upgradeHref } from "./plan/Gate";
 
-/** Der frei gewählte Zeitraum gehört zur erweiterten Auswertung. */
+/** Der frei gewählte Zeitraum gehört zur erweiterten Analyse. */
 const CUSTOM_FEATURE = "analytics.advanced";
 
 /** Gewählter Zeitraum mit allem, was die Seiten daraus brauchen. */
@@ -30,6 +30,11 @@ export function useSpan(today: DateStr) {
     span,
     range,
     dates,
+    /** Ganzer Zeitraum und ganzer Vorzeitraum, ungekürzt: zum Ausrichten Tag für Tag (seriesWithPrev) */
+    all,
+    prevAll: prevSpanDates(span, today, range),
+    /** Verlaufsgrenze des Tarifs, null ohne Grenze */
+    from,
     /** Zeitraum bis heute und Vorzeitraum auf gleichem Stand, für faire Trends. */
     cmp: { cur: clampDates(cmp.cur, from), prev: clampDates(cmp.prev, from) },
     vs: COMPARE[span],

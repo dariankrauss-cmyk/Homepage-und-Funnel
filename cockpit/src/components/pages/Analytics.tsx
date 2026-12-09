@@ -1,20 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
-import { daysBetween, fmtLong, fmtShort, parseDate, type DateStr } from "@/lib/domain/dates";
+import { Fragment, useState, type ReactNode } from "react";
+import { daysBetween, fmtLong, fmtShort, parseDate, weekdayShort, type DateStr } from "@/lib/domain/dates";
+import {
+  OUTPUT_DEF, profile, revenueTrend, SERIES_IDS, SERIES_METRICS, seriesTotals, seriesWithPrev, targetRows,
+  type ProfileAxis, type SeriesMetric,
+} from "@/lib/domain/analysis";
 import { activityHeat, drill, DRILL_METRICS, fmtDrill, type DrillMetric } from "@/lib/domain/drill";
 import { eur, num, num1, pct } from "@/lib/domain/format";
 import { channelSuccess } from "@/lib/domain/intelligence";
-import { appointmentTotal, isRest, outcomeOf, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
-import { BOTTLENECK_MIN, funnel, quotas, stageConversion, type FunnelStep, type Quota } from "@/lib/domain/quotas";
+import { isRest, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
+import { BOTTLENECK_MIN, funnel, quotas, stageConversion, type FunnelStep, type Goals, type Quota } from "@/lib/domain/quotas";
 import type { Contact } from "@/lib/domain/contacts";
 import { useAccess } from "@/lib/plans/client";
 import { historyFrom } from "@/lib/plans/history";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
-import { LineChart, MonthCalendar, YearHeatmap } from "../charts";
+import { BarChart, LineChart, MonthCalendar, TargetBars, YearHeatmap } from "../charts";
+import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
 import { Locked } from "../plan/Gate";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, Empty, Kpi, Trend } from "../ui";
@@ -36,7 +41,9 @@ export default function Analytics() {
 }
 
 function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
-  const { dates, cmp, vs } = useSpan(today);
+  const sp = useSpan(today);
+  const { dates, cmp, vs } = sp;
+  const goals = s.state.data.goals;
   const L = ledgerOf(s);
   const contacts = s.state.data.contacts;
   const q = quotas(L.days, contacts, dates);
@@ -101,30 +108,19 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
         />
       </div>
 
-      <Card title="Termine und Umsatz im Verlauf" className="mt">
-        <div className="cb">
-          <LineChart
-            label="Termine im Verlauf" area color="var(--s2)"
-            fmtY={(v) => num(Math.round(v))} fmtTip={(v) => count(v, "Termin", "Termine")}
-            points={dates.map((d) => ({ k: fmtShort(d), v: d > today ? null : appointmentTotal(outcomeOf(L.days, d)) }))}
-          />
-          {dates.some((d) => d <= today && outcomeOf(L.days, d).revenue > 0) && (
-            <>
-              <div className="tiny muted" style={{ marginTop: 10 }}>Umsatz</div>
-              <LineChart
-                label="Umsatz im Verlauf" area color="var(--s1)" height={180}
-                fmtY={(v) => `${num(Math.round(v))} €`} fmtTip={eur}
-                points={dates.map((d) => ({ k: fmtShort(d), v: d > today ? null : outcomeOf(L.days, d).revenue }))}
-              />
-            </>
-          )}
-        </div>
-      </Card>
+      <TrendCard L={L} sp={sp} today={today} />
 
-      {/* PLUS: ein gemeinsamer, ruhiger Hinweis statt drei gesperrter Karten. */}
+      <div className="ana-pair mt">
+        <TargetCard L={L} dates={dates} today={today} />
+        <ProfileCard axes={profile(L, cmp.cur, cmp.prev, today, goals)} vs={vs} />
+      </div>
+
+      {/* PLUS: ein gemeinsamer, ruhiger Hinweis statt einzelner gesperrter Karten. */}
       <div className="mt">
-        <Locked feature="analytics.advanced" title="Erweiterte Auswertung" preview={<FunnelDemo />}>
-          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card">
+        <Locked feature="analytics.advanced" title="Erweiterte Analyse" preview={<FunnelDemo />}>
+          <RevenueCard L={L} goals={goals} today={today} from={sp.from} />
+
+          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card mt">
             <DrillDown L={L} dates={dates} today={today} openDay={openDay} />
           </Card>
 
@@ -139,11 +135,237 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
       </div>
 
       <div className="mt">
-        <Locked feature="analytics.premium" title="Premium-Auswertung" preview={<ConversionDemo />}>
+        <Locked feature="analytics.premium" title="Premium-Analyse" preview={<ConversionDemo />}>
           <PremiumAnalytics L={L} contacts={contacts} today={today} openDay={openDay} />
         </Locked>
       </div>
     </>
+  );
+}
+
+/** Eine Veränderung in Prozent gibt es nur gegen einen Vergleichswert über 0; sonst steht sie gar nicht da. */
+const comparable = (cur: number | null, prev: number | null) => cur != null && prev != null && prev !== 0;
+
+/** Zählwörter für Hinweise: 1 Termin, 2 Termine. */
+const COUNT_WORDS: Record<Exclude<SeriesMetric, "performance" | "revenue">, [string, string]> = {
+  activity: ["Kontaktversuch", "Kontaktversuche"],
+  appointments: ["Termin", "Termine"],
+  clients: ["Mandant", "Mandanten"],
+  partners: ["Vertriebspartner", "Vertriebspartner"],
+};
+const fmtMetric = (m: SeriesMetric, v: number): string =>
+  m === "performance" ? pct(v) : m === "revenue" ? eur(v) : count(Math.round(v), ...COUNT_WORDS[m]);
+
+/** Kennzahl je Tag, wählbar, mit dem Vorzeitraum gestrichelt daneben. */
+function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>; today: DateStr }) {
+  const [metric, setMetric] = useState<SeriesMetric>("appointments");
+  const [showPrev, setShowPrev] = useState(true);
+  const pts = seriesWithPrev(L, sp.all, sp.prevAll, metric, today, sp.from);
+  const totals = seriesTotals(L, sp.cmp.cur, sp.cmp.prev, metric, today);
+  const m = SERIES_METRICS[metric];
+  const prevName = sp.vs.prev;
+  const f = (v: number) => fmtMetric(metric, v);
+  const tip = (i: number) => {
+    const p = pts[i];
+    const cur = `${weekdayShort(p.date)} ${fmtShort(p.date)}: ${p.v == null ? "keine Daten" : f(p.v)}`;
+    return showPrev && p.prevDate ? `${cur} · ${prevName} (${fmtShort(p.prevDate)}): ${p.prev == null ? "keine Daten" : f(p.prev)}` : cur;
+  };
+  return (
+    <Card title="Verlauf" sub={`${m.label} je Tag · ${sp.label}`} className="mt" id="verlauf">
+      <div className="cb">
+        <div className="ana-top">
+          <div className="seg" role="group" aria-label="Kennzahl im Verlauf">
+            {SERIES_IDS.map((id) => (
+              <button key={id} type="button" aria-pressed={metric === id} onClick={() => setMetric(id)}>{SERIES_METRICS[id].label}</button>
+            ))}
+          </div>
+          <label className="ck">
+            <input type="checkbox" checked={showPrev} onChange={(e) => setShowPrev(e.target.checked)} />
+            {prevName} gestrichelt
+          </label>
+        </div>
+        <p className="ana-line" role="status">
+          <b>{totals.cur == null ? "–" : f(totals.cur)}</b>
+          {totals.kind === "avg" ? " im Durchschnitt bis heute " : " bis heute "}
+          {comparable(totals.cur, totals.prev) && <Trend cur={totals.cur} prev={totals.prev} />}
+          <span className="ana-vs">{prevName} bis zum gleichen Tag: {totals.prev == null ? "–" : f(totals.prev)}</span>
+        </p>
+        <LineChart
+          label={`${m.label} im Verlauf`} area
+          color={metric === "revenue" ? "var(--s1)" : "var(--s2)"}
+          max={metric === "performance" ? 1 : undefined}
+          fmtY={metric === "performance" ? undefined : metric === "revenue" ? (v) => `${num(Math.round(v))} €` : (v) => num(Math.round(v))}
+          fmtTip={f}
+          points={pts.map((p) => ({ k: fmtShort(p.date), v: p.v }))}
+          compare={showPrev ? pts.map((p) => p.prev) : undefined}
+          tip={tip}
+        />
+        <details className="ana-how">
+          <summary className="mini">So wird gerechnet</summary>
+          <p className="mini muted">
+            {m.def} Oben steht {totals.kind === "avg" ? "der Durchschnitt der Arbeitstage" : "die Summe"} im Zeitraum bis heute, daneben
+            {" "}{prevName} bis zum gleichen Tag. Gestrichelt: {prevName}, Tag für Tag an gleicher Stelle (der 3. Tag gegen den 3. Tag).
+            Künftige Tage und Tage vor deinem ersten Eintrag bleiben leer, statt als 0 zu zählen.
+          </p>
+        </details>
+      </div>
+    </Card>
+  );
+}
+
+/** Soll gegen Ist je Aufgabe im Zeitraum. */
+function TargetCard({ L, dates, today }: { L: Ledger; dates: DateStr[]; today: DateStr }) {
+  const rows = targetRows(L, dates, today);
+  const counted = rows.filter((r) => r.target > 0);
+  const met = counted.filter((r) => r.actual >= r.target).length;
+  return (
+    <Card title="Soll und Ist" sub="Je Aufgabe im Zeitraum bis heute" id="soll-ist">
+      <div className="cb">
+        {counted.length > 0 && (
+          <p className="ana-line"><b>{num(met)} von {num(counted.length)}</b> {counted.length === 1 ? "Aufgabe" : "Aufgaben"} im Soll</p>
+        )}
+        <TargetBars rows={rows} />
+        <details className="ana-how">
+          <summary className="mini">So wird gerechnet</summary>
+          <p className="mini muted">
+            Ist: Summe deiner Zähler im Zeitraum bis heute. Soll: Tagessoll der Aufgabe an jedem Arbeitstag, mit der Fassung, die an dem Tag
+            galt. Ruhetage und Tage vor deinem ersten Eintrag zählen nicht. Aufgaben, die einmal am Tag zählen, haben das Soll 1.
+          </p>
+        </details>
+      </div>
+    </Card>
+  );
+}
+
+/** Kategorien und Output als Netz, mit den Zahlen dazu. */
+function ProfileCard({ axes, vs }: { axes: ProfileAxis[]; vs: { long: string; prev: string } }) {
+  return (
+    <Card title="Leistungsprofil" sub={vs.long} id="profil">
+      <div className="cb">
+        <ProfileRadar axes={axes} label="Leistungsprofil im Vergleich" />
+        {profileState(axes) === "ok" && (
+          <div className="lgd ana-lgd">
+            <span><i style={{ background: "var(--s2)" }} />Zeitraum</span>
+            <span><i className="ln-dash" />{vs.prev}</span>
+          </div>
+        )}
+        <div className="scroll">
+          <table className="ana-tab">
+            <thead>
+              <tr><th>Bereich</th><th className="num">Zeitraum</th><th className="num">{vs.prev}</th></tr>
+            </thead>
+            <tbody>
+              {axes.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.label}<small>{a.basis}</small></td>
+                  <td className="num">{pct(a.cur)}</td>
+                  <td className="num">{pct(a.prev)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <details className="ana-how">
+          <summary className="mini">So wird gerechnet</summary>
+          <p className="mini muted">
+            Je Kategorie der durchschnittliche Erfüllungsgrad ihrer Aufgaben an Arbeitstagen, wie die Tagesleistung, nur mit diesen Aufgaben.
+            {" "}{OUTPUT_DEF} Bereiche ohne Aufgaben und ohne Monatsziele fehlen im Netz, statt als 0 % zu erscheinen.
+          </p>
+        </details>
+      </div>
+    </Card>
+  );
+}
+
+/** Eine Kennzahl mit Grundlage, für die Umsatzentwicklung. */
+function Stat({ label, value, basis, trend }: { label: string; value: string; basis: string; trend?: ReactNode }) {
+  return (
+    <div className="ana-stat">
+      <span className="ana-l">{label}</span>
+      <span className="ana-v">{value}{trend}</span>
+      <small>{basis}</small>
+    </div>
+  );
+}
+
+/** Umsatz je Monat mit Zielmarken und Kennzahlen dazu (PLUS). */
+function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today: DateStr; from: DateStr | null }) {
+  const r = revenueTrend(L, goals, today, from);
+  const y = parseDate(today).getFullYear();
+  const { ytd, yearGoal, avgMonth, perClient, best } = r;
+  // Legende und Monatswerte erst, wenn ein Monat im sichtbaren Verlauf liegt.
+  const seen = r.months.some((mo) => mo.revenue != null);
+  return (
+    <Card title="Umsatzentwicklung" sub="Letzte 12 Monate, eine Säule je Monat" id="umsatz">
+      <div className="cb">
+        <div className="ana-stats">
+          <Stat
+            label={ytd.from > `${y}-01-01` ? `Seit ${fmtShort(ytd.from)}` : "Seit Jahresbeginn"} value={eur(ytd.revenue)}
+            trend={comparable(ytd.revenue, ytd.prev) ? <Trend cur={ytd.revenue} prev={ytd.prev} /> : undefined}
+            basis={ytd.prev != null
+              ? `Vorjahr bis ${fmtShort(ytd.prevTo)}: ${eur(ytd.prev)}${ytd.prevSince ? `, erfasst erst ab ${fmtShort(ytd.prevSince)}` : ""}`
+              : ytd.prevMissing ?? ""}
+          />
+          <Stat
+            label={`Jahresziel ${y}`} value={yearGoal ? pct(ytd.revenue / yearGoal.goal) : "–"}
+            basis={yearGoal
+              ? `${eur(ytd.revenue)} von ${eur(yearGoal.goal)}, Summe aus ${yearGoal.months} ${yearGoal.months === 1 ? "Monatsziel" : "Monatszielen"}`
+              : "Kein Umsatzziel gesetzt. Monatsziele setzt du unter Ziele."}
+          />
+          <Stat
+            label="Ø je voller Monat" value={avgMonth.v == null ? "–" : eur(avgMonth.v)}
+            basis={avgMonth.v == null ? "Noch kein voller Monat erfasst." : `aus ${count(avgMonth.months, "vollen Monat", "vollen Monaten")}`}
+          />
+          <Stat
+            label="Umsatz je Mandant" value={perClient.v == null ? "–" : eur(perClient.v)}
+            basis={perClient.v == null ? "Noch keine Mandanten in diesen Monaten." : `${eur(perClient.revenue)} aus ${count(perClient.clients, "Mandant", "Mandanten")}`}
+          />
+          <Stat label="Bester Monat" value={best ? eur(best.revenue ?? 0) : "–"} basis={best ? best.label : "Noch kein Umsatz erfasst."} />
+        </div>
+        <BarChart
+          label="Umsatz je Monat" fmtY={(v) => `${num(Math.round(v))} €`}
+          bars={r.months.map((mo) => ({
+            k: mo.short, v: mo.revenue, target: mo.goal, partial: mo.partial,
+            tip: `${mo.label}${mo.partial ? " bis heute" : ""}: ${mo.revenue == null ? "keine Einträge" : eur(mo.revenue)}`
+              + `${mo.goal ? ` · Ziel ${eur(mo.goal)}` : ""}${mo.since ? ` · erfasst ab ${fmtShort(mo.since)}` : ""}`,
+          }))}
+        />
+        {seen && (
+          <div className="lgd ana-lgd">
+            <span><i style={{ background: "var(--s1)" }} />Umsatz</span>
+            <span><i className="sw-part" />laufender Monat</span>
+            <span><i className="ln-goal" />Monatsziel</span>
+          </div>
+        )}
+        {seen && <details className="ana-how">
+          <summary className="mini">Monatswerte</summary>
+          <div className="scroll">
+            <table className="ana-tab">
+              <thead><tr><th>Monat</th><th className="num">Umsatz</th><th className="num">Ziel</th><th className="num">Mandanten</th></tr></thead>
+              <tbody>
+                {r.months.map((mo) => (
+                  <tr key={mo.key}>
+                    <td>{mo.label}{mo.partial && <small>bis heute</small>}{mo.since && <small>erfasst ab {fmtShort(mo.since)}</small>}</td>
+                    <td className="num">{mo.revenue == null ? "–" : eur(mo.revenue)}</td>
+                    <td className="num">{mo.goal ? eur(mo.goal) : "–"}</td>
+                    <td className="num">{mo.revenue == null ? "–" : num(mo.clients)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>}
+        <details className="ana-how">
+          <summary className="mini">So wird gerechnet</summary>
+          <p className="mini muted">
+            Umsatz und Mandanten laut Tageseintrag, je Kalendermonat; der laufende Monat bis heute. Seit Jahresbeginn steht gegen das Vorjahr bis
+            zum gleichen Tag. Jahresziel: Summe deiner Umsatz-Monatsziele dieses Jahres. Durchschnitt: nur volle Monate, ohne den laufenden und ohne
+            angeschnittene. Umsatz je Mandant: Umsatz der gezeigten Monate geteilt durch die neuen Mandanten darin. Monate vor deinem ersten
+            Eintrag bleiben leer.
+          </p>
+        </details>
+      </div>
+    </Card>
   );
 }
 
@@ -265,7 +487,7 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
             <p className="tiny muted" style={{ margin: "10px 0 0" }}>
               {bottleneck != null
                 ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
-                : `Einen Engpass nennt die Auswertung, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
+                : `Einen Engpass nennt die Analyse, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
               Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.
             </p>
           </div>
