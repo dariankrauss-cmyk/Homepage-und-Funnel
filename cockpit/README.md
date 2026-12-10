@@ -21,6 +21,7 @@ und steht nur in `src/lib/brand.ts`.
 | Analyse: Quoten mit Zähler und Nenner, Verlauf mit Vorzeitraum, Soll und Ist, Leistungsprofil, Umsatzentwicklung, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
 | Scores, Rekorde, Vergleiche, Prognose, Zielrechner entlang der Leistungskette mit Hebeln und gekennzeichneten Annahmen (eigene Daten, eigene Eingabe oder Startwert) | fertig |
 | Tagesbriefing, Wochen- und Monatsberichte (PDF über Drucken, CSV), Erfolge | fertig |
+| Konto: persönliches Profil, nur für die Person selbst. Visitenkarte und Bereiche (Kontaktdaten, Beruf und Karriere, Zulassungen mit § 34c bis 34i GewO, Online-Profile, Ziele und Motivation, Persönliches, private Notizen), die jede Person ein- und ausblendet und sortiert; ausgeblendete Bereiche behalten ihre Angaben; Vorschlag je Vorlage; im Export und in der Sicherung | fertig und getestet, Daten auf diesem Gerät |
 | Gestaltung: Standardfarben Schwarz #0B0D10, Gold #C5A059, Türkis #20B5A5, Weiß #F5F5F5 (Farbwelt „Signature“), 8 weitere Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
 | Tarife FREE, PLUS, PREMIUM (TEAM, ENTERPRISE vorbereitet), Freischaltung, Grenzen, Downgrade ohne Datenverlust | fertig und getestet |
 | Server (`worker/`): Konto, Stripe Checkout und Portal, Webhook, Verwaltung mit Protokoll | fertig und getestet, noch ohne Schlüssel |

@@ -164,7 +164,7 @@ a { color: var(--teal-ink) }
 .btn.sm { padding: 5px 10px; font-size: calc(12.5px * var(--fs)); border-radius: 8px }
 .icb { background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; color: var(--faint); padding: 4px 7px; line-height: 1 }
 .icb:hover { color: var(--crit); border-color: var(--line); background: var(--sf2) }
-input[type=text], input[type=number], input[type=date], input[type=month], input[type=email], input[type=password], input[type=search], select, textarea {
+input[type=text], input[type=number], input[type=date], input[type=month], input[type=email], input[type=tel], input[type=url], input[type=password], input[type=search], select, textarea {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--rs); padding: 7px 10px; width: 100%; min-width: 0;
   transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
 }
@@ -1089,7 +1089,7 @@ button.wyear-t:hover { box-shadow: inset 0 0 0 1px var(--faint) }
   .sheet-nav .nv { padding: 12px }
   .btn { padding: 11px 16px; min-height: 44px; min-width: 44px }
   .btn.sm { padding: 8px 13px; min-height: 44px; min-width: 44px }
-  input[type=text], input[type=number], input[type=date], input[type=month], input[type=email], input[type=password], input[type=search], select { min-height: 44px }
+  input[type=text], input[type=number], input[type=date], input[type=month], input[type=email], input[type=tel], input[type=url], input[type=password], input[type=search], select { min-height: 44px }
   .linkbtn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center }
   .mcal-g { gap: 3px; margin: 0 -6px }
   .wcal-g { gap: 3px; margin: 0 -6px }
@@ -1304,6 +1304,61 @@ td.qa { white-space: nowrap; text-align: right; padding-top: 3px; padding-bottom
   .lc-empty a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px }
 }
 .mb { margin-bottom: calc(14px * var(--d)) }
+
+/* ---------- Konto: persönliches Profil mit Bereichen (Widgets) ---------- */
+.pf { display: grid; gap: calc(14px * var(--d)) }
+.pf-id { background: linear-gradient(135deg, var(--gold-soft), var(--surface) 62%) }
+.pf-id-main { display: flex; gap: 16px; align-items: center; padding: calc(18px * var(--d)) 18px }
+.pf-avatar {
+  flex: 0 0 auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); border: 2px solid var(--gold); color: var(--gold-ink);
+  font-family: var(--disp); font-weight: 800; font-size: calc(22px * var(--fs)); letter-spacing: .02em
+}
+.pf-id-t { min-width: 0 }
+.pf-id-t h2 { font-size: calc(22px * var(--fs)); line-height: 1.2; overflow-wrap: anywhere }
+.pf-role { margin: 3px 0 0; color: var(--ink2); overflow-wrap: anywhere }
+.pf-private { display: inline-flex; gap: 6px; align-items: center; margin: 6px 0 0; font-size: calc(12px * var(--fs)); color: var(--muted) }
+.pf-id-act { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
+.pf-id-form { border-top: 1px solid var(--line2) }
+.pf-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px }
+.pf-form > .wide, .pf-form > .fl { grid-column: 1 / -1 }
+.pf-form .fl { margin: 0 }
+.pf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14px * var(--d)); align-items: start }
+.pf-grid > .card + .card { margin-top: 0 }
+.pf-w .ch { flex-wrap: nowrap }
+.pf-w .ch h2 { min-width: 0; overflow-wrap: anywhere }
+.pf-w .ch .sub { flex: 0 0 auto; white-space: nowrap }
+.pf-w-act { display: flex; gap: 4px; align-items: center; margin-left: auto; flex: 0 0 auto }
+.pf-w.editing { border-color: var(--teal) }
+.pf-hide { color: var(--muted) }
+dl.pf-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0 }
+dl.pf-dl > div.wide { grid-column: 1 / -1 }
+dl.pf-dl dt { font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700 }
+dl.pf-dl dd { margin: 3px 0 0; overflow-wrap: anywhere }
+.pf-text { white-space: pre-wrap }
+.pf-empty, .pf-none { margin: 0; color: var(--muted) }
+ul.pf-permits { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0 }
+.pf-pw { font-weight: 500; opacity: .85 }
+.pf-permit-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; text-transform: none; letter-spacing: 0 }
+.pf-permit-pick .chip { box-shadow: none; font-weight: 600 }
+.pf-permit-pick .chip[aria-pressed=true] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal-ink) }
+.pf-note { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; padding: 8px 12px; border-radius: var(--rs); background: var(--sf2); border: 1px solid var(--line); font-size: calc(13px * var(--fs)) }
+.pf-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.pf-add-l { font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700; margin-right: 4px }
+.pf-add .chip { box-shadow: none }
+.pf-add-n { color: var(--muted); font-weight: 500 }
+@media (pointer: coarse) {
+  dl.pf-dl dd a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; max-width: 100% }
+}
+@media (max-width: 860px) {
+  .pf-grid { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 640px) {
+  .pf-id-main { flex-wrap: wrap }
+  .pf-id-act { width: 100%; margin-left: 0; justify-content: stretch }
+  .pf-id-act .btn { flex: 1 1 0 }
+  .pf-form, dl.pf-dl { grid-template-columns: minmax(0, 1fr) }
+}
 
 /* ---------- Druck (Berichte als PDF) ---------- */
 @media print {

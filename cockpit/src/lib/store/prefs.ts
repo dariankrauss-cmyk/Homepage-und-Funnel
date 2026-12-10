@@ -7,6 +7,7 @@
 import { normalizeTiles, KPI_IDS, type KpiId, type TileState } from "../dashboard/tiles";
 import { normalizeOverrides, type SimOverrides } from "../domain/intelligence";
 import { normalizeColumns, type NplColumn } from "../domain/npl";
+import { normalizeWidgets, suggestedWidgets, type WidgetState } from "../domain/profile";
 import type { TemplateId } from "../domain/templates";
 import { createSetting } from "./setting";
 
@@ -29,6 +30,11 @@ export interface Prefs {
   view: View;
   /** Gewählte Spalten der Namensliste (der Name steht immer vorn) */
   nplColumns: NplColumn[];
+  /**
+   * Bereiche des Profils (Seite Konto) in eigener Reihenfolge, ein- oder
+   * ausgeblendet. null: noch nicht angepasst, es gilt der Vorschlag zur Tätigkeit.
+   */
+  profileWidgets: WidgetState[] | null;
 }
 
 export type View = "compact" | "expert";
@@ -48,6 +54,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     sim: normalizeOverrides(o.sim),
     view: o.view === "expert" ? "expert" : "compact",
     nplColumns: normalizeColumns(o.nplColumns),
+    profileWidgets: normalizeWidgets(o.profileWidgets),
   };
 }
 
@@ -66,4 +73,12 @@ export const toggleView = () => setView(prefs.get().view === "expert" ? "compact
 
 export function toggleNplColumn(col: NplColumn) {
   prefs.set((p) => ({ ...p, nplColumns: normalizeColumns(p.nplColumns.includes(col) ? p.nplColumns.filter((c) => c !== col) : [...p.nplColumns, col]) }));
+}
+
+/** Bereiche des Profils, wie sie gerade gelten: eigene Anordnung oder der Vorschlag zur Tätigkeit. */
+export const profileWidgetsOf = (p: Prefs): WidgetState[] => p.profileWidgets ?? suggestedWidgets(p.template);
+
+/** Ändert die Bereiche des Profils; ab der ersten Änderung gilt die eigene Anordnung. */
+export function setProfileWidgets(fn: (list: WidgetState[]) => WidgetState[]) {
+  prefs.set((p) => ({ ...p, profileWidgets: fn(profileWidgetsOf(p)) }));
 }

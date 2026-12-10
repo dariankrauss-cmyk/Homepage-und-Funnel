@@ -201,6 +201,9 @@ export function TextField(props: {
   maxLength?: number;
   /** Leerer Text wird nicht übernommen, das Feld zeigt wieder den alten Wert. */
   required?: boolean;
+  /** Art der Eingabe für Tastatur und Autofill am Handy; Standard ist Text. */
+  type?: "text" | "email" | "tel" | "url";
+  autoComplete?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -222,8 +225,9 @@ export function TextField(props: {
     <label className="fl">
       {props.label}
       <input
-        type="text"
+        type={props.type ?? "text"}
         aria-label={props.label}
+        autoComplete={props.autoComplete}
         value={draft ?? props.value}
         placeholder={props.placeholder}
         maxLength={props.maxLength ?? 200}

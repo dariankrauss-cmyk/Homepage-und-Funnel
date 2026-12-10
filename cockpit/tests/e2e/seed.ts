@@ -16,6 +16,7 @@ export interface Seed {
   contacts?: ReturnType<typeof contact>[];
   goals?: Record<string, Record<string, number>>;
   reflections?: Record<string, string>;
+  profile?: Record<string, unknown>;
 }
 
 /** Öffnet path, legt Daten direkt im Gerätespeicher ab und lädt neu. */

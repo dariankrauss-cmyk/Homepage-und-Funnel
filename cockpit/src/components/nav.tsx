@@ -92,7 +92,7 @@ export const NAV: NavItem[] = [
     </>),
   },
   {
-    href: "/cockpit/konto", name: "Konto", title: "Konto", group: "account", terms: "anmelden login registrieren passwort profil konto löschen",
+    href: "/cockpit/konto", name: "Konto", title: "Konto", group: "account", terms: "anmelden login registrieren passwort profil persönliche daten kontaktdaten visitenkarte konto löschen",
     icon: I(<>
       <circle cx="9" cy="6.4" r="3" {...S} />
       <path d="M3.2 15.6c.6-2.8 3-4.4 5.8-4.4s5.2 1.6 5.8 4.4" {...S} />

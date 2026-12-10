@@ -14,6 +14,7 @@ import { PLANS } from "@/lib/plans/config";
 import { useAccess } from "@/lib/plans/client";
 import { exportBackup, wipeDevice } from "@/lib/store/local";
 import { PlanBadge } from "../plan/Gate";
+import { ProfileSection } from "../account/ProfileSection";
 import { useQueryParam } from "@/lib/url";
 import { legalHref } from "@/lib/legal";
 
@@ -37,7 +38,7 @@ function DeviceData() {
             type="button" className="btn sec"
             onClick={async () => {
               const r = await saveText(`cockpit-export-${todayStr()}.json`, exportBackup(), "application/json");
-              setMsg(r === "failed" ? { kind: "bad", text: "Export nicht möglich." } : { kind: "ok", text: r === "copied" ? "In der Vorschau kopiert statt gespeichert." : "Export gespeichert: alle Einträge, Kontakte, Ziele, Reflexionen und Einstellungen." });
+              setMsg(r === "failed" ? { kind: "bad", text: "Export nicht möglich." } : { kind: "ok", text: r === "copied" ? "In der Vorschau kopiert statt gespeichert." : "Export gespeichert: alle Einträge, Kontakte, Ziele, Reflexionen, dein Profil und Einstellungen." });
             }}
           >
             Alle Daten exportieren (JSON)
@@ -50,7 +51,7 @@ function DeviceData() {
       {confirm && (
         <Modal title="Alles auf diesem Gerät löschen?" onClose={() => { setConfirm(false); setWord(""); }} size="narrow">
           <div className="cb">
-            <p style={{ marginTop: 0 }}>Gelöscht werden alle Einträge, Kontakte, Ziele, Reflexionen und Einstellungen in diesem Browser. Das lässt sich nicht rückgängig machen. Exportiere vorher, wenn du etwas behalten willst.</p>
+            <p style={{ marginTop: 0 }}>Gelöscht werden alle Einträge, Kontakte, Ziele, Reflexionen, dein Profil und Einstellungen in diesem Browser. Das lässt sich nicht rückgängig machen. Exportiere vorher, wenn du etwas behalten willst.</p>
             <label className="fl">
               Zum Bestätigen LÖSCHEN eintippen
               <input type="text" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" />
@@ -182,7 +183,7 @@ function SignedIn() {
   };
   return (
     <>
-      <Card title="Profil" sub={sess.user.email}>
+      <Card title="Anmeldung" sub={sess.user.email}>
         <div className="cb auth">
           {!sess.user.confirmed && (
             <p className="form-msg bad">
@@ -264,7 +265,8 @@ export default function AccountPage() {
   if (!ACCOUNTS_ENABLED) {
     return (
       <>
-        <div className="notice" role="note">
+        <ProfileSection />
+        <div className="notice mt" role="note">
           <span aria-hidden="true">i</span>
           <span>
             <b>Konten sind in dieser Fassung noch nicht freigeschaltet.</b> Anmeldung, Geräteabgleich und Abo starten gemeinsam.
@@ -275,10 +277,16 @@ export default function AccountPage() {
       </>
     );
   }
+  // Angemeldet steht das eigene Profil oben; wer sich erst anmelden will, sieht zuerst das Formular.
+  const signedIn = !!sess && !sess.recovery;
   return (
-    <div className="acct">
-      {sess?.recovery ? <NewPassword onDone={() => session.set((x) => (x ? { ...x, recovery: false } : x))} /> : sess ? <SignedIn /> : <AuthForms next={next} />}
-      <div className="mt"><DeviceData /></div>
-    </div>
+    <>
+      {signedIn && <ProfileSection />}
+      <div className={`acct${signedIn ? " mt" : ""}`}>
+        {sess?.recovery ? <NewPassword onDone={() => session.set((x) => (x ? { ...x, recovery: false } : x))} /> : sess ? <SignedIn /> : <AuthForms next={next} />}
+      </div>
+      {!signedIn && <div className="mt"><ProfileSection /></div>}
+      <div className="acct mt"><DeviceData /></div>
+    </>
   );
 }

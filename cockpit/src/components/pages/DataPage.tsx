@@ -58,7 +58,7 @@ export default function DataPage() {
       }
       setStatus({
         kind: "ok",
-        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen${settings ? " und deine Einstellungen" : ""}.`,
+        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen${r.profile ? `, ${num(r.profile)} ${r.profile === 1 ? "Profilangabe" : "Profilangaben"}` : ""}${settings ? " und deine Einstellungen" : ""}.`,
       });
     } catch (e) {
       setStatus({ kind: "bad", text: e instanceof BackupError ? e.message : "Die Sicherung konnte nicht gelesen werden." });
@@ -110,7 +110,7 @@ export default function DataPage() {
         <Card title="Sicherung herunterladen">
           <div className="cb">
             <p className="tiny muted" style={{ marginTop: 0 }}>
-              Eine JSON-Datei mit allem: Aufgaben samt Fassungen, Tage, Kontakte, Ziele und Reflexionen. Du kannst sie
+              Eine JSON-Datei mit allem: Aufgaben samt Fassungen, Tage, Kontakte, Ziele, Reflexionen und dein Profil. Du kannst sie
               jederzeit hier wieder einlesen.
             </p>
             {PREVIEW ? (

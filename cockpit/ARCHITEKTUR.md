@@ -299,6 +299,17 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
   Kontakten, `sim` in den Einstellungen); unbekannte Werte werden verworfen,
   nicht übernommen.
 - Die Sicherung enthält Daten und Einstellungen (`SETTING_KEYS`).
+- Das persönliche Profil auf der Seite „Konto“ ist ein Datensatz `profile`
+  (`src/lib/domain/profile.ts`): nur bekannte Felder, Längengrenzen, gültige
+  Daten, Erlaubnisse aus einer festen Liste. Links entstehen nur für
+  `https`, `http`, `mailto` und `tel`. Für den Abgleich zählt das Profil als
+  ein Datensatz; eine eingelesene Sicherung ergänzt es Feld für Feld.
+- Welche Profil-Bereiche sichtbar sind und in welcher Reihenfolge, steht in
+  den Einstellungen (`prefs.profileWidgets`). Ohne eigene Wahl gilt der
+  Vorschlag der Vorlage. Ausblenden löscht nie Angaben.
+- Beim Geräteabgleich (M3) gehört das Profil wie Kontakte nur verschlüsselt
+  auf den Server. Eine Tabelle dafür gibt es noch nicht; `profiles` in der
+  Datenbank hält nur den Anzeigenamen des Kontos.
 
 ## Tests
 

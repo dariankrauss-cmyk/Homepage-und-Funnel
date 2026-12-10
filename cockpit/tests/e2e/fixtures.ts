@@ -46,6 +46,24 @@ export async function overflowPx(page: Page): Promise<number> {
 }
 
 /**
+ * Sichtbare Bedienelemente unter 44 × 44 px, am Handy zu klein zum sicheren
+ * Tippen. Ein Feld in einem Label zählt mit der Fläche des Labels.
+ */
+export async function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, summary, [role=button]")) {
+      if (el.closest(".sr-only") || el.classList.contains("sr-only")) continue;
+      const target = el.closest("label") ?? el;
+      const r = target.getBoundingClientRect();
+      if (!r.width || !r.height || getComputedStyle(el).visibility === "hidden") continue;
+      if (r.height < 44 || r.width < 44) out.push(`${el.tagName.toLowerCase()} „${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}“ ${Math.round(r.width)}×${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+
+/**
  * Simulierter Tarif über den Testmodus des Testbuilds (im veröffentlichten
  * Build gibt es ihn nicht). Gilt ab dem ersten Laden der Seite; danach lässt
  * er sich in den Einstellungen unter „Testmodus“ ändern.

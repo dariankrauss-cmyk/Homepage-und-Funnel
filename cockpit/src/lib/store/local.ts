@@ -20,6 +20,7 @@ import { createContact, nameKey, normalizeContact, type Contact } from "../domai
 import type { DateStr } from "../domain/dates";
 import type { DayRecord } from "../domain/performance";
 import type { ParsedContact } from "../domain/phonebook";
+import { normalizeProfile, withField, withPermits, type ProfileFieldId } from "../domain/profile";
 import { EMPTY_GOAL, type Goal } from "../domain/quotas";
 import { DEFAULT_TASKS, initialVersions, reviseTasks, targetOf, tasksOnAll, type Task } from "../domain/tasks";
 
@@ -66,7 +67,7 @@ function readStorage(): LocalState | null {
     return {
       schema: 1,
       deviceId: o.deviceId || globalThis.crypto.randomUUID(),
-      data: { ...emptyDataset(), ...o.data },
+      data: { ...emptyDataset(), ...o.data, profile: normalizeProfile(o.data.profile) },
       stamps: o.stamps ?? {},
       outbox: Array.isArray(o.outbox) ? o.outbox : [],
     };
@@ -292,10 +293,22 @@ export function setReflection(key: string, text: string) {
   });
 }
 
+/** Eine Profilangabe setzen (Seite Konto). Leerer Text entfernt sie. */
+export function setProfileField(id: ProfileFieldId, value: string) {
+  update(["profile"], (data) => ({ ...data, profile: withField(data.profile, id, value) }));
+}
+
+/** Erlaubnisse nach GewO im Profil. */
+export function setProfilePermits(permits: readonly string[]) {
+  update(["profile"], (data) => ({ ...data, profile: withPermits(data.profile, permits) }));
+}
+
 export interface ImportSummary {
   days: number;
   newContacts: number;
   tasks: number;
+  /** Profilangaben in der Sicherung */
+  profile: number;
 }
 
 /** Liest eine Sicherung ein. Wirft BackupError bei fremden Dateien. */
@@ -309,6 +322,7 @@ export function importBackup(raw: unknown): ImportSummary {
     ...Object.keys(incoming.goals).map((k) => `goal:${k}`),
     ...Object.keys(incoming.reflections).map((k) => `reflection:${k}`),
     ...next.contacts.filter((c) => !before.has(c.id)).map((c) => `contact:${c.id}`),
+    ...(stats.profile ? ["profile"] : []),
   ];
   update(keys, (data) => {
     before = new Set(data.contacts.map((c) => c.id));
@@ -316,7 +330,7 @@ export function importBackup(raw: unknown): ImportSummary {
     newContacts = merged.newContacts;
     return merged.data;
   });
-  return { days: stats.days, newContacts, tasks: stats.tasks };
+  return { days: stats.days, newContacts, tasks: stats.tasks, profile: stats.profile };
 }
 
 /** Einstellungen, die mit in die Sicherung gehören (Darstellung, Dashboard, Branding). */

@@ -1,4 +1,4 @@
-import { expect, openPlanner, overflowPx, test } from "./fixtures";
+import { expect, openPlanner, overflowPx, smallTargets, test } from "./fixtures";
 
 test.beforeEach(({ isMobile }) => test.skip(!isMobile, "nur auf dem Handy"));
 
@@ -19,18 +19,7 @@ for (const path of PAGES) {
     await page.goto(path);
     await expect(page.getByText("Lade deine Daten…")).toHaveCount(0);
     await expect(page.locator("main :is(button, input, select, textarea)").first()).toBeVisible();
-    const small = await page.evaluate(() => {
-      const out: string[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, summary, [role=button]")) {
-        if (el.closest(".sr-only") || el.classList.contains("sr-only")) continue;
-        const target = el.closest("label") ?? el;
-        const r = target.getBoundingClientRect();
-        if (!r.width || !r.height || getComputedStyle(el).visibility === "hidden") continue;
-        if (r.height < 44 || r.width < 44) out.push(`${el.tagName.toLowerCase()} „${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}“ ${Math.round(r.width)}×${Math.round(r.height)}`);
-      }
-      return out;
-    });
-    expect(small).toEqual([]);
+    expect(await smallTargets(page)).toEqual([]);
   });
 }
 

@@ -217,6 +217,29 @@ describe("Speicher auf dem Gerät", () => {
       expect(s.outbox).toEqual(expect.arrayContaining(["goal:2026-12", "goal:2026"]));
     });
 
+    it("speichert Profilangaben getrimmt als einen Datensatz für den Abgleich", async () => {
+      const b = fakeBrowser();
+      const store = await freshStore();
+      store.setProfileField("firstName", "  Mara ");
+      store.setProfileField("birthday", "1990-05-12");
+      store.setProfilePermits(["34f", "34d"]);
+      let s = store.getSnapshot()!.state;
+      expect(s.data.profile).toEqual({ firstName: "Mara", birthday: "1990-05-12", permits: ["34d", "34f"] });
+      expect(s.outbox).toContain("profile");
+      expect(s.stamps.profile).toBeDefined();
+      // Leeren entfernt die Angabe; die Sicherung enthält das Profil.
+      store.setProfileField("birthday", "");
+      s = store.getSnapshot()!.state;
+      expect(s.data.profile).toEqual({ firstName: "Mara", permits: ["34d", "34f"] });
+      expect(JSON.parse(store.exportBackup()).profile).toEqual({ firstName: "Mara", permits: ["34d", "34f"] });
+      // Ein älterer Stand ohne Profil wird ohne Fehler gelesen.
+      const o = JSON.parse(b.items.get("cockpit-v1")!);
+      delete o.data.profile;
+      b.items.set("cockpit-v1", JSON.stringify(o));
+      const again = await freshStore();
+      expect(again.getSnapshot()!.state.data.profile).toEqual({});
+    });
+
     it("speichert Rückblicke und entfernt leere, der Schlüssel bleibt für den Abgleich", async () => {
       fakeBrowser();
       const store = await freshStore();

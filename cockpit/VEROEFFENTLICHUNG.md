@@ -274,7 +274,7 @@ verlinkt sie auf jeder Seite (am Rechner in der Seitenleiste, am Handy unter
 | Pfad | Inhalt |
 | --- | --- |
 | `/impressum` | Anbieterkennzeichnung nach § 5 DDG, auch für das Cockpit |
-| `/datenschutz` | Datenschutzerklärung: Supabase (Konten, Daten, Frankfurt), Cloudflare (Auslieferung, Protokolle), Stripe (Zahlung), E-Mail-Anbieter; Rechtsgrundlagen, Speicherdauer, Rechte. Gerätespeicher (`localStorage`) ist für die Funktion nötig, ein Einwilligungsbanner nach § 25 TDDDG braucht es dafür nicht; Analyse-Dienste gibt es keine. |
+| `/datenschutz` | Datenschutzerklärung: Supabase (Konten, Daten, Frankfurt), Cloudflare (Auslieferung, Protokolle), Stripe (Zahlung), E-Mail-Anbieter; Rechtsgrundlagen, Speicherdauer, Rechte. Gerätespeicher (`localStorage`) ist für die Funktion nötig, ein Einwilligungsbanner nach § 25 TDDDG braucht es dafür nicht; Analyse-Dienste gibt es keine. Das persönliche Profil (Seite „Konto“: Kontaktdaten, Beruf, Zulassungen, Geburtstag, Notizen) liegt nur dort; mit dem Geräteabgleich nur verschlüsselt auf dem Server. |
 | `/agb` | Nutzungsbedingungen: Leistung je Tarif, Laufzeit und Verlängerung, Kündigung zum Ende des Zeitraums, Preisänderungen, Verfügbarkeit, Haftung, Datenexport |
 | `/widerruf` | Widerrufsbelehrung mit Muster-Formular; vorzeitiger Beginn nach § 356 Abs. 4 und 5 BGB und Wertersatz nach § 357a BGB |
 | `/kuendigen` | Kündigungsseite nach § 312k BGB (Abschnitt 2) |
