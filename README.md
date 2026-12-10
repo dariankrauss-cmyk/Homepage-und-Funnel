@@ -13,6 +13,7 @@ Schwarz und Gold, helle Funnel-Seiten, Kontakt ohne Anruf.
 | Finanz-Check | `/finanz-check/` | Fünf Fragen, 90 Sekunden, Ergebnis, dann Leitfaden |
 | Danke-Seite | `/leitfaden/danke/` | Bestätigung und nächster Schritt: Termin |
 | Rechtliches | `/impressum/`, `/datenschutz/` | Vorlagen mit allen Pflichtfeldern |
+| Statistik | `/statistik/` | Eigenen Browser von der Besucherstatistik ausnehmen (nicht verlinkt, nicht in Suchmaschinen) |
 
 Wie die Seiten zusammenspielen und welche Texte dein CRM verschicken sollte, steht in [FUNNEL.md](FUNNEL.md).
 
@@ -30,7 +31,9 @@ Clip / Anzeige ──▶ /termin/ oder /leitfaden/ oder /finanz-check/
               ──▶ Mail mit Leitfaden, WhatsApp-Bestätigung, Erinnerung
 ```
 
-- Keine Cookies, kein Tracking, keine externen Schriften. Deshalb braucht die Seite kein Cookie-Banner.
+- Keine Tracking-Cookies, kein Google Analytics, keine externen Schriften. Deshalb braucht die Seite kein Cookie-Banner.
+- Eine eigene Besucherstatistik zählt auf dem Server nur Tagessummen ohne personenbezogene Daten
+  (siehe „Besucherstatistik ohne Cookies“). Ansehen kannst du sie im Cockpit unter **Website**.
 - Videos starten stumm mit Untertiteln, „Ton an“ schaltet den Ton zu. Gebärden werden nie abgeschnitten.
 - Kampagnen-Kennungen aus dem Link (`utm_source`, `utm_campaign` …) gehen mit jeder Anfrage ins CRM.
 
@@ -105,6 +108,34 @@ Damit Anfragen in deinem CRM landen, den Webhook als **Secret** hinterlegen:
 Mehrere Ziele mit Komma trennen. Fällt der Webhook aus, bekommt die Person eine Fehlermeldung mit
 WhatsApp- und E-Mail-Alternative, und die Anfrage steht in den Logs (**Workers → darian-krauss → Logs**).
 
+### Besucherstatistik ohne Cookies
+
+Der Worker zählt Seitenaufrufe, Besuche, Quellen, Kampagnen, Schritte in den Funnels und Anfragen und
+speichert davon nur Tagessummen in einer Cloudflare-D1-Datenbank: Tag, was gezählt wurde, Anzahl. Keine
+Cookies, keine Kennungen, keine IP-Adressen, keine Uhrzeiten. Ohne Datenbank läuft die Seite wie bisher,
+es wird nur nichts gezählt.
+
+| Gezählt | Wann |
+|---|---|
+| Seitenaufruf | Jede ausgelieferte Seite, ohne Bots und ohne Vorabrufe des Browsers |
+| Besuch | Seitenaufruf von außen (ohne Herkunftsseite oder von einer fremden Seite), nicht durch Neuladen. Nur dafür zählen Quelle, Kampagne, Gerätetyp (Handy, Tablet, Computer) und Land |
+| Quelle | `utm_source` im Link, sonst die Domain der Herkunftsseite (Google, Instagram …), sonst „direkt“ |
+| Kampagne | `utm_source` und `utm_campaign` (ersatzweise `utm_medium`) aus dem Link |
+| Funnel-Schritt | „Formular begonnen“, „Frage 1 beantwortet“ … meldet `statistik.js` an `POST /api/schritt`, nur feste Namen, je Seitenaufruf höchstens einmal |
+| Anfrage | Zählt `/api/lead`, sobald ein Formular angenommen wurde, mit der Kampagne aus dem Link der Formularseite |
+
+Einmalig einrichten:
+
+1. Datenbank in der EU anlegen: `npx wrangler d1 create website-statistik --jurisdiction eu`
+2. Die ausgegebene `database_id` in **beiden** `wrangler.jsonc` eintragen, hier und in `cockpit/wrangler.jsonc`,
+   jeweils im vorbereiteten Block `d1_databases`, und den Block einkommentieren.
+3. Beide Worker neu veröffentlichen. Die Tabelle legt die Website beim ersten Aufruf selbst an.
+
+**Eigene Aufrufe nicht mitzählen:** Auf jedem deiner Geräte einmal `/statistik/` öffnen und „Diesen Browser
+nicht mehr zählen“ wählen. Das setzt das Cookie `statistik=aus`, nur auf diesem Gerät und nur für diesen Zweck.
+Die Datenschutzerklärung beschreibt die Statistik im Abschnitt „Besucherstatistik ohne Cookies“; der Text ist
+eine Vorlage und muss wie der Rest rechtlich geprüft werden.
+
 ### Eigene Domain
 
 **Workers & Pages → darian-krauss → Settings → Domains & Routes → Add → Custom domain**, z. B.
@@ -119,6 +150,7 @@ auskommentierten Block `ratelimits` einkommentieren.
 
 - [ ] Impressum und Erstinformation vollständig (`site.config.mjs` → `impressum`), rechtlich geprüft
 - [ ] Datenschutzerklärung ergänzt (`datenschutz`: CRM, Kalender, Video-Call, Aufsichtsbehörde), rechtlich geprüft
+- [ ] Besucherstatistik eingerichtet (D1-Datenbank, siehe oben) und eigene Geräte unter `/statistik/` ausgenommen
 - [ ] E-Mail-Adresse und WhatsApp-Nummer eingetragen
 - [ ] Kalender-Link eingetragen (`kalender.url`) und im Kalender die WhatsApp-Bestätigung aktiv
 - [ ] `LEAD_WEBHOOK_URL` gesetzt und eine Test-Anfrage im CRM angekommen
@@ -134,10 +166,11 @@ auskommentierten Block `ratelimits` einkommentieren.
 site.config.mjs     Alle persönlichen Angaben an einer Stelle
 build.mjs           Baut src/ nach dist/ (ohne Zusatzpakete), prüft alle internen Links
 wrangler.jsonc      Cloudflare-Konfiguration (Worker, Static Assets, Build)
-worker/index.js     Lead-API: POST /api/lead → CRM-Webhook
+worker/index.js     Lead-API: POST /api/lead → CRM-Webhook, Schritte (POST /api/schritt), /statistik/
+worker/statistik.js Besucherstatistik ohne Cookies (Tagessummen in D1)
 src/pages/          Seiten
 src/partials/       Bausteine (Kopf, Navigation, Formularfelder, Fußzeile)
 src/static/         CSS, JS, Bilder, Videos, Sicherheits-Header (_headers), Weiterleitungen (_redirects)
-test/               Tests für Build und Lead-API (npm test)
+test/               Tests für Build, Lead-API und Statistik (npm test)
 cockpit/            Die App als eigener Worker, siehe cockpit/README.md
 ```

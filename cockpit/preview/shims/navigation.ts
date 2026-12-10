@@ -5,7 +5,8 @@
  */
 import { useSyncExternalStore } from "react";
 
-const BY_HASH: Record<string, string> = {
+/** Jede Seite der App braucht hier einen #namen (navigation.test.ts prüft das). */
+export const BY_HASH: Record<string, string> = {
   "#dashboard": "/cockpit",
   "#tag": "/cockpit/tag",
   "#npl": "/cockpit/npl",
@@ -16,6 +17,7 @@ const BY_HASH: Record<string, string> = {
   "#einstellungen": "/cockpit/einstellungen",
   "#tarif": "/cockpit/tarif",
   "#konto": "/cockpit/konto",
+  "#website": "/cockpit/website",
   "#admin": "/cockpit/admin",
 };
 

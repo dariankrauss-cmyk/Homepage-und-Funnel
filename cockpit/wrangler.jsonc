@@ -36,6 +36,15 @@
   // Logs im Cloudflare-Dashboard (Workers > cockpit > Logs).
   "observability": { "enabled": true },
 
+  // Website-Statistik der Homepage für die Seite „Website“ (nur Admins): dieselbe
+  // D1-Datenbank wie im wrangler.jsonc der Homepage, das Cockpit liest sie nur.
+  // Einrichtung: VEROEFFENTLICHUNG.md, Abschnitt „Website-Statistik“; dann die
+  // database_id eintragen und die drei Zeilen einkommentieren. Ohne den Block
+  // antwortet /api/admin/website mit 503, und die Seite erklärt die Schritte.
+  // "d1_databases": [
+  //   { "binding": "STATS", "database_name": "website-statistik", "database_id": "HIER-DIE-ID" }
+  // ],
+
   "workers_dev": true,
   "preview_urls": true
 }

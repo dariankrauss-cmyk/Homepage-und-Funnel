@@ -15,7 +15,8 @@ import { useStore } from "@/lib/store/hooks";
 import { usePrefs } from "@/lib/store/prefs";
 import { useSession } from "@/lib/account/session";
 import { CommandPalette, openPalette } from "./CommandPalette";
-import { GROUPS, NAV, navFor, type NavItem } from "./nav";
+import { GROUPS, navFor, visibleNav, type NavItem } from "./nav";
+import { SHOW_DEMO_PAGES } from "./plan/TestTools";
 import { ShortcutHelp } from "./settings/sections";
 import { LegalLinks } from "./LegalLinks";
 import { StatusBanner } from "./StatusBanner";
@@ -152,7 +153,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [more, setMore] = useState(false);
-  const visible = NAV.filter((n) => !n.hiddenUnless || isAdmin);
+  const visible = visibleNav(isAdmin, SHOW_DEMO_PAGES);
   const moreItems = visible.filter((n) => !n.bar);
   const moreActive = moreItems.some((n) => n.href === path);
 

@@ -332,6 +332,7 @@ h2 + .grid,h2 + .faq,h2 + .alts{margin-top:32px}
 .legal ul{margin:8px 0 0 22px}
 .legal li + li{margin-top:6px}
 .legal a{word-break:break-word}
+.statistik-form{margin-top:18px}
 mark.todo{background:#fff3b0;color:#5c4500;border:1px dashed #c9a400;border-radius:4px;padding:0 5px;font-weight:600}
 .todo-box{background:#fff8d6;border:1px solid #e9cf62;border-radius:14px;padding:16px 18px;color:#5c4500;font-size:15.5px;margin-bottom:10px}
 

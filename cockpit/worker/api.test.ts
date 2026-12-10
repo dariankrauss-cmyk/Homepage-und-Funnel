@@ -3,10 +3,11 @@
  * was zählt: Wer darf was, wird jede Admin-Aktion protokolliert, kommt jedes
  * Stripe-Ereignis genau einmal und in beliebiger Reihenfolge richtig an.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { verifyToken } from "../src/lib/plans/token";
-import { computeMetrics, entitlementsFor, handleApi, TOKEN_TTL_SEC, type Deps } from "./api";
-import type { Env } from "./env";
+import { computeMetrics, entitlementsFor, handleApi, TOKEN_TTL_SEC, WEBSITE_TOP, type Deps } from "./api";
+import type { D1Like, D1Statement, Env } from "./env";
 import type {
   AuditInput, AuditRow, AuthUser, FlagRow, GrantRow, OverrideRow, Repo, SettingsRow, SubRow, UserRow,
 } from "./repo";
@@ -693,7 +694,7 @@ describe("Verwaltung: Zugriff", () => {
     ["DELETE", "/api/admin/grants/00000000-0000-4000-8000-000000000009", {}], ["PUT", "/api/admin/overrides", {}],
     ["GET", "/api/admin/coupons"], ["POST", "/api/admin/coupons", {}], ["DELETE", "/api/admin/coupons/promo_1"],
     ["GET", "/api/admin/flags"], ["PUT", "/api/admin/flags", {}], ["GET", "/api/admin/settings"], ["PUT", "/api/admin/settings", {}],
-    ["GET", "/api/admin/audit"],
+    ["GET", "/api/admin/audit"], ["GET", "/api/admin/website?from=2026-12-01&to=2026-12-06"],
   ];
 
   it("ohne Anmeldung 401, ohne Admin-Recht 403, nichts protokolliert und nichts geändert", async () => {
@@ -875,5 +876,118 @@ describe("Kennzahlen", () => {
     const r = await read<{ mrr: number; accounts: number }>(await call("GET", "/api/admin/metrics", { token: "tok-admin" }));
     expect(r.mrr).toBe(1490);
     expect(r.accounts).toBe(3);
+  });
+});
+
+// ---------- Website-Statistik ----------
+
+/*
+ * Echte SQL-Datenbank (SQLite aus Node) mit der Tabelle, die der Worker der
+ * Website anlegt. Die Tabellendefinition kommt aus worker/statistik.js im
+ * Hauptordner, damit Schreiben und Lesen nicht auseinanderlaufen.
+ */
+interface SqliteDb {
+  exec(sql: string): void;
+  prepare(sql: string): { run(...v: unknown[]): unknown; all(...v: unknown[]): Record<string, unknown>[]; get(...v: unknown[]): Record<string, unknown> | undefined };
+}
+const SITE_WORKER = readFileSync(new URL("../../worker/statistik.js", import.meta.url), "utf8");
+const CREATE_TABLE = /const ANLEGEN = `([^`]+)`/.exec(SITE_WORKER)?.[1] ?? "";
+
+function sqliteD1(db: SqliteDb): D1Like {
+  const stmt = (sql: string, values: unknown[] = []): D1Statement => ({
+    bind: (...v: unknown[]) => stmt(sql, v),
+    all: async <T,>() => ({ results: db.prepare(sql).all(...values).map((r) => ({ ...r })) as T[] }),
+    first: async <T,>() => {
+      const r = db.prepare(sql).get(...values);
+      return (r ? { ...r } : null) as T | null;
+    },
+  });
+  return { prepare: (sql: string) => stmt(sql) };
+}
+
+describe("Website-Statistik", () => {
+  let Sqlite: new (path: string) => SqliteDb;
+  let db: SqliteDb;
+  const stats = () => deps({ env: { ...env, STATS: sqliteD1(db) } });
+  const get = (q: string, d = stats()) => call("GET", `/api/admin/website?${q}`, { token: "tok-admin", d });
+  const add = (rows: [day: string, kind: string, key: string, n: number][]) => {
+    const ins = db.prepare("INSERT INTO site_stats (day, kind, key, n) VALUES (?, ?, ?, ?)");
+    for (const r of rows) ins.run(...r);
+  };
+
+  beforeAll(async () => {
+    const name = "node:sqlite";
+    ({ DatabaseSync: Sqlite } = (await import(/* @vite-ignore */ name)) as { DatabaseSync: typeof Sqlite });
+  });
+  beforeEach(() => {
+    expect(CREATE_TABLE).toContain("CREATE TABLE IF NOT EXISTS site_stats");
+    db = new Sqlite(":memory:");
+    db.exec(CREATE_TABLE);
+  });
+
+  it("liefert Tageswerte samt Vorzeitraum und Summen nur für den Zeitraum", async () => {
+    add([
+      ["2026-11-20", "entry", "/", 3],
+      ["2026-11-25", "view", "/", 12], ["2026-11-25", "entry", "/", 5], ["2026-11-25", "event", "leitfaden:anfrage", 1],
+      ["2026-12-01", "view", "/", 30], ["2026-12-01", "view", "/termin/", 10], ["2026-12-01", "entry", "/", 9],
+      ["2026-12-01", "source", "instagram", 6], ["2026-12-01", "source", "direkt", 3],
+      ["2026-12-01", "event", "termin:anfrage", 2], ["2026-12-01", "event", "finanz-check:anfrage", 1],
+      ["2026-12-01", "event", "termin:kalender", 1], ["2026-12-01", "event", "termin:start", 4],
+      ["2026-12-01", "campaign", "instagram|bio", 4], ["2026-12-01", "lead_campaign", "instagram|bio", 1],
+      ["2026-12-06", "device", "mobil", 2], ["2026-12-06", "country", "DE", 2], ["2026-12-06", "unbekannt", "x", 9],
+    ]);
+    const res = await get("from=2026-11-30&to=2026-12-06&since=2026-11-23");
+    expect(res.status).toBe(200);
+    expect(await read(res)).toEqual({
+      from: "2026-11-30", to: "2026-12-06", since: "2026-11-23", first: "2026-11-20",
+      days: {
+        "2026-11-25": { v: 12, e: 5, l: 1, k: 0 },
+        "2026-12-01": { v: 40, e: 9, l: 3, k: 1 },
+        "2026-12-06": { v: 0, e: 0, l: 0, k: 0 },
+      },
+      totals: {
+        view: { "/": 30, "/termin/": 10 },
+        entry: { "/": 9 },
+        source: { instagram: 6, direkt: 3 },
+        event: { "termin:start": 4, "termin:anfrage": 2, "finanz-check:anfrage": 1, "termin:kalender": 1 },
+        campaign: { "instagram|bio": 4 },
+        lead_campaign: { "instagram|bio": 1 },
+        device: { mobil: 2 },
+        country: { DE: 2 },
+      },
+    });
+  });
+
+  it("ohne Vorzeitraum gilt from, noch nie gezählt ist leer statt eines Fehlers", async () => {
+    add([["2026-12-02", "view", "/", 1]]);
+    expect(await read(await get("from=2026-12-02&to=2026-12-02"))).toMatchObject({ since: "2026-12-02", days: { "2026-12-02": { v: 1 } } });
+    db = new Sqlite(":memory:");
+    const leer = await get("from=2026-12-01&to=2026-12-06");
+    expect(leer.status).toBe(200);
+    expect(await read(leer)).toEqual({ from: "2026-12-01", to: "2026-12-06", since: "2026-12-01", first: null, days: {}, totals: {} });
+  });
+
+  it("viele Werte einer Art: die größten einzeln, der Rest als „(weitere)“", async () => {
+    add(Array.from({ length: WEBSITE_TOP + 5 }, (_, i) => ["2026-12-03", "source", `seite-${String(i).padStart(3, "0")}.de`, i + 1] as [string, string, string, number]));
+    const r = await read<{ totals: { source: Record<string, number> } }>(await get("from=2026-12-01&to=2026-12-06"));
+    expect(Object.keys(r.totals.source)).toHaveLength(WEBSITE_TOP + 1);
+    expect(r.totals.source["(weitere)"]).toBe(1 + 2 + 3 + 4 + 5);
+    expect(r.totals.source[`seite-${WEBSITE_TOP + 4}.de`]).toBe(WEBSITE_TOP + 5);
+  });
+
+  it("prüft Datum und Zeitraum", async () => {
+    for (const q of ["from=2026-02-30&to=2026-03-01", "from=abc&to=2026-12-06", "to=2026-12-06", "from=2026-12-07&to=2026-12-06",
+      "from=2026-12-01&to=2026-12-06&since=2026-12-02", "from=2025-01-01&to=2026-12-06&since=2024-01-01"]) {
+      expect((await get(q)).status, q).toBe(400);
+    }
+    expect((await get("from=2024-10-28&to=2026-12-06&since=2024-10-28")).status).toBe(200);
+  });
+
+  it("nur für Admins, ohne Datenbank ein klarer Hinweis", async () => {
+    expect((await call("GET", "/api/admin/website?from=2026-12-01&to=2026-12-06", { token: "tok-u", d: stats() })).status).toBe(403);
+    const ohne = await get("from=2026-12-01&to=2026-12-06", deps());
+    expect(ohne.status).toBe(503);
+    expect((await read<{ error: string }>(ohne)).error).toMatch(/Website-Statistik ist auf dem Server noch nicht eingerichtet/);
+    expect(repo.auditRows).toEqual([]);
   });
 });

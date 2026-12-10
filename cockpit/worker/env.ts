@@ -31,4 +31,20 @@ export interface Env {
   ENTITLEMENTS_PRIVATE_JWK?: string;
   /** Öffentliche Adresse, z. B. https://cockpit.example.de (für Rücksprünge aus Stripe). */
   APP_URL?: string;
+  /**
+   * Besucherstatistik der Website: D1-Datenbank „website-statistik“
+   * (wrangler.jsonc, d1_databases). Schreiben tut nur der Worker der Website
+   * (worker/statistik.js im Hauptordner), das Cockpit liest nur.
+   */
+  STATS?: D1Like;
+}
+
+/** Was das Cockpit von Cloudflare D1 braucht: lesen mit Platzhaltern. */
+export interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+}
+export interface D1Like {
+  prepare(sql: string): D1Statement;
 }

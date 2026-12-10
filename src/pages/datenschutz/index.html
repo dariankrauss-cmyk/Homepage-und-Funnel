@@ -1,6 +1,6 @@
 ---
 title: Datenschutzerklärung | Darian Krauß
-description: Wie Darian Krauß mit deinen Daten umgeht: keine Cookies, kein Tracking, Formulare nur für deine Anfrage.
+description: Wie Darian Krauß mit deinen Daten umgeht: kein Tracking, Statistik nur als Tagessummen ohne Cookies, Formulare nur für deine Anfrage.
 ---
 {{> head}}
 <body>
@@ -13,7 +13,7 @@ description: Wie Darian Krauß mit deinen Daten umgeht: keine Cookies, kein Trac
 
       <h2>Das Wichtigste in Kürze</h2>
       <ul>
-        <li>Diese Website setzt keine Cookies und nutzt kein Tracking, keine Analyse-Tools und keine Werbe-Pixel.</li>
+        <li>Diese Website nutzt kein Tracking, keine fremden Analyse-Tools und keine Werbe-Pixel. Besuche zählt sie nur als Tagessummen, ohne Cookies und ohne gespeicherte IP-Adresse.</li>
         <li>Es werden keine Schriften, Videos oder Skripte von fremden Servern geladen.</li>
         <li>Deine Angaben in den Formularen nutze ich nur für deine Anfrage: Leitfaden schicken, Fragen beantworten oder einen Termin abstimmen.</li>
       </ul>
@@ -46,6 +46,18 @@ description: Wie Darian Krauß mit deinen Daten umgeht: keine Cookies, kein Trac
       <h2>Video-Calls</h2>
       <p>Für unsere Gespräche nutze ich: {{? site.datenschutz.videoCall | Name und Anschrift des Video-Call-Anbieters, z. B. Zoom, Microsoft Teams oder Google Meet}}. Verarbeitet werden die Daten, die für das Gespräch nötig sind, zum Beispiel Name, Bild und Ton. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.</p>
 
+      <h2 id="statistik">Besucherstatistik ohne Cookies</h2>
+      <p>Damit ich sehe, welche Seiten und Wege gut ankommen, zählt die Website Aufrufe als Tagessummen. Gezählt werden:</p>
+      <ul>
+        <li>Aufrufe je Seite und Tag,</li>
+        <li>bei Besuchen von außen zusätzlich die Herkunft (Name der verweisenden Website, zum Beispiel „google“, oder die Kampagnen-Kennung aus dem Link), der Gerätetyp (Handy, Tablet oder Computer, abgeleitet aus der Browserkennung) und das Land (von Cloudflare aus der IP-Adresse ermittelt),</li>
+        <li>Schritte im Funnel ohne Inhalte, zum Beispiel „Formular begonnen“, „Frage 1 im Finanz-Check beantwortet“ oder „Kalender geöffnet“,</li>
+        <li>die Zahl der abgeschickten Anfragen je Formular und Kampagne.</li>
+      </ul>
+      <p>Gespeichert wird nur die Summe, zum Beispiel „9. Dezember: 41 Aufrufe der Terminseite“. IP-Adresse, Browserkennung, Uhrzeit und vollständige Herkunftsadresse werden nur im Moment des Aufrufs verarbeitet und nicht gespeichert. Es gibt keine Kennung, mit der sich Aufrufe einer Person verbinden ließen, und keine Weitergabe an Dritte. Die Tagessummen liegen in einer Datenbank von Cloudflare (Anbieter siehe oben) mit Speicherort in der EU.</p>
+      <p>Für die Zählung wird nichts auf deinem Gerät gespeichert und nichts von dort ausgelesen. Sie nutzt nur Angaben, die dein Browser beim Aufruf ohnehin mitschickt, und Meldungen der Seite über erreichte Schritte. Rechtsgrundlage ist mein berechtigtes Interesse, mein Angebot zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).</p>
+      <p>Du kannst der Zählung jederzeit widersprechen: Auf der Seite <a href="/statistik/">Besucherstatistik</a> schaltest du sie für deinen Browser ab. Dein Browser speichert dann das Cookie „statistik=aus“. Das ist für die von dir gewünschte Funktion unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
+
       <h2>Sitzungsspeicher im Browser</h2>
       <p>Damit die Danke-Seite dich mit deinem Vornamen ansprechen und der Kalender deine Angaben übernehmen kann, speichert dein Browser Vorname, E-Mail-Adresse und Antworten aus dem Finanz-Check kurz im Sitzungsspeicher (sessionStorage) dieses Tabs. Der Speicher wird beim Schließen des Tabs automatisch gelöscht und nicht ausgewertet. Das ist für die von dir gewünschte Funktion unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
 
@@ -53,7 +65,7 @@ description: Wie Darian Krauß mit deinen Daten umgeht: keine Cookies, kein Trac
       <p>Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21). Eine Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen (Art. 7 Abs. 3 DSGVO). Schreib mir dazu einfach eine Nachricht.</p>
       <p>Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), zum Beispiel bei der für mich zuständigen Behörde: {{? site.datenschutz.aufsicht | zuständige Datenschutz-Aufsichtsbehörde mit Anschrift}}.</p>
 
-      <p class="kalender-hinweis">Stand: November 2026</p>
+      <p class="kalender-hinweis">Stand: Dezember 2026</p>
     </div>
   </section>
 </main>

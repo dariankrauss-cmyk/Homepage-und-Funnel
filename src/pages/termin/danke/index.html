@@ -14,7 +14,7 @@ sitemap: false
       <p class="step-no">Schritt 2 von 2</p>
       <h1 data-vorname="Fast geschafft, {vorname}! Wähl jetzt deine Uhrzeit.">Fast geschafft! Wähl jetzt deine Uhrzeit.</h1>
       <p class="lead">Deine Angaben sind angekommen. Such dir im Kalender eine freie Uhrzeit für unseren Video-Call aus. Das dauert eine Minute.</p>
-      <a class="btn" href="{{site.kalender.url}}" data-kalender {{#site.kalender.vorbefuellen}}data-vorbefuellen{{/site.kalender.vorbefuellen}}>Uhrzeit im Kalender wählen</a>
+      <a class="btn" href="{{site.kalender.url}}" data-kalender data-statistik="termin:kalender" {{#site.kalender.vorbefuellen}}data-vorbefuellen{{/site.kalender.vorbefuellen}}>Uhrzeit im Kalender wählen</a>
       <p class="kalender-hinweis">Du wechselst dafür zu meinem Online-Kalender{{#site.kalender.anbieter}} bei {{site.kalender.anbieter}}{{/site.kalender.anbieter}}. Danach bekommst du die Bestätigung per WhatsApp und E-Mail.</p>
       {{/site.kalender.url}}
       {{^site.kalender.url}}

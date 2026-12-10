@@ -14,6 +14,8 @@ export interface NavItem {
   icon: ReactElement;
   /** Nur sichtbar, wenn erfüllt (z. B. Admin) */
   hiddenUnless?: "admin";
+  /** Im Testmodus trotzdem sichtbar, weil die Seite dort Beispieldaten zeigen kann */
+  demo?: boolean;
 }
 
 const I = (d: ReactElement) => (
@@ -97,6 +99,14 @@ export const NAV: NavItem[] = [
     </>),
   },
   {
+    href: "/cockpit/website", name: "Website", title: "Website-Statistik", group: "account", hiddenUnless: "admin", demo: true,
+    terms: "website homepage besucher besuche seitenaufrufe funnel trichter kalender quellen kampagnen statistik anfragen",
+    icon: I(<>
+      <circle cx="9" cy="9" r="6.8" {...S} />
+      <path d="M2.2 9h13.6M9 2.2c1.8 1.9 2.8 4.2 2.8 6.8s-1 4.9-2.8 6.8C7.2 13.9 6.2 11.6 6.2 9S7.2 4.1 9 2.2z" {...S} />
+    </>),
+  },
+  {
     href: "/cockpit/admin", name: "Admin", title: "Administration", group: "account", terms: "admin nutzer mrr freischaltung", hiddenUnless: "admin",
     icon: I(<>
       <path d="M9 1.8l6 2.4v4.2c0 3.6-2.6 6.4-6 7.8-3.4-1.4-6-4.2-6-7.8V4.2z" {...S} />
@@ -106,6 +116,15 @@ export const NAV: NavItem[] = [
 ];
 
 export const GROUPS: Record<NavItem["group"], string> = { work: "Arbeiten", review: "Auswerten", account: "Konto und Daten" };
+
+/**
+ * Bereiche, die jemand in Navigation und Befehlspalette sieht. Admin-Seiten nur
+ * für Admins (geprüft wird beim Laden auf dem Server); im Testmodus auch Seiten,
+ * die Beispieldaten zeigen können.
+ */
+export function visibleNav(isAdmin: boolean, demoPages: boolean): NavItem[] {
+  return NAV.filter((n) => !n.hiddenUnless || isAdmin || (demoPages && n.demo));
+}
 
 export function navFor(path: string): NavItem {
   const clean = path.replace(/\/$/, "") || "/cockpit";

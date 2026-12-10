@@ -1,0 +1,37 @@
+---
+title: Besucherstatistik | Darian Krauß
+description: So zählt diese Website Besuche: ohne Cookies, ohne IP-Adresse, nur als Tagessummen. Hier schaltest du die Zählung für deinen Browser ab.
+robots: noindex, nofollow
+sitemap: false
+---
+{{> head}}
+<body>
+{{> header-home}}
+<main id="inhalt">
+  <section class="legal">
+    <div class="wrap narrow">
+      <h1>Besucherstatistik</h1>
+      <p>Diese Website zählt, wie oft Seiten aufgerufen werden, woher Besuche kommen und wie viele Schritte im Funnel erreicht werden, zum Beispiel „Formular begonnen“. Gespeichert werden nur Tagessummen wie „heute 41 Aufrufe der Terminseite“.</p>
+      <p>Es gibt keine Cookies für die Zählung, keine IP-Adressen und keine Kennungen. Einzelne Besuche oder Personen lassen sich aus den Zahlen nicht erkennen. Mehr dazu steht in der <a href="/datenschutz/#statistik">Datenschutzerklärung</a>.</p>
+
+      <h2>Dieser Browser</h2>
+      <!--statistik:an-->
+      <p><b>Dieser Browser wird mitgezählt.</b> Wenn du nicht mitgezählt werden möchtest, zum Beispiel weil du hier selbst etwas ausprobierst, schalte es ab. Dein Browser speichert dafür ein Cookie mit dem Wert „statistik=aus“, sonst nichts.</p>
+      <form class="statistik-form" method="post" action="/statistik/">
+        <input type="hidden" name="zaehlen" value="aus">
+        <button class="btn" type="submit">Diesen Browser nicht mehr zählen</button>
+      </form>
+      <!--/statistik:an-->
+      <!--statistik:aus-->
+      <p><b>Dieser Browser wird nicht mitgezählt.</b> Das Cookie „statistik=aus“ gilt zwei Jahre oder bis du es löschst. Auch deine Anfragen über die Formulare zählen dann nicht in der Statistik, sie kommen aber wie immer an.</p>
+      <form class="statistik-form" method="post" action="/statistik/">
+        <input type="hidden" name="zaehlen" value="an">
+        <button class="btn ghost" type="submit">Wieder mitzählen</button>
+      </form>
+      <!--/statistik:aus-->
+    </div>
+  </section>
+</main>
+{{> footer}}
+</body>
+</html>

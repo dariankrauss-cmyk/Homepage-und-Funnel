@@ -23,6 +23,7 @@ und steht nur in `src/lib/brand.ts`.
 | Gestaltung: 9 Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
 | Tarife FREE, PLUS, PREMIUM (TEAM, ENTERPRISE vorbereitet), Freischaltung, Grenzen, Downgrade ohne Datenverlust | fertig und getestet |
 | Server (`worker/`): Konto, Stripe Checkout und Portal, Webhook, Verwaltung mit Protokoll | fertig und getestet, noch ohne Schlüssel |
+| Website-Statistik (nur Admins): Besuche, Anfragequote, Verlauf, Kalender mit Monat, Jahr und Tagesdetail, Funnels mit Engpass, Quellen, Kampagnen | fertig und getestet, D1-Datenbank noch nicht angelegt (VEROEFFENTLICHUNG.md, Abschnitt „Website-Statistik“) |
 | Datenbank-Schema mit Zugriffsregeln und Tarifgrenzen (Supabase) | fertig und getestet, noch nicht eingespielt |
 | Auslieferung über Cloudflare Workers | eingerichtet und lokal getestet, noch nicht mit Cloudflare verbunden |
 | Geräteabgleich mit Tresor-Oberfläche | offen (M3); auf der Tarifseite als „in Vorbereitung“ markiert |
@@ -65,14 +66,14 @@ er, dafür sorgt `scripts/check-build.mjs`.
 
 | Ordner oder Datei | Inhalt |
 | --- | --- |
-| `src/lib/domain` | Fachlogik ohne React: Leistung, Quoten, Scores, Prognose, Zielrechner, Drill-down, Berichte |
+| `src/lib/domain` | Fachlogik ohne React: Leistung, Quoten, Scores, Prognose, Zielrechner, Drill-down, Berichte, Website-Statistik |
 | `src/lib/plans` | Tarife: Konfiguration (einzige Stelle), Freischaltungen, Token, Herkunft |
 | `src/lib/design` | Farbwelten, Hell und Dunkel, Schriftgröße, Dichte, Branding |
 | `src/lib/account` | Anmeldung (Supabase) und Aufrufe an den eigenen Server |
 | `src/lib/crypto` | Weg B: Tresor und Verschlüsselung von Kontakten, Notizen, Rückblicken |
 | `src/lib/store` | Speicher auf dem Gerät, Einstellungen, Zeitstempel, Regel für Serverantworten |
 | `src/components` | Oberfläche; `plan/Gate.tsx` ist der einzige Ort für gesperrte Funktionen, `plan/TestTools.tsx` der für den Testmodus |
-| `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung |
+| `worker/` | Cloudflare Worker für `/api/*`: Konto, Stripe, Verwaltung, Website-Statistik (lesen) |
 | `scripts/` | Build-Prüfung (Testmodus, Geheimnisse, Pflichtwerte), Schlüsselerzeugung |
 | `supabase/migrations` | Datenbank-Schema mit Row Level Security, Tarifgrenzen, Verwaltung |
 | `supabase/tests` | Prüfung der Zugriffsregeln gegen ein echtes Postgres |

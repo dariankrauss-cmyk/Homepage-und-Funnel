@@ -4,7 +4,7 @@ test.beforeEach(({ isMobile }) => test.skip(!isMobile, "nur auf dem Handy"));
 
 const PAGES = [
   "/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten",
-  "/cockpit/berichte", "/cockpit/einstellungen", "/cockpit/tarif", "/cockpit/konto",
+  "/cockpit/berichte", "/cockpit/einstellungen", "/cockpit/tarif", "/cockpit/konto", "/cockpit/website",
 ];
 
 for (const path of PAGES) {

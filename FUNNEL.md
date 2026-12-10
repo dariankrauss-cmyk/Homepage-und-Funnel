@@ -123,10 +123,27 @@ Nicht Likes, sondern was im Kalender ankommt:
 
 | Kennzahl | Woher |
 |---|---|
-| Aufrufe | Werbeanzeigenmanager, Insights der Clips |
-| Anfragen | CRM, Kontakte mit `tag` aus dieser Website |
+| Aufrufe der Clips und Anzeigen | Werbeanzeigenmanager, Insights der Clips |
+| Besuche, Quellen, Kampagnen | Besucherstatistik der Website, im Cockpit unter **Website** |
+| Wo im Funnel Besucher aufhören | Besucherstatistik: Stufen je Funnel mit Engpass |
+| Anfragen | Besucherstatistik (gezählt) und CRM (mit Kontaktdaten, `tag` aus dieser Website) |
 | Termine (gebucht und erschienen) | Kalender bzw. CRM |
 | Kunden | CRM |
 | Kosten pro Termin | Werbekosten geteilt durch Termine, aufgeteilt nach `utm_campaign` |
+
+### Die Funnels in der Besucherstatistik
+
+Die Website zählt ohne Cookies und ohne Kennungen, wie oft jede Stufe erreicht wurde. Einzelne Personen
+werden nicht verfolgt; die Anteile im Cockpit sind deshalb Summe geteilt durch Summe.
+
+| Funnel | Stufen |
+|---|---|
+| Termin (`/termin/`) | Seite aufgerufen → Formular begonnen → Anfrage gesendet, danach „Kalender geöffnet“ auf der Danke-Seite |
+| Leitfaden (`/leitfaden/`) | Seite aufgerufen → Formular begonnen → Anfrage gesendet, danach „Termin-Knopf geklickt“ auf der Danke-Seite |
+| Finanz-Check (`/finanz-check/`) | Seite aufgerufen → Frage 1 bis 4 beantwortet → Ergebnis gesehen → Formular begonnen → Anfrage gesendet |
+
+Damit Kampagnen in der Statistik und im CRM zusammenpassen, die Anzeigen direkt auf die Funnel-Seite
+verlinken und die Kennungen von oben anhängen. Eine Anfrage zählt für eine Kampagne, wenn das Formular
+auf der Seite gesendet wurde, die über den Kampagnen-Link geöffnet wurde.
 
 Inhalte immer ohne Renditeversprechen: Investieren bietet Chancen, aber keine Garantie.

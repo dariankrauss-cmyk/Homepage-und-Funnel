@@ -6,8 +6,12 @@
     Termin), prüft sie und leitet sie an deinen CRM-Webhook weiter.
     Die Adresse steht im Secret LEAD_WEBHOOK_URL (z. B. FinSuites),
     mehrere Adressen mit Komma trennen.
+  - Besucherstatistik ohne Cookies (worker/statistik.js): Seitenaufrufe,
+    POST /api/schritt für Schritte im Funnel, /statistik/ zum Abschalten.
+    Zählt nur, wenn die Datenbank STATS eingerichtet ist.
 */
 import site from "../site.config.mjs";
+import { seitenaufruf, schritt, anfrage, statistikSeite, umschalten } from "./statistik.js";
 
 const QUELLEN = {
   leitfaden: { tag: "leitfaden-2027", einwilligung: site.einwilligung.leitfaden },
@@ -20,16 +24,30 @@ const MAX_BYTES = 16 * 1024;
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/lead") return lead(request, env, url);
+    if (url.pathname === "/api/lead") return lead(request, env, url, ctx);
+    if (url.pathname === "/api/schritt") {
+      if (request.method !== "POST") return antwort({ ok: false, fehler: "methode" }, 405, { Allow: "POST" });
+      if (!gleicheHerkunft(request, url)) return antwort({ ok: false, fehler: "herkunft" }, 403);
+      return schritt(request, env, ctx);
+    }
     if (url.pathname.startsWith("/api/")) return antwort({ ok: false, fehler: "nicht-gefunden" }, 404);
+    if (url.pathname === "/statistik/") {
+      if (request.method === "POST") {
+        if (!gleicheHerkunft(request, url)) return antwort({ ok: false, fehler: "herkunft" }, 403);
+        return umschalten(request);
+      }
+      return statistikSeite(request, env);
+    }
     // Alles andere ist eine Seite oder Datei (unbekannte Adressen bekommen die 404-Seite).
-    return env.ASSETS.fetch(request);
+    const seite = await env.ASSETS.fetch(request);
+    seitenaufruf(request, seite, env, ctx);
+    return seite;
   },
 };
 
-async function lead(request, env, url) {
+async function lead(request, env, url, ctx) {
   if (request.method !== "POST") return antwort({ ok: false, fehler: "methode" }, 405, { Allow: "POST" });
   if (!gleicheHerkunft(request, url)) return antwort({ ok: false, fehler: "herkunft" }, 403);
   const typ = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -65,6 +83,7 @@ async function lead(request, env, url) {
 
   if (!ziele.length) {
     console.warn(`LEAD_WEBHOOK_URL ist nicht gesetzt, Anfrage nur im Log: ${JSON.stringify(eintrag)}`);
+    anfrage(request, env, ctx, daten.quelle, roh.utm);
     return antwort({ ok: true });
   }
 
@@ -76,6 +95,7 @@ async function lead(request, env, url) {
     return antwort({ ok: false, fehler: "zustellung" }, 502);
   }
   if (fehlgeschlagen.length) console.error(`Ein Webhook hat nicht geantwortet: ${fehlgeschlagen.join(" | ")}`);
+  anfrage(request, env, ctx, daten.quelle, roh.utm);
   return antwort({ ok: true });
 }
 

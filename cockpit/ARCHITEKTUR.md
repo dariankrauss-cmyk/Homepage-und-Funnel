@@ -233,6 +233,7 @@ lässt sich mit einem Klick zurückholen.
 | GET, PUT | `/api/admin/flags` | Feature-Flags |
 | GET, PUT | `/api/admin/settings` | Wartung, Beta für alle, Hinweistext |
 | GET | `/api/admin/audit` | Protokoll |
+| GET | `/api/admin/website` | Website-Statistik: Tageswerte und Summen je Art aus D1 (`STATS`), nur lesen |
 
 Regeln:
 
@@ -248,6 +249,35 @@ Regeln:
   `STRIPE_CONSENT_TEXT` gesetzt, verlangt der Checkout eine ausdrückliche
   Zustimmung zu den AGB; der Text erscheint neben dem Häkchen.
 - **Wartung** stoppt Käufe, nie Kündigungen oder das Kundenportal.
+
+## Website-Statistik
+
+Die Website (Homepage und Funnels, `worker/statistik.js` im Hauptordner)
+zählt ohne Cookies und Kennungen und schreibt nur Tagessummen in die
+D1-Tabelle `site_stats (day, kind, key, n)`: `view` (Seitenaufruf je Pfad),
+`entry` (Besuch von außen je Einstiegsseite), `source`, `campaign`
+(`quelle|kampagne`), `device`, `country`, `event` (Funnel-Schritte und
+`…:anfrage`) und `lead_campaign`. Das Cockpit liest dieselbe Datenbank über
+`GET /api/admin/website?from&to&since`: Tageswerte (Seitenaufrufe, Besuche,
+Anfragen, Kalender geöffnet) ab `since`, Summen je Art im Zeitraum (höchstens
+100 Werte je Art, der Rest als „(weitere)“), dazu der erste gezählte Tag. Nur
+Admins, ohne Protokoll wie die Kennzahlen, höchstens 800 Tage je Abruf.
+
+Alle Rechnungen stehen in `src/lib/domain/website.ts` und sind getestet:
+
+| Kennzahl | Rechnung | Ohne Daten |
+| --- | --- | --- |
+| Anfragequote | Anfragen ÷ Besuche im selben Zeitraum | „–“ ohne Besuche |
+| Vergleich | gleich langer Zeitraum direkt davor | nur, wenn er ganz gezählt wurde |
+| Verlauf | bis 90 Tage je Tag, darüber volle Wochen rückwärts ab heute; Vorzeitraum Punkt für Punkt | Punkte vor dem ersten Zählen und angebrochene Wochen leer |
+| Funnel | je Stufe die Summe im Zeitraum; Anteil an der Stufe davor und am Start (Summe ÷ Summe, keine Wege einzelner Personen); Engpass = kleinster Anteil mit mindestens 20 Fällen auf der Stufe davor | „–“ |
+| Kalender | Stufe 1 bis 4 = aufgerundet 4 × Wert ÷ stärkster Tag des Monats; Jahr nach Schnitt je gezähltem Tag, damit angebrochene Monate vergleichbar sind | Tage vor dem ersten Zählen „–“, künftige leer |
+
+Die Seite `src/components/pages/WebsitePage.tsx` lädt je Zeitraum, je
+Kalenderjahr (mit dem Dezember davor für den Vergleich im Januar) und je
+geöffnetem Tag und merkt sich die Antworten, solange sie offen ist. Im
+Testmodus erzeugt `plan/TestTools.tsx` gekennzeichnete Beispieldaten mit
+derselben Form wie die Serverantwort; im veröffentlichten Build fehlen sie.
 
 ## Datenbank
 

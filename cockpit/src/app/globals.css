@@ -859,10 +859,89 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
 .fun.conv li.neck .fun-l { color: var(--warn); font-weight: 700 }
 .explain-r b { display: block; font-family: var(--disp); font-size: calc(14px * var(--fs)) }
 
+/* ---------- Website-Statistik ---------- */
+.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: calc(14px * var(--d)) }
+.ws-range { color: var(--muted); font-size: calc(12.8px * var(--fs)) }
+/* Neuer Zeitraum lädt: Bisheriges bleibt gedimmt stehen, statt die Seite springen zu lassen. */
+.ws-busy { opacity: .55; pointer-events: none; transition: opacity .2s var(--ease) }
+.ws-bar > .btn { margin-left: auto }
+.ws-note { margin: 10px 0 0; color: var(--muted); font-size: calc(12.2px * var(--fs)); line-height: 1.5; max-width: 82ch }
+.ws-pair { display: grid; gap: calc(14px * var(--d)); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: calc(14px * var(--d)) }
+.ws-col { display: grid; gap: calc(14px * var(--d)); align-content: start }
+.ws-pair > .card + .card, .ws-col > .card + .card { margin-top: 0 }
+.ws-tab { margin-top: 0 }
+.ws-demo { display: grid; gap: 6px; justify-items: start; margin-top: 12px }
+.empty .ws-demo { justify-items: center; margin-top: 16px }
+.empty .btn { margin-top: 10px }
+.ws-demo-banner { margin-bottom: calc(14px * var(--d)) }
+.ws-steps { margin: 12px 0 8px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; font-size: calc(13.2px * var(--fs)) }
+.ws-steps code { font-size: .92em; background: var(--sf3); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere }
+.ws-after { margin: 12px 0 0; font-size: calc(13px * var(--fs)) }
+.ws-sub { margin: 0 0 8px; font-size: calc(11px * var(--fs)); font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .06em }
+.ws-sub ~ .ws-sub { margin-top: 16px }
+.ws-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.ws-bars li { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr) 6.5em; gap: 10px; align-items: center; font-size: calc(12.8px * var(--fs)) }
+.ws-bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ws-bb { height: 8px; background: var(--sf3); border-radius: 99px; overflow: hidden }
+.ws-bb i { display: block; height: 100%; background: var(--s2); border-radius: 99px }
+.ws-bv { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap }
+.ws-bv small { color: var(--muted); font-weight: 600; margin-left: 6px }
+.ws-how p { margin: 0 0 10px; line-height: 1.55; max-width: 82ch; font-size: calc(13.2px * var(--fs)) }
+.ws-dl { margin: 0 0 12px; display: grid; gap: 6px }
+.ws-dl > div { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 10px; font-size: calc(13px * var(--fs)) }
+.ws-dl dt { font-weight: 700 }
+.ws-dl dd { margin: 0; color: var(--ink2); line-height: 1.5 }
+.fun.wf li { grid-template-columns: 150px minmax(0, 1fr) 64px }
+/* Kalender: Stufen als Mischung aus Akzent und Fläche, damit Zahlen in hell und dunkel lesbar bleiben */
+.wcal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 12px }
+.wcal-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; max-width: 560px }
+.wcal-h b { font-family: var(--disp); font-size: calc(15px * var(--fs)) }
+.wcal-wrap { display: grid; gap: 18px 22px; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); align-items: start }
+.wcal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px }
+.wcal-wd { text-align: center; font-size: calc(11px * var(--fs)); font-weight: 600; color: var(--muted); padding-bottom: 2px }
+.wcal-c { min-width: 0; min-height: 54px; border: 0; border-radius: 9px; padding: 5px 6px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; background: var(--sf2); color: var(--ink); font: 600 calc(11px * var(--fs))/1.1 var(--body); text-align: left; box-shadow: inset 0 0 0 1px var(--line2) }
+.wcal-c b { align-self: flex-end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--disp); font-size: calc(13.5px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums }
+button.wcal-c { cursor: pointer; transition: box-shadow .15s var(--ease) }
+button.wcal-c:hover { box-shadow: inset 0 0 0 1px var(--faint) }
+.wcal-c.l1, .wyear-t.l1, .wcal-lgd i.l1 { background: color-mix(in srgb, var(--teal) 14%, var(--surface)) }
+.wcal-c.l2, .wyear-t.l2, .wcal-lgd i.l2 { background: color-mix(in srgb, var(--teal) 28%, var(--surface)) }
+.wcal-c.l3, .wyear-t.l3, .wcal-lgd i.l3 { background: color-mix(in srgb, var(--teal) 44%, var(--surface)) }
+.wcal-c.l4, .wyear-t.l4, .wcal-lgd i.l4 { background: color-mix(in srgb, var(--teal) 62%, var(--surface)) }
+.wcal-c.off, .wcal-c.fut { background: transparent; color: var(--faint) }
+.wcal-c.fut { box-shadow: none }
+/* Heute: gefüllte Zahl; gewählter Tag: Rahmen. So bleiben beide auch zusammen unterscheidbar. */
+.wcal-d, .wyear-n { font-style: normal; display: inline-block; border-radius: 99px; line-height: 1.25 }
+.wcal-c.now .wcal-d, .wyear-t.now .wyear-n { background: var(--ink); color: var(--surface); padding: 0 6px; margin-left: -3px }
+.wcal-c[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink) }
+.wcal-lgd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; margin-top: 10px; font-size: calc(11.5px * var(--fs)); color: var(--muted) }
+.wcal-lgd i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; box-shadow: inset 0 0 0 1px var(--line2) }
+.wcal-lgd-t { flex-basis: 100%; margin-top: 2px }
+.wcal-sum p { margin: 0 0 8px; font-size: calc(13.2px * var(--fs)); line-height: 1.55 }
+.wcal-sum b { font-family: var(--disp); font-weight: 800 }
+.wcal-sum .trend { margin-left: 4px }
+.wyear { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px }
+.wyear-t { min-width: 0; min-height: 78px; border: 0; border-radius: 12px; padding: 9px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--sf2); color: var(--ink); text-align: left; font: inherit; box-shadow: inset 0 0 0 1px var(--line2) }
+button.wyear-t { cursor: pointer }
+button.wyear-t:hover { box-shadow: inset 0 0 0 1px var(--faint) }
+.wyear-t span { font-size: calc(12px * var(--fs)); font-weight: 700 }
+.wyear-t span em { font-style: normal; font-weight: 600 }
+.wyear-t b { font-family: var(--disp); font-size: calc(17px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums }
+.wyear-t small { font-size: calc(11.5px * var(--fs)) }
+.wyear-t.off { background: transparent; color: var(--faint) }
+.wyear + .wcal-lgd { margin-bottom: 12px }
+.wday { border: 1px solid var(--line2); background: var(--sf2); border-radius: 14px; padding: 14px; scroll-margin: 80px 0 96px }
+.wday-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px }
+.wday-h h3 { margin: 0; font-size: calc(15px * var(--fs)); line-height: 1.35 }
+.wday .ana-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 4px }
+.wday .ana-stat { background: var(--surface) }
+.wday-l { margin: 10px 0 0; font-size: calc(12.8px * var(--fs)); line-height: 1.5 }
+.wday-l b { display: block; font-size: calc(11px * var(--fs)); font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px }
+
 /* Nur auf schmalen Bildschirmen sichtbar; muss vor der Media-Query stehen, sonst gewinnt es immer. */
 .mobile-only { display: none !important }
 @media (max-width: 1080px) {
-  .g23, .g3, .ana-pair { grid-template-columns: minmax(0, 1fr) }
+  .g23, .g3, .ana-pair, .ws-pair, .wcal-wrap { grid-template-columns: minmax(0, 1fr) }
+  .wyear { grid-template-columns: repeat(4, minmax(0, 1fr)) }
   .kpi.hero { grid-column: span 2 }
   .slot[data-span] { grid-column: span 12 }
   .rec-g, .ach { grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -916,8 +995,14 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
   dl.keys > div { grid-template-columns: minmax(0, 1fr) }
   dialog.palette { margin-top: 10px; max-height: 80vh }
   .drill-row { grid-template-columns: 92px minmax(0, 1fr) 56px }
+  .fun.wf li { grid-template-columns: 104px minmax(0, 1fr) 52px }
+  .wcal-c { min-height: 50px; padding: 4px 5px }
+  .wcal-c b { font-size: calc(12.5px * var(--fs)) }
+  .ws-bar > .btn { margin-left: 0 }
 }
 @media (max-width: 560px) {
+  .wyear { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .ws-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0 }
   .ana-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .ana-stat:last-child:nth-child(odd) { grid-column: 1 / -1 }
   .scores { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px }
@@ -944,6 +1029,7 @@ ul.drill { list-style: none; margin: 0; padding: 0 }
   input[type=text], input[type=number], input[type=date], input[type=month], input[type=email], input[type=password], input[type=search], select { min-height: 44px }
   .linkbtn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center }
   .mcal-g { gap: 3px; margin: 0 -6px }
+  .wcal-g { gap: 3px; margin: 0 -6px }
   .icb { padding: 8px 10px; min-width: 44px; min-height: 44px }
   .seg button { padding: 9px 14px; min-height: 44px }
   .hmc { width: 14px; height: 14px }

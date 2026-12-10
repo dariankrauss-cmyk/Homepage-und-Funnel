@@ -7,7 +7,8 @@ import { PALETTES, type PaletteId } from "@/lib/design/themes";
 import { allowedPalettes } from "@/lib/design/access";
 import { useAccess } from "@/lib/plans/client";
 import { useStore } from "@/lib/store/hooks";
-import { NAV } from "./nav";
+import { visibleNav } from "./nav";
+import { SHOW_DEMO_PAGES } from "./plan/TestTools";
 
 type Action =
   | { go: string }
@@ -61,7 +62,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
   };
 
   const items = useMemo<Item[]>(() => {
-    const out: Item[] = NAV.filter((n) => !n.hiddenUnless || isAdmin).map((n) => ({
+    const out: Item[] = visibleNav(isAdmin, SHOW_DEMO_PAGES).map((n) => ({
       id: `nav-${n.href}`, group: "Seiten", label: n.title, terms: `${n.name} ${n.terms ?? ""}`, action: { go: n.href },
     }));
     out.push(

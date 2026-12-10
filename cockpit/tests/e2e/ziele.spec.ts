@@ -170,8 +170,13 @@ test("Prognose rechnet das Monatsziel hoch und zeigt die Rechnung", async ({ pag
 
 test("Schnellzugriff „Zielrechner öffnen“ springt direkt zum Rechner", async ({ page }) => {
   await page.goto("/cockpit");
-  await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Befehlspalette" });
+  // Das Kürzel greift, sobald die Seite bereit ist; unter Last kann das nach
+  // dem load-Ereignis sein. Strg K öffnet nur, ein zweiter Druck schadet nicht.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await palette.getByRole("combobox", { name: "Suchen oder Befehl eingeben" }).fill("zielrechner");
   await palette.getByRole("option", { name: /Zielrechner öffnen/ }).click();
   await expect(page).toHaveURL(/\/cockpit\/ziele#zielrechner$/);

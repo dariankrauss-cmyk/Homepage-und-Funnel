@@ -708,6 +708,70 @@ async function audit(c: Ctx) {
   });
 }
 
+// ---------- Website-Statistik ----------
+
+/*
+ * Tagessummen der Website (Tabelle site_stats, angelegt und gefüllt von
+ * worker/statistik.js im Hauptordner). Keine Kennungen, keine Personen: jede
+ * Zeile ist „Tag, Art, Wert, Anzahl“. Lesen ohne Protokoll wie die Kennzahlen.
+ */
+const WEBSITE_KINDS = new Set(["view", "entry", "source", "campaign", "device", "country", "event", "lead_campaign"]);
+const WEBSITE_DAYS = `SELECT day,
+  SUM(CASE WHEN kind = 'view' THEN n ELSE 0 END) AS v,
+  SUM(CASE WHEN kind = 'entry' THEN n ELSE 0 END) AS e,
+  SUM(CASE WHEN kind = 'event' AND key LIKE '%:anfrage' THEN n ELSE 0 END) AS l,
+  SUM(CASE WHEN kind = 'event' AND key = 'termin:kalender' THEN n ELSE 0 END) AS k
+FROM site_stats WHERE day BETWEEN ?1 AND ?2 GROUP BY day ORDER BY day`;
+const WEBSITE_TOTALS = "SELECT kind, key, SUM(n) AS n FROM site_stats WHERE day BETWEEN ?1 AND ?2 GROUP BY kind, key";
+/** Höchstens so viele Werte je Art (etwa fremde Domains); der Rest steht als „(weitere)“ da. */
+export const WEBSITE_TOP = 100;
+/** Längster Abruf: zwölf Monate samt gleich langem Vorzeitraum, mit Luft. */
+const WEBSITE_MAX_DAYS = 800;
+
+function dayParam(c: Ctx, name: string, fallback?: string): string {
+  const v = c.url.searchParams.get(name) ?? fallback ?? "";
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== v) bad(`Ungültiges Datum (${name}), erwartet JJJJ-MM-TT.`);
+  return v;
+}
+
+async function website(c: Ctx) {
+  await adminUser(c);
+  const db = need(c.deps.env.STATS, "Die Website-Statistik ist auf dem Server noch nicht eingerichtet: Die Datenbank STATS fehlt (VEROEFFENTLICHUNG.md, Abschnitt „Website-Statistik“).");
+  const from = dayParam(c, "from");
+  const to = dayParam(c, "to");
+  const since = dayParam(c, "since", from);
+  if (since > from || from > to) bad("Der Zeitraum ist ungültig: since ≤ from ≤ to.");
+  if ((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / DAY + 1 > WEBSITE_MAX_DAYS) {
+    bad(`Der Zeitraum ist zu lang: höchstens ${WEBSITE_MAX_DAYS} Tage.`);
+  }
+  try {
+    const [days, totals, first] = await Promise.all([
+      db.prepare(WEBSITE_DAYS).bind(since, to).all<{ day: string; v: number; e: number; l: number; k: number }>(),
+      db.prepare(WEBSITE_TOTALS).bind(from, to).all<{ kind: string; key: string; n: number }>(),
+      db.prepare("SELECT MIN(day) AS first FROM site_stats").bind().first<{ first: string | null }>(),
+    ]);
+    const byKind: Record<string, [string, number][]> = {};
+    for (const r of totals.results) if (WEBSITE_KINDS.has(r.kind)) (byKind[r.kind] ??= []).push([r.key, Number(r.n)]);
+    const out: Record<string, Record<string, number>> = {};
+    for (const [kind, rows] of Object.entries(byKind)) {
+      rows.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const rest = rows.slice(WEBSITE_TOP).reduce((s, [, n]) => s + n, 0);
+      out[kind] = Object.fromEntries(rest ? [...rows.slice(0, WEBSITE_TOP), ["(weitere)", rest]] : rows);
+    }
+    return json({
+      from, to, since,
+      first: first?.first ?? null,
+      days: Object.fromEntries(days.results.map((r) => [r.day, { v: Number(r.v), e: Number(r.e), l: Number(r.l), k: Number(r.k) }])),
+      totals: out,
+    });
+  } catch (e) {
+    // Noch nie gezählt: Die Website legt die Tabelle beim ersten Aufruf selbst an.
+    if (/no such table/i.test(e instanceof Error ? e.message : String(e))) return json({ from, to, since, first: null, days: {}, totals: {} });
+    throw e;
+  }
+}
+
 // ---------- Routen ----------
 
 type Handler = (c: Ctx) => Promise<Response>;
@@ -734,6 +798,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/admin\/settings$/, settings],
   ["PUT", /^\/api\/admin\/settings$/, saveSettings],
   ["GET", /^\/api\/admin\/audit$/, audit],
+  ["GET", /^\/api\/admin\/website$/, website],
 ];
 
 export async function handleApi(req: Request, deps: Deps): Promise<Response> {

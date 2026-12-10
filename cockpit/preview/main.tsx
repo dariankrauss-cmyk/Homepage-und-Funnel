@@ -19,6 +19,7 @@ import SettingsPage from "@/components/pages/SettingsPage";
 import PlanPage from "@/components/pages/PlanPage";
 import AccountPage from "@/components/pages/AccountPage";
 import AdminPage from "@/components/pages/AdminPage";
+import WebsitePage from "@/components/pages/WebsitePage";
 
 /** Dieselben Seiten wie unter src/app/cockpit, je mit Titel. */
 const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
@@ -32,6 +33,7 @@ const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
   "/cockpit/einstellungen": { title: "Einstellungen", Page: SettingsPage },
   "/cockpit/tarif": { title: "Tarif und Abo", Page: PlanPage },
   "/cockpit/konto": { title: "Konto", Page: AccountPage },
+  "/cockpit/website": { title: "Website-Statistik", Page: WebsitePage },
   "/cockpit/admin": { title: "Administration", Page: AdminPage },
 };
 

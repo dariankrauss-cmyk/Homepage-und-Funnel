@@ -1,12 +1,17 @@
 /* Darian Krauß · Website-Skript
    Menü auf dem Handy, Videos mit Untertiteln, Formulare an /api/lead und
-   persönliche Ansprache auf den Danke-Seiten. Keine Cookies, kein Tracking. */
+   persönliche Ansprache auf den Danke-Seiten. Keine Cookies, kein Tracking.
+   Schritte im Funnel („Formular begonnen“, „Ton an“) gehen ohne Kennung an
+   statistik.js. */
 (function () {
   "use strict";
 
   var START = Date.now();
   var MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"];
+
+  /* Besucherstatistik ohne Kennung, siehe statistik.js */
+  function zaehlen(name) { if (typeof window.statistik === "function") window.statistik(name); }
 
   /* Sitzungsspeicher: gilt nur für diesen Tab und wird beim Schließen gelöscht */
   function lesen(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
@@ -59,6 +64,7 @@
         var p = v.play();
         if (p && p.catch) p.catch(function () {});
         ton.textContent = v.muted ? "🔈 Ton an" : "🔇 Ton aus";
+        if (!v.muted) zaehlen("video:ton");
       });
     }
   });
@@ -194,8 +200,12 @@
         });
     });
 
-    /* Fehler beim Tippen oder Auswählen wieder wegnehmen */
-    var zuruecksetzen = function (e) { if (e.target.name) setFehler(e.target, false); };
+    /* Fehler beim Tippen oder Auswählen wieder wegnehmen.
+       Die erste Eingabe zählt in der Statistik als „Formular begonnen“. */
+    var zuruecksetzen = function (e) {
+      zaehlen(form.getAttribute("data-quelle") + ":start");
+      if (e.target.name) setFehler(e.target, false);
+    };
     form.addEventListener("input", zuruecksetzen);
     form.addEventListener("change", zuruecksetzen);
   });

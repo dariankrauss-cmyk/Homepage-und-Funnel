@@ -26,6 +26,7 @@ export default defineConfig({
     "process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY": JSON.stringify(""),
     "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify(""),
     "process.env.NEXT_PUBLIC_LEGAL_BASE": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_SITE_URL": JSON.stringify(""),
   },
   build: {
     rollupOptions: {

@@ -74,6 +74,8 @@
       b.addEventListener("click", function () {
         if (gesperrt) return;
         antworten[q.feld] = o;
+        /* Besucherstatistik ohne Kennung: nur „Frage n beantwortet“, nie die Antwort */
+        if (typeof window.statistik === "function") window.statistik("finanz-check:frage" + (schritt + 1));
         schritt++;
         if (schritt < FRAGEN.length) zeigeFrage(true); else zeigeErgebnis();
       });

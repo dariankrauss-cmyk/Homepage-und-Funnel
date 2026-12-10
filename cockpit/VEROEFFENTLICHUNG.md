@@ -27,7 +27,7 @@ Grundregeln für alle Schritte:
 3. [ ] Supabase: Projekt, Migrationen, Anmeldung, E-Mail, erster Admin (Abschnitt 3)
 4. [ ] Signaturschlüssel für Freischaltungen erzeugen (Abschnitt 4)
 5. [ ] Stripe im Testmodus: Produkte, Preise, Portal, Webhook, Steuer (Abschnitt 5)
-6. [ ] Cloudflare: Worker, Secrets, Variablen, Domain, Schutz (Abschnitt 6)
+6. [ ] Cloudflare: Worker, Secrets, Variablen, Domain, Schutz, Website-Statistik (Abschnitt 6)
 7. [ ] Rechtstexte prüfen lassen und auf der Homepage veröffentlichen (Abschnitt 7)
 8. [ ] Ende-zu-Ende-Test im Stripe-Testmodus (Abschnitt 8)
 9. [ ] Live schalten (Abschnitt 9)
@@ -221,6 +221,7 @@ npm run key:entitlements
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon-Schlüssel |
    | `NEXT_PUBLIC_ENTITLEMENTS_PUBLIC_KEY` | öffentlicher Schlüssel (Abschnitt 4) |
    | `NEXT_PUBLIC_LEGAL_BASE` | Adresse der Homepage mit den Rechtstexten, etwa `https://<domain>` |
+   | `NEXT_PUBLIC_SITE_URL` | optional: Adresse der Website mit den Funnels, für den Link auf deren `/statistik/` |
 
    **Nie** `NEXT_PUBLIC_DEV_TOOLS` setzen. Fehlt eine der Variablen oder ist
    ein Wert falsch, bricht `check-build.mjs` den Build mit einem Satz ab.
@@ -237,6 +238,33 @@ npm run key:entitlements
 8. **Protokolle:** Workers → cockpit → Logs (in `wrangler.jsonc`
    eingeschaltet). Benachrichtigungen für Fehlerquoten einrichten.
 
+### Website-Statistik
+
+Die Seite „Website“ im Cockpit zeigt Besuche, Seitenaufrufe, Anfragen, die
+drei Funnels mit Engpass, Quellen, Kampagnen und einen Kalender der Website
+(Homepage und Funnels). Gezählt wird im Worker der Website ohne Cookies und
+ohne personenbezogene Daten; gespeichert sind nur Tagessummen (Tag, Art,
+Wert, Anzahl) in der Cloudflare-D1-Datenbank `website-statistik`. Das
+Cockpit liest sie nur, und nur für Admins: `/api/admin/website` prüft das
+bei jeder Anfrage auf dem Server.
+
+1. Datenbank in der EU anlegen, einmal für beide Worker:
+   `npx wrangler d1 create website-statistik --jurisdiction eu`
+2. Die ausgegebene `database_id` im `wrangler.jsonc` der Website und in
+   `cockpit/wrangler.jsonc` eintragen und dort jeweils den vorbereiteten
+   Block `d1_databases` (Binding `STATS`) einkommentieren.
+3. Beide Worker neu veröffentlichen. Die Website legt die Tabelle beim
+   ersten Aufruf selbst an; bis dahin zeigt das Cockpit „Noch keine Besuche
+   gezählt“.
+4. Auf den eigenen Geräten `/statistik/` der Website öffnen und „Diesen
+   Browser nicht mehr zählen“ wählen, damit eigene Aufrufe nicht mitzählen.
+5. Optional `NEXT_PUBLIC_SITE_URL` setzen (Build-Variable, Schritt 4): Dann
+   verlinkt die Seite „Website“ direkt auf `/statistik/`.
+
+Fehlt die Datenbank, antwortet `/api/admin/website` mit 503, und die Seite
+zeigt diese Schritte. Ohne Datenbank zählt die Website nichts, alles andere
+läuft unverändert.
+
 ## 7. Rechtstexte (anwaltlich prüfen lassen)
 
 Die Texte liegen auf der Homepage unter `NEXT_PUBLIC_LEGAL_BASE`; das Cockpit
@@ -250,6 +278,12 @@ verlinkt sie auf jeder Seite (am Rechner in der Seitenleiste, am Handy unter
 | `/agb` | Nutzungsbedingungen: Leistung je Tarif, Laufzeit und Verlängerung, Kündigung zum Ende des Zeitraums, Preisänderungen, Verfügbarkeit, Haftung, Datenexport |
 | `/widerruf` | Widerrufsbelehrung mit Muster-Formular; vorzeitiger Beginn nach § 356 Abs. 4 und 5 BGB und Wertersatz nach § 357a BGB |
 | `/kuendigen` | Kündigungsseite nach § 312k BGB (Abschnitt 2) |
+
+Die **Besucherstatistik der Website** (Seite „Website“) gehört in die
+Datenschutzerklärung der Website, nicht in die des Cockpits: Gezählt wird
+dort, das Cockpit liest nur Tagessummen ohne Personenbezug. Die Vorlage steht
+in `src/pages/datenschutz/index.html` der Website (Abschnitt „Besucherstatistik
+ohne Cookies“) und gehört ebenfalls zur anwaltlichen Prüfung.
 
 Weitere Pflichten:
 
@@ -308,6 +342,7 @@ und Mahnlauf vor, ohne Tage zu warten.
    - [ ] Registrierung, Bestätigung, Passwort vergessen funktionieren mit echten Mails
    - [ ] Webhook in Stripe ohne Fehler, Ereignisse kommen an
    - [ ] Erster Admin eingetragen, Verwaltung erreichbar, Protokoll schreibt mit
+   - [ ] Website-Statistik zeigt Zahlen, eigene Geräte unter `/statistik/` ausgenommen
    - [ ] Sicherungen in Supabase aktiv
    - [ ] Rate-Limits in Cloudflare aktiv, Webhook ausgenommen
 

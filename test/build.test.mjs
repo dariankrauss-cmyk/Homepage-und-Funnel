@@ -33,6 +33,7 @@ test("alle erwarteten Seiten werden gebaut", () => {
     "termin/danke/index.html",
     "impressum/index.html",
     "datenschutz/index.html",
+    "statistik/index.html",
     "404.html",
   ]) {
     assert.ok(seiten[s], `${s} fehlt`);
@@ -106,4 +107,26 @@ test("Vorschau-Modus sperrt Suchmaschinen aus", () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'), name);
     assert.ok(html.includes('class="preview-bar"'), name);
   }
+});
+
+test("Besucherstatistik: Skript auf jeder Seite, markierte Knöpfe, Abschalt-Seite nicht in der Sitemap", () => {
+  for (const [name, html] of Object.entries(seiten)) {
+    assert.match(
+      html,
+      /<script src="\/assets\/statistik\.js\?v=[a-f0-9]{10}" defer><\/script>\n<script src="\/assets\/main\.js\?v=/,
+      `${name}: statistik.js fehlt oder steht nicht vor main.js`,
+    );
+  }
+  assert.ok(seiten["leitfaden/danke/index.html"].includes('href="/termin/" data-statistik="danke:termin"'));
+  if (site.kalender.url) assert.ok(seiten["termin/danke/index.html"].includes('data-statistik="termin:kalender"'));
+
+  const statistik = seiten["statistik/index.html"];
+  assert.ok(statistik.includes('<meta name="robots" content="noindex, nofollow">'));
+  assert.ok(statistik.includes('<form class="statistik-form" method="post" action="/statistik/">'));
+  assert.ok(statistik.includes("<!--statistik:an-->") && statistik.includes("<!--statistik:aus-->"), "Zustände für den Worker");
+  assert.equal(readFileSync(join(DIST, "sitemap.xml"), "utf8").includes("/statistik/"), false);
+
+  const datenschutz = seiten["datenschutz/index.html"];
+  assert.ok(datenschutz.includes('<h2 id="statistik">'), "Abschnitt Besucherstatistik");
+  assert.ok(datenschutz.includes('href="/statistik/"'), "Widerspruch über /statistik/");
 });
