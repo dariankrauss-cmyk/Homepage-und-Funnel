@@ -20,6 +20,9 @@ function checkVars(v: Record<string, string>, label: string) {
   }
   expect(contrast(v["--onS1"], v["--s1"]), `${label}: Schrift auf Akzent`).toBeGreaterThanOrEqual(MIN.onAccent);
   expect(contrast(v["--onS2"], v["--s2"]), `${label}: Schrift auf Zweitfarbe`).toBeGreaterThanOrEqual(MIN.onAccent);
+  // Schrift auf gefüllten Statusflächen (Löschen-Knopf, erledigte Aufgabe)
+  expect(contrast(v["--onSem"], v["--good"]), `${label}: Schrift auf Erfolgsfarbe`).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(v["--onSem"], v["--crit"]), `${label}: Schrift auf Warnfarbe`).toBeGreaterThanOrEqual(4.5);
   for (const [k, val] of Object.entries(v)) {
     // Nur sichere Werte, damit sie gefahrlos in ein style-Element dürfen.
     expect(val, k).toMatch(/^[#a-zA-Z0-9 ,.()%-]+$/);
@@ -50,6 +53,16 @@ describe("Farbwelten", () => {
         checkVars(v.dark, `${palette}/${accent}/dunkel`);
       }
     }
+  });
+
+  it("startet mit den Markenfarben Schwarz, Gold, Türkis und Weiß", () => {
+    const sig = PALETTES.find((p) => p.id === "signature")!;
+    expect(sig.dark).toMatchObject({ bg: "#0B0D10", ink: "#F5F5F5", accent: "#C5A059", accent2: "#20B5A5" });
+    expect(sig.light).toMatchObject({ bg: "#F5F5F5", ink: "#0B0D10", accent: "#C5A059", accent2: "#20B5A5" });
+    expect(DEFAULT_LOOK.palette).toBe("signature");
+    // Im Dunkeln bleiben Gold und Türkis unverändert, im Hellen werden sie für Lesbarkeit abgedunkelt.
+    const dark = derivePalette(sig.dark, "dark");
+    expect([dark["--gold"], dark["--teal"]]).toEqual(["#C5A059", "#20B5A5"]);
   });
 
   it("übernimmt einen eigenen Akzent in jede Farbwelt", () => {

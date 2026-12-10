@@ -16,11 +16,12 @@ und steht nur in `src/lib/brand.ts`.
 | Bereich | Stand |
 | --- | --- |
 | Tagesplanung, Dashboard (anpassbar), Daten (Übernahme und Sicherung) | fertig, Daten auf diesem Gerät |
-| Namensliste: 7 Spalten, Kanban, Import, Kontaktstopp, Dubletten, Wiedervorlage-Vorschläge, Auto-Priorität, CSV | fertig, Daten auf diesem Gerät |
+| Informationsdesign: Kompakt- und Expertenansicht (Schalter oben, Taste E), Lagebild mit Stand, Kurs, Potenzial und „Heute tun“, Leistungskette Kontaktversuche → Rückmeldungen → Termine → Abschlüsse → Umsatz mit Engpass, Erkenntnisse mit Kennzeichnung „Beleg“ oder „Vermutung“ | fertig und getestet |
+| Namensliste: Dringlichkeit mit offengelegter Punktzahl, Pipeline je Stufe, nächster Schritt, Schnellaktionen, wählbare Spalten (Standard: Status, Priorität, nächster Schritt, Wiedervorlage), Kanban, Import, Kontaktstopp, Dubletten, Wiedervorlage-Vorschläge, CSV | fertig, Daten auf diesem Gerät |
 | Analyse: Quoten mit Zähler und Nenner, Verlauf mit Vorzeitraum, Soll und Ist, Leistungsprofil, Umsatzentwicklung, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
-| Scores, Rekorde, Vergleiche, Prognose, Zielrechner mit gekennzeichneten Annahmen | fertig |
+| Scores, Rekorde, Vergleiche, Prognose, Zielrechner entlang der Leistungskette mit Hebeln und gekennzeichneten Annahmen (eigene Daten, eigene Eingabe oder Startwert) | fertig |
 | Tagesbriefing, Wochen- und Monatsberichte (PDF über Drucken, CSV), Erfolge | fertig |
-| Gestaltung: 9 Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
+| Gestaltung: Standardfarben Schwarz #0B0D10, Gold #C5A059, Türkis #20B5A5, Weiß #F5F5F5 (Farbwelt „Signature“), 8 weitere Farbwelten und eine eigene, Hell, Dunkel, Schriftgröße, Dichte, Branding, Befehlspalette, Tastenkürzel, Einrichtung mit Vorlagen | fertig |
 | Tarife FREE, PLUS, PREMIUM (TEAM, ENTERPRISE vorbereitet), Freischaltung, Grenzen, Downgrade ohne Datenverlust | fertig und getestet |
 | Server (`worker/`): Konto, Stripe Checkout und Portal, Webhook, Verwaltung mit Protokoll | fertig und getestet, noch ohne Schlüssel |
 | Website-Statistik (nur Admins): Besuche, Anfragequote, Verlauf, Kalender mit Monat, Jahr und Tagesdetail, Funnels mit Engpass, Quellen, Kampagnen | fertig und getestet, D1-Datenbank noch nicht angelegt (VEROEFFENTLICHUNG.md, Abschnitt „Website-Statistik“) |

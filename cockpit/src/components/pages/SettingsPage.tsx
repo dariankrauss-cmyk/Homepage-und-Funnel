@@ -18,7 +18,7 @@ import { DashboardSettings, ProfileSettings, ExtrasSettings } from "@/components
 import { scrollToSection } from "@/lib/url";
 import { setView, useExpert } from "@/lib/store/prefs";
 
-const ACCENTS = ["#A8831B", "#C9A54A", "#14A090", "#1F78B4", "#3C5FC4", "#6A3FC8", "#8C1D35", "#0E7A4C", "#E06A2C", "#0A0A0A"];
+const ACCENTS = ["#C5A059", "#A8831B", "#20B5A5", "#1F78B4", "#3C5FC4", "#6A3FC8", "#8C1D35", "#0E7A4C", "#E06A2C", "#0A0A0A"];
 
 function Swatch({ look, mode }: { look: Look; mode: "light" | "dark" }) {
   const vars = useMemo(() => derivePalette(seedOf(look, mode), mode), [look, mode]);

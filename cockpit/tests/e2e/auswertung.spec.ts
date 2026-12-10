@@ -1,5 +1,9 @@
-import { asPlan, expect, test } from "./fixtures";
+import { asPlan, expect, expertView, test } from "./fixtures";
 import { contact, seed } from "./seed";
+
+// Die Analyse prüft hier alle Karten mit Rechenweg: Das ist die Expertenansicht.
+// Was die Kompaktansicht zeigt, prüft der Test am Ende der Datei.
+test.beforeEach(async ({ page }) => expertView(page));
 
 const card = (page: import("@playwright/test").Page, title: string) => page.getByRole("region", { name: title, exact: true });
 const yAxis = (page: import("@playwright/test").Page, chart: string) => page.locator(`svg[aria-label="${chart}"] text[text-anchor="end"]`);
@@ -264,4 +268,26 @@ test("PLUS: Umsatzentwicklung im Verlauf des Tarifs; das Vorjahr fehlt mit Grund
   await expect(card(page, "Umsatzentwicklung").locator(".ana-stat").first())
     .toHaveText("Seit Jahresbeginn6.200 €Das Vorjahr liegt vor dem Verlauf deines Tarifs.");
   await expect(card(page, "Drill-down")).toBeVisible();
+});
+
+test("Kompaktansicht: Leistungskette und Diagramme sofort, Einzelkennzahlen und Rechenwege auf Wunsch", async ({ page }) => {
+  // Überschreibt die Expertenansicht aus beforeEach (Skripte laufen in Reihenfolge).
+  await page.addInitScript(() => localStorage.setItem("cockpit-prefs", JSON.stringify({ view: "compact" })));
+  await page.goto("/cockpit/auswertung");
+  await expect(card(page, "Leistungskette")).toBeVisible();
+  await expect(card(page, "Verlauf")).toBeVisible();
+  await expect(card(page, "Konversion über alle Stufen")).toBeVisible();
+  // Quoten bleiben sichtbar, ihr Rechenweg und die einzelnen Zählerkacheln nicht.
+  await expect(card(page, "Terminierungsquote")).toBeVisible();
+  await expect(card(page, "Terminierungsquote").getByText("So wird gerechnet")).toBeHidden();
+  await expect(page.locator("main .kpis")).toBeHidden();
+  await expect(card(page, "Drill-down")).toBeHidden();
+  await expect(card(page, "Verlauf").getByText("So wird gerechnet")).toBeHidden();
+  await page.getByRole("button", { name: "Expertenansicht einschalten" }).click();
+  await expect(page.getByRole("switch", { name: "Expertenansicht" })).toHaveAttribute("aria-checked", "true");
+  await expect(card(page, "Terminierungsquote").getByText("So wird gerechnet")).toBeVisible();
+  await expect(page.locator("main .kpis")).toBeVisible();
+  await expect(card(page, "Drill-down")).toBeVisible();
+  await expect(card(page, "Verlauf").getByText("So wird gerechnet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expertenansicht einschalten" })).toBeHidden();
 });

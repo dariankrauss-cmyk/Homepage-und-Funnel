@@ -50,7 +50,7 @@ export function DashboardCustomizer() {
                   />
                   <span>
                     <b>{def.name}</b>
-                    <small>{def.desc}</small>
+                    <small className="x-detail">{def.desc}</small>
                   </span>
                   {def.level === 3 && !need && <span className="pill n" title="Erscheint nur in der Expertenansicht (Taste E)">Experte</span>}
                   {need && <PlanBadge plan={need} lock />}

@@ -1,67 +1,70 @@
-/* Gestaltung aus dem Prototyp übernommen.
+/* Standardfarben (Farbwelt Signature): Schwarz #0B0D10, Gold #C5A059, Türkis #20B5A5, Weiß #F5F5F5.
+   Diese Werte erzeugt derivePalette() (src/lib/design/themes.ts); sie gelten, bis das Skript die Darstellung setzt.
    Gold = Ergebnis (Output), Türkis = Aktivität (Input).
    Diagrammfarben sind auf Kontrast und Farbfehlsichtigkeit geprüft. */
 :root {
   color-scheme: light;
-  --bg: #F4F3EF; --surface: #FFFFFF; --sf2: #FAF9F6; --sf3: #EFEDE7;
-  --ink: #131316; --ink2: #44454B; --muted: #6B6C74; --faint: #95969E;
-  --line: #E2E0D8; --line2: #EDEBE4;
-  --gold: #A8831B; --gold-soft: #F6EFD9; --gold-ink: #6E5510;
-  --teal: #00938B; --teal-soft: #DDF0EE; --teal-ink: #026B65;
-  --good: #0F8A3C; --good-soft: #E3F3E8;
-  --warn: #B07400; --warn-soft: #FBF0D9;
-  --crit: #C0392F; --crit-soft: #FAE7E5;
-  --s1: #A8831B; --s2: #00938B;
-  --f1: #45B5AE; --f2: #1FA49B; --f3: #00938B; --f4: #037C76; --f5: #046661;
-  --grid: #E8E6DF; --axis: #C8C6BD;
-  --onS1: #FFFFFF; --onS2: #FFFFFF;
-  --ring: rgba(19, 19, 22, .08);
-  --sh: 0 1px 2px rgba(20, 18, 10, .04), 0 2px 8px rgba(20, 18, 10, .05);
-  --sh2: 0 2px 6px rgba(20, 18, 10, .05), 0 14px 34px rgba(20, 18, 10, .09);
+  --bg: #F5F5F5; --surface: #FFFFFF; --sf2: #FAFAFA; --sf3: #E6E6E6;
+  --ink: #0B0D10; --ink2: #313336; --muted: #616365; --faint: #6F7071;
+  --line: #D5D5D5; --line2: #E1E1E1;
+  --gold: #A8884B; --gold-soft: #F4EFE7; --gold-ink: #7B6335;
+  --teal: #1A9D8F; --teal-soft: #E5F2F0; --teal-ink: #11756A;
+  --good: #0D7532; --good-soft: #E2EEE4;
+  --warn: #8B5B00; --warn-soft: #F2EAE1;
+  --crit: #B8332A; --crit-soft: #F9E5E2;
+  --s1: #A8884B; --s2: #1A9D8F;
+  --f1: #B4DAD3; --f2: #94CAC1; --f3: #72BAAF; --f4: #4CAB9E; --f5: #1A9D8F;
+  --grid: #EAEAEA; --axis: #C2C2C3;
+  --onS1: #0B0B0C; --onS2: #0B0B0C; --onSem: #FFFFFF;
+  --ring: rgba(11, 13, 16, 0.08);
+  --sh: 0 1px 2px rgba(11, 13, 16, 0.04), 0 2px 8px rgba(11, 13, 16, 0.05);
+  --sh2: 0 2px 6px rgba(11, 13, 16, 0.05), 0 14px 34px rgba(11, 13, 16, 0.09);
   --disp: 'Manrope Variable', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --r: 16px; --rs: 10px;
   --fs: 1; --d: 1;
-  --glow: rgba(168, 131, 27, .14);
+  --glow: rgba(168, 136, 75, 0.16);
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0A0A0B; --surface: #131316; --sf2: #1A1A1E; --sf3: #232329;
-    --ink: #F2F1EE; --ink2: #C9C8C4; --muted: #9A9AA2; --faint: #75757E;
-    --line: #2A2A30; --line2: #212126;
-    --gold: #BE9529; --gold-soft: #2A2211; --gold-ink: #D8B341;
-    --teal: #14A090; --teal-soft: #0C2724; --teal-ink: #3FBCAD;
-    --good: #2EA85A; --good-soft: #102518;
-    --warn: #C98E16; --warn-soft: #2A2110;
-    --crit: #D9544A; --crit-soft: #2C1513;
-    --s1: #BE9529; --s2: #14A090;
-    --f1: #0B5B57; --f2: #0E7069; --f3: #12867D; --f4: #14A090; --f5: #3FBCAD;
-    --grid: #26262C; --axis: #3A3A42;
-    --onS1: #0B0B0C; --onS2: #0B0B0C;
-    --ring: rgba(255, 255, 255, .09);
-    --sh: 0 1px 2px rgba(0, 0, 0, .4);
-    --sh2: 0 14px 34px rgba(0, 0, 0, .5);
+    --bg: #0B0D10; --surface: #14171C; --sf2: #1A1D22; --sf3: #1A1C1F;
+    --ink: #F5F5F5; --ink2: #BFC0C1; --muted: #949597; --faint: #838486;
+    --line: #27292C; --line2: #1D1F22;
+    --gold: #C5A059; --gold-soft: #322F2A; --gold-ink: #C5A059;
+    --teal: #20B5A5; --teal-soft: #1E3334; --teal-ink: #20B5A5;
+    --good: #3DBA6A; --good-soft: #1F342C;
+    --warn: #D69A26; --warn-soft: #352F25;
+    --crit: #E8786D; --crit-soft: #392729;
+    --s1: #C5A059; --s2: #20B5A5;
+    --f1: #20B5A5; --f2: #239A8E; --f3: #237D74; --f4: #21615B; --f5: #1D4643;
+    --grid: #26292E; --axis: #46494D;
+    --onS1: #0B0B0C; --onS2: #0B0B0C; --onSem: #0B0B0C;
+    --ring: rgba(245, 245, 245, 0.1);
+    --sh: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --sh2: 0 14px 34px rgba(0, 0, 0, 0.55);
+    --glow: rgba(197, 160, 89, 0.22);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0A0A0B; --surface: #131316; --sf2: #1A1A1E; --sf3: #232329;
-  --ink: #F2F1EE; --ink2: #C9C8C4; --muted: #9A9AA2; --faint: #75757E;
-  --line: #2A2A30; --line2: #212126;
-  --gold: #BE9529; --gold-soft: #2A2211; --gold-ink: #D8B341;
-  --teal: #14A090; --teal-soft: #0C2724; --teal-ink: #3FBCAD;
-  --good: #2EA85A; --good-soft: #102518;
-  --warn: #C98E16; --warn-soft: #2A2110;
-  --crit: #D9544A; --crit-soft: #2C1513;
-  --s1: #BE9529; --s2: #14A090;
-  --f1: #0B5B57; --f2: #0E7069; --f3: #12867D; --f4: #14A090; --f5: #3FBCAD;
-  --grid: #26262C; --axis: #3A3A42;
-  --onS1: #0B0B0C; --onS2: #0B0B0C;
-  --ring: rgba(255, 255, 255, .09);
-  --sh: 0 1px 2px rgba(0, 0, 0, .4);
-  --sh2: 0 14px 34px rgba(0, 0, 0, .5);
+  --bg: #0B0D10; --surface: #14171C; --sf2: #1A1D22; --sf3: #1A1C1F;
+  --ink: #F5F5F5; --ink2: #BFC0C1; --muted: #949597; --faint: #838486;
+  --line: #27292C; --line2: #1D1F22;
+  --gold: #C5A059; --gold-soft: #322F2A; --gold-ink: #C5A059;
+  --teal: #20B5A5; --teal-soft: #1E3334; --teal-ink: #20B5A5;
+  --good: #3DBA6A; --good-soft: #1F342C;
+  --warn: #D69A26; --warn-soft: #352F25;
+  --crit: #E8786D; --crit-soft: #392729;
+  --s1: #C5A059; --s2: #20B5A5;
+  --f1: #20B5A5; --f2: #239A8E; --f3: #237D74; --f4: #21615B; --f5: #1D4643;
+  --grid: #26292E; --axis: #46494D;
+  --onS1: #0B0B0C; --onS2: #0B0B0C; --onSem: #0B0B0C;
+  --ring: rgba(245, 245, 245, 0.1);
+  --sh: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --sh2: 0 14px 34px rgba(0, 0, 0, 0.55);
+  --glow: rgba(197, 160, 89, 0.22);
 }
 
 * { box-sizing: border-box }
@@ -233,7 +236,7 @@ tr.cur td { background: var(--teal-soft) }
 .tbar i { display: block; height: 100%; border-radius: 99px; background: var(--teal) }
 .trow.full .tbar i { background: var(--good) }
 .cbox { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; border: 1.6px solid var(--line); background: var(--surface); display: grid; place-items: center; color: transparent }
-.trow.full .cbox { background: var(--good); border-color: var(--good); color: #fff }
+.trow.full .cbox { background: var(--good); border-color: var(--good); color: var(--onSem) }
 .tcnt { font-family: var(--disp); font-weight: 800; font-size: calc(16px * var(--fs)); min-width: 46px; text-align: right }
 .tcnt small { font-size: calc(11.5px * var(--fs)); font-weight: 700; color: var(--faint) }
 .trow.full .tcnt { color: var(--good) }
@@ -302,7 +305,7 @@ dialog.dlg.wide { width: min(960px, calc(100% - 24px)) }
 /* ---------- Namensliste (NPL) ---------- */
 dialog.dlg.narrow { width: min(620px, calc(100% - 24px)) }
 .dlg-f { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 16px 16px }
-.btn.danger { background: var(--crit); border-color: var(--crit); color: #fff }
+.btn.danger { background: var(--crit); border-color: var(--crit); color: var(--onSem) }
 .btn.sec.crit { color: var(--crit) }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px }
 button.chip { cursor: pointer; color: var(--ink); font: inherit; font-size: calc(12.5px * var(--fs)); font-weight: 600 }
@@ -580,7 +583,7 @@ ol.onb-steps li { display: flex; align-items: center; gap: 7px; font-size: calc(
 ol.onb-steps li span { width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; background: var(--sf3); font-size: calc(11px * var(--fs)) }
 ol.onb-steps li[aria-current="step"] { color: var(--ink); border-color: var(--teal) }
 ol.onb-steps li[aria-current="step"] span { background: var(--teal); color: var(--onS2) }
-ol.onb-steps li.done span { background: var(--good); color: #fff }
+ol.onb-steps li.done span { background: var(--good); color: var(--onSem) }
 .onb-p { margin: 0 0 12px; color: var(--ink2) }
 ul.onb-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--ink2); font-size: calc(13.4px * var(--fs)) }
 .pal-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
@@ -1281,6 +1284,8 @@ td.qa { white-space: nowrap; text-align: right; padding-top: 3px; padding-bottom
 @media (max-width: 860px) {
   .pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px }
   .pipe-s, .pipe-s:first-child, .pipe-s:last-child { border-radius: 8px; padding: 8px 8px 12px }
+  /* Am Handy darf der Stufenname umbrechen statt abgeschnitten zu werden. */
+  .pipe-l { white-space: normal; overflow: visible; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere }
   .pipe-s i { display: block; position: absolute; left: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--ink) 45%, transparent) }
   .colpick-m { right: auto; left: 0 }
 }
@@ -1292,7 +1297,10 @@ td.qa { white-space: nowrap; text-align: right; padding-top: 3px; padding-bottom
 
 .expert-hint { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 18px 0 0; font-size: calc(12.3px * var(--fs)); color: var(--muted) }
 .expert-hint .linkbtn { min-height: 32px }
-@media (pointer: coarse) { .expert-hint .linkbtn { min-height: 44px } }
+@media (pointer: coarse) {
+  .expert-hint .linkbtn { min-height: 44px }
+  .lc-empty a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px }
+}
 .mb { margin-bottom: calc(14px * var(--d)) }
 
 /* ---------- Druck (Berichte als PDF) ---------- */

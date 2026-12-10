@@ -61,6 +61,16 @@ function BrandMark() {
   );
 }
 
+/**
+ * Am Handy steht in der Kopfzeile nur eine Speicherwarnung; der Normalfall
+ * („Nur dieses Gerät“) steht unter „Mehr“, damit der Seitentitel Platz hat.
+ */
+function StorageAlert() {
+  const s = useStore();
+  if (!s?.saveFailed) return null;
+  return <span className="mobile-only"><StorageChip /></span>;
+}
+
 function StorageChip() {
   const s = useStore();
   const session = useSession();
@@ -275,7 +285,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         <header className="bar">
           <h1>{current.title}</h1>
           <ViewSwitch expert={p.view === "expert"} />
-          <span className="mobile-only"><StorageChip /></span>
+          <StorageAlert />
           <button type="button" className="btn sec sm mobile-only" onClick={() => setPalette(true)} aria-label="Suchen">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M12 12l3.6 3.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           </button>

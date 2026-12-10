@@ -32,6 +32,14 @@ const rows = (page: Page) => page.locator("table.npl tbody tr");
 const row = (page: Page, name: string) => rows(page).filter({ has: page.getByRole("button", { name, exact: true }) });
 const kpi = (page: Page, label: string) => page.locator(".kpi", { has: page.getByText(label, { exact: true }) });
 
+/** Blendet Spalten über die Spaltenwahl ein; die Wahl bleibt gespeichert. */
+async function showColumns(page: Page, ...labels: string[]) {
+  const pick = page.locator("details.colpick");
+  await pick.locator("summary").click();
+  for (const l of labels) await pick.getByRole("checkbox", { name: l, exact: true }).check();
+  await pick.locator("summary").click();
+}
+
 async function openContact(page: Page, name: string): Promise<Locator> {
   await row(page, name).getByRole("button", { name, exact: true }).click();
   const dlg = page.getByRole("dialog", { name });
@@ -46,7 +54,7 @@ test("Schnellerfassung: Enter speichert und springt zurück zum Namen", async ({
   await name.fill("Erika Muster");
   await page.getByRole("textbox", { name: "Kontaktmöglichkeit" }).fill("0171 2345");
   await page.getByRole("textbox", { name: "Kontaktmöglichkeit" }).press("Enter");
-  await expect(row(page, "Erika Muster")).toContainText("0171 2345");
+  await expect(row(page, "Erika Muster")).toContainText("Erstkontakt aufnehmen");
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("");
   await name.fill("Bernd Bau");
@@ -55,6 +63,8 @@ test("Schnellerfassung: Enter speichert und springt zurück zum Namen", async ({
   await expect(rows(page)).toHaveCount(2);
   await expect(kpi(page, "Kontakte").locator(".vl")).toHaveText("2");
   await expect(kpi(page, "Kontakte")).toContainText("noch 98 bis 100");
+  await showColumns(page, "Kontaktmöglichkeit");
+  await expect(row(page, "Erika Muster")).toContainText("0171 2345");
   // ohne Namen passiert nichts
   await page.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(rows(page)).toHaveCount(2);
@@ -153,7 +163,7 @@ test("Vorschläge, Suche, Filter und Kanban", async ({ page }) => {
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Carla Chef")).toHaveCount(1);
   await page.getByLabel("Schnellfilter").selectOption("");
-  await page.getByLabel("Status", { exact: true }).selectOption("nein");
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("nein");
   await expect(rows(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Zurücksetzen" }).click();
 
@@ -196,6 +206,7 @@ test("Telefonbuch importieren: Vorschau, Dubletten, Übernahme", async ({ page }
   await expect(dlg.getByText("3 Namen aus kontakte.vcf gelesen")).toBeVisible();
   await expect(dlg.getByText("Jörg Müller", { exact: true })).toBeVisible();
   await dlg.getByRole("button", { name: "2 Kontakte übernehmen" }).click();
+  await showColumns(page, "Kontaktmöglichkeit");
   await expect(row(page, "Paula Kranz")).toContainText("+49 170 1111111");
   await expect(row(page, "Jörg Müller")).toContainText("0170 2222222");
   await expect(rows(page)).toHaveCount(5);
@@ -222,9 +233,13 @@ test("Löschen fragt nach und lässt sich abbrechen", async ({ page }) => {
   await expect(row(page, "Bernd Bau")).toHaveCount(1);
 });
 
-test("Lange Listen werden in Seiten zu 100 gezeigt", async ({ page }) => {
+test("Lange Listen: 25 Zeilen je Seite in der Kompakt-, 100 in der Expertenansicht", async ({ page }) => {
   const many = Array.from({ length: 130 }, (_, i) => contact(`Kontakt ${String(i + 1).padStart(3, "0")}`, { createdAt: i + 1 }));
   await seed(page, many);
+  await expect(rows(page)).toHaveCount(25);
+  await page.getByRole("button", { name: "Weitere 25 anzeigen" }).click();
+  await expect(rows(page)).toHaveCount(50);
+  await page.getByRole("switch", { name: "Expertenansicht" }).click();
   await expect(rows(page)).toHaveCount(100);
   await page.getByRole("button", { name: "Weitere 30 anzeigen" }).click();
   await expect(rows(page)).toHaveCount(130);
@@ -232,6 +247,44 @@ test("Lange Listen werden in Seiten zu 100 gezeigt", async ({ page }) => {
   await expect(rows(page)).toHaveCount(10);
   await page.getByRole("textbox", { name: "Kontakte durchsuchen" }).fill("");
   await expect(rows(page)).toHaveCount(100);
+});
+
+test("Pipeline filtert nach Stufe, Spaltenwahl bleibt, Schnellaktionen tragen ein", async ({ page }) => {
+  await seed(page, [
+    contact("Anna Alt", { createdAt: 1 }),
+    contact("Bea Berg", { createdAt: 2 }),
+    contact("Emil Eck", { status: "termin", maxStage: 3, createdAt: 3 }),
+    contact("Nina Nein", { status: "nein", maxStage: 1, createdAt: 4 }),
+  ]);
+  const pipe = page.getByRole("group", { name: /^Kontakte je Stufe/ });
+  const neu = pipe.getByRole("button", { name: /Neu/ });
+  await expect(neu).toHaveText("2Neu");
+  await expect(pipe.getByRole("button", { name: /Termin/ })).toHaveText("1Termin");
+  // Eine leere Stufe lässt sich nicht wählen; die Zahl steht trotzdem da.
+  await expect(pipe.getByRole("button", { name: /Beratung/ })).toBeDisabled();
+  await neu.click();
+  await expect(neu).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Filter Stufe Neu entfernen" })).toBeVisible();
+  await neu.click();
+  await expect(rows(page)).toHaveCount(4);
+
+  // Standardspalten: wen, was, wann. Weitere Spalten bleiben nach dem Neuladen.
+  await expect(page.locator("table.npl thead th")).toHaveText(["Name", "Status", "Priorität", "Nächster Schritt", "Wiedervorlage", "Schnellaktionen"]);
+  await showColumns(page, "Dringlichkeit", "Letzter Kontakt");
+  await page.reload();
+  await expect(page.locator("table.npl thead th")).toHaveText([
+    "Name", "Status", "Priorität", "Nächster Schritt", "Wiedervorlage", "Dringlichkeit", "Letzter Kontakt", "Schnellaktionen",
+  ]);
+
+  // Vorschlag für den nächsten Schritt, als Vorschlag gekennzeichnet.
+  await expect(row(page, "Anna Alt")).toContainText("Erstkontakt aufnehmen");
+  await row(page, "Anna Alt").getByRole("button", { name: "Anna Alt: heute kontaktiert" }).click();
+  await expect(page.getByRole("status")).toHaveText("„Anna Alt“: heute kontaktiert.");
+  await expect(row(page, "Anna Alt")).toContainText("Kontaktiert");
+  await row(page, "Bea Berg").getByRole("button", { name: "Bea Berg: in 7 Tagen wieder vorlegen" }).click();
+  await expect(page.getByRole("status")).toHaveText("„Bea Berg“: Wiedervorlage am 13. Dez.");
+  await expect(row(page, "Bea Berg")).toContainText("13. Dez");
 });
 
 test("Handy: Liste, Kanban und Kontakt sind mit dem Daumen bedienbar", async ({ page, isMobile }) => {
@@ -265,15 +318,13 @@ test("Handy: Liste, Kanban und Kontakt sind mit dem Daumen bedienbar", async ({ 
   expect(await overflowPx(page)).toBeLessThanOrEqual(0);
 });
 
-test("Sieben Spalten, mögliche Doppelte und CSV-Export der Namensliste", async ({ page }) => {
+test("Spalten, mögliche Doppelte und CSV-Export der Namensliste", async ({ page }) => {
   await seed(page, [
     contact("Erika Muster", { reach: "0171 2345678", createdAt: 1 }),
     contact("Erika Muster-Lange", { reach: "+49 171 2345678", createdAt: 2 }),
     contact("Bernd Bau", { reach: "@bernd.bau", createdAt: 3 }),
   ]);
-  await expect(page.locator("table.npl thead th")).toHaveText([
-    "Name", "Kontaktmöglichkeit", "Potenzial", "Priorität", "Status", "Nächste Aktion", "Follow-up",
-  ]);
+  await expect(page.locator("table.npl thead th")).toHaveText(["Name", "Status", "Priorität", "Nächster Schritt", "Wiedervorlage", "Schnellaktionen"]);
   await expect(row(page, "Erika Muster")).toContainText("doppelt?");
   await expect(row(page, "Bernd Bau")).not.toContainText("doppelt?");
   await page.getByLabel("Schnellfilter").selectOption("dup");

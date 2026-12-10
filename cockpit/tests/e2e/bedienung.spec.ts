@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { asPlan, expect, plus, switchPlan, test } from "./fixtures";
+import { asPlan, expect, expertView, plus, switchPlan, test } from "./fixtures";
 import { seed } from "./seed";
 
 /**
@@ -80,40 +80,43 @@ test("PREMIUM: Eigene Farbwelt, Akzentfarbe, Schriftgröße und Dichte gelten so
 
 test("PLUS: Kacheln verschieben und ausblenden, Kennzahlen abwählen; nach Downgrade bleibt die Anordnung", async ({ page, isMobile }) => {
   await asPlan(page, "plus");
+  await expertView(page);
   await page.goto("/cockpit");
   const tiles = page.locator(".tiles > .slot");
-  await expect(tiles.nth(0)).toHaveAttribute("data-tile", "briefing");
-  await expect(tiles.nth(1)).toHaveAttribute("data-tile", "kpis");
+  await expect(tiles.nth(0)).toHaveAttribute("data-tile", "lage");
+  await expect(tiles.nth(1)).toHaveAttribute("data-tile", "chain");
+  await expect(tiles.nth(6)).toHaveAttribute("data-tile", "briefing");
+  await expect(tiles.nth(7)).toHaveAttribute("data-tile", "kpis");
 
   await page.getByRole("button", { name: "Anpassen", exact: true }).click();
   const dlg = page.getByRole("dialog", { name: "Dashboard anpassen" });
   await dlg.getByRole("button", { name: "Leistung nach oben" }).click();
-  await expect(dlg.getByRole("button", { name: /^Leistung verschieben, Position 1 von 15\./ })).toBeVisible();
+  await expect(dlg.getByRole("button", { name: /^Leistung verschieben, Position 7 von 17\./ })).toBeVisible();
   if (!isMobile) {
     // Ohne Ziehen: Pfeiltaste am Griff
-    await dlg.getByRole("button", { name: /^Ergebnisse verschieben, Position 5 von 15\./ }).press("ArrowUp");
-    await expect(dlg.getByRole("button", { name: /^Ergebnisse verschieben, Position 4 von 15\./ })).toBeFocused();
+    await dlg.getByRole("button", { name: /^Ergebnisse verschieben, Position 11 von 17\./ }).press("ArrowUp");
+    await expect(dlg.getByRole("button", { name: /^Ergebnisse verschieben, Position 10 von 17\./ })).toBeFocused();
   }
   await dlg.getByRole("checkbox", { name: /^Tagesbriefing/ }).uncheck();
   await dlg.getByRole("checkbox", { name: "Woche", exact: true }).uncheck();
-  // PREMIUM-Kacheln sind sichtbar markiert und nicht wählbar
+  // PREMIUM-Kacheln sind sichtbar markiert und nicht wählbar; Detailkacheln tragen „Experte“.
   await expect(dlg.getByRole("checkbox", { name: /^Zielprognose/ })).toBeDisabled();
   await dlg.getByRole("button", { name: "Schließen" }).click();
 
   const check = async () => {
-    await expect(tiles.nth(0)).toHaveAttribute("data-tile", "kpis");
+    await expect(tiles.nth(6)).toHaveAttribute("data-tile", "kpis");
     await expect(page.locator('[data-tile="briefing"]')).toHaveCount(0);
     await expect(page.locator('[data-tile="kpis"] .kpi .lb')).toHaveText(["Tagesperformance", "Monat", "Erfolgsserie", "Bestleistung"]);
   };
   await check();
-  if (!isMobile) await expect(tiles.nth(2)).toHaveAttribute("data-tile", "results");
+  if (!isMobile) await expect(tiles.nth(8)).toHaveAttribute("data-tile", "results");
   await page.reload();
   await check();
 
   // Downgrade: Anordnung bleibt, nur das Anpassen ruht
   await switchPlan(page, "FREE");
   await page.goto("/cockpit");
-  await expect(tiles.nth(0)).toHaveAttribute("data-tile", "kpis");
+  await expect(tiles.nth(6)).toHaveAttribute("data-tile", "kpis");
   await expect(page.locator(".upsell-line")).toContainText("Scores, Zielprognose, Rekorde und Vergleiche sind in PLUS und PREMIUM enthalten.");
   await page.getByRole("button", { name: "Anpassen", exact: true }).click();
   const locked = dlg.getByRole("group", { name: "Dashboard anpassen: in PLUS enthalten" });
@@ -126,7 +129,7 @@ test("PLUS: Kacheln verschieben und ausblenden, Kennzahlen abwählen; nach Downg
   await page.getByRole("button", { name: "Anpassen", exact: true }).click();
   await dlg.getByRole("button", { name: "Zurücksetzen" }).click();
   await dlg.getByRole("button", { name: "Schließen" }).click();
-  await expect(tiles.nth(0)).toHaveAttribute("data-tile", "briefing");
+  await expect(tiles.nth(6)).toHaveAttribute("data-tile", "briefing");
   await expect(page.locator('[data-tile="kpis"] .kpi .lb')).toHaveText(["Tagesperformance", "Woche", "Monat", "Erfolgsserie", "Bestleistung"]);
 });
 
@@ -154,10 +157,15 @@ test("Einrichtung: Vorlage mit Vorschau, Farbwelt, fertig; Aufgaben, Ziele und K
   await onb.getByRole("button", { name: "Fertig" }).click();
   await expect(onb).toHaveCount(0);
 
-  // Kacheln der Vorlage; was der Tarif nicht enthält, steht ruhig darunter
+  // Kacheln der Vorlage: kompakt erst Lage und Zusammenhänge, ohne Hinweis auf Gesperrtes.
   const tiles = page.locator(".tiles > .slot");
-  await expect(tiles).toHaveCount(6);
-  for (const [i, id] of ["kpis", "activity", "results", "followups", "trend", "targets"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
+  await expect(tiles).toHaveCount(5);
+  for (const [i, id] of ["lage", "chain", "insights", "followups", "trend"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
+  await expect(page.locator(".upsell-line")).toHaveCount(0);
+  // In der Expertenansicht kommen die Detailkacheln dazu; was der Tarif nicht enthält, steht ruhig darunter.
+  await page.getByRole("switch", { name: "Expertenansicht" }).click();
+  await expect(tiles).toHaveCount(9);
+  for (const [i, id] of ["lage", "chain", "insights", "followups", "trend", "kpis", "activity", "results", "targets"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
   await expect(page.locator(".upsell-line")).toContainText("Tagesbriefing, Scores, Zielprognose sind in PLUS und PREMIUM enthalten.");
   await page.reload();
   await expect(onb).toHaveCount(0);

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { asPlan, expect, openPlanner, switchPlan, test } from "./fixtures";
+import { asPlan, expect, expertView, openPlanner, switchPlan, test } from "./fixtures";
 import { contact, seed } from "./seed";
 
 /**
@@ -13,6 +13,8 @@ const rows = (page: Page) => page.locator("table.npl tbody tr");
 const locked = (page: Page, title: string, plan: string) => page.getByRole("group", { name: `${title}: in ${plan} enthalten` });
 
 test("FREE: Die Namensliste nimmt 30 Kontakte; mit PLUS geht es weiter", async ({ page }) => {
+  // Expertenansicht: alle Zeilen auf einer Seite (kompakt sind es 25 je Seite).
+  await expertView(page);
   await asPlan(page, "free");
   await seed(page, "/cockpit/npl", { contacts: names(30) });
   const meter = page.locator(".npl-limit");
@@ -38,6 +40,7 @@ test("FREE: Die Namensliste nimmt 30 Kontakte; mit PLUS geht es weiter", async (
 });
 
 test("Downgrade: Über der Grenze bleibt alles da, nur Neuanlagen ruhen", async ({ page }) => {
+  await expertView(page);
   await asPlan(page, "free");
   await seed(page, "/cockpit/npl", { contacts: names(35) });
   await expect(rows(page)).toHaveCount(35);

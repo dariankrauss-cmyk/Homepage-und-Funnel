@@ -60,7 +60,9 @@ test("Fehler 3: Scheitert das Speichern, bleibt alles bedienbar und nichts geht 
     (window as unknown as { full: boolean }).full = false;
   });
   await plus(page, "TTV").click();
-  await expect(visible(page, "Nur dieses Gerät")).toBeVisible();
+  // Die Warnung verschwindet; am Handy steht der Normalfall unter „Mehr“, am Rechner in der Seitenleiste.
+  await expect(visible(page, "Nicht gespeichert")).toHaveCount(0);
+  if (page.viewportSize()!.width > 900) await expect(visible(page, "Nur dieses Gerät")).toBeVisible();
   await page.reload();
   await expect(counter(page, "TTV")).toHaveText(/^4\s*\//);
 });
@@ -89,6 +91,11 @@ test("Fehler 6: Ohne Ziele steht ein Strich statt 0 %", async ({ page }) => {
   await expect(ring(page)).toHaveAttribute("aria-label", "keine Daten");
   await expect(page.getByText("Keine Ziele an diesem Tag")).toBeVisible();
   await page.getByRole("link", { name: "Dashboard" }).click();
+  // Kompaktansicht: das Lagebild; Expertenansicht: die Kennzahl-Kachel.
+  const stand = page.getByRole("region", { name: "Stand" });
+  await expect(stand.locator(".lv")).toHaveText("–");
+  await expect(stand).toContainText("keine Ziele für heute");
+  await page.getByRole("switch", { name: "Expertenansicht" }).click();
   const hero = page.locator(".kpi.hero");
   await expect(hero.locator(".vl")).toHaveText("–");
   await expect(hero).toContainText("Keine Ziele für heute");
@@ -98,6 +105,10 @@ test("Ein Ruhetag zählt nicht und zeigt einen Strich", async ({ page }) => {
   await page.getByLabel("Ruhetag").check();
   await expect(ring(page)).toHaveAttribute("aria-label", "keine Daten");
   await page.getByRole("link", { name: "Dashboard" }).click();
+  const stand = page.getByRole("region", { name: "Stand" });
+  await expect(stand.locator(".lv")).toHaveText("Ruhetag");
+  await expect(stand).toContainText("zählt nicht in die Quote");
+  await page.getByRole("switch", { name: "Expertenansicht" }).click();
   await expect(page.locator(".kpi.hero .vl")).toHaveText("–");
 });
 

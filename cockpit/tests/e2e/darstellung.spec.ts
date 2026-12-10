@@ -1,9 +1,11 @@
-import { expect, openPlanner, test } from "./fixtures";
+import { expect, expertView, openPlanner, test } from "./fixtures";
 import { seed } from "./seed";
 
 test("Hell und dunkel lassen sich umschalten und bleiben nach dem Neuladen", async ({ page, isMobile }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/cockpit");
+  // Am Handy steht der Umschalter unter „Mehr“, damit die Kopfzeile Platz für den Seitentitel hat.
+  if (isMobile) await page.getByRole("button", { name: "Mehr", exact: true }).click();
   const toggle = isMobile
     ? page.getByRole("button", { name: "Hell oder dunkel umschalten" })
     : page.getByRole("button", { name: "Hell / dunkel" });
@@ -40,6 +42,7 @@ test("Der Dialog Aufgaben verwalten schließt mit Escape", async ({ page }) => {
 });
 
 test("Diagramm-Beschriftungen sind am Handy wie am Rechner gut lesbar", async ({ page }) => {
+  await expertView(page);
   await seed(page, "/cockpit", {
     days: {
       "2026-12-01": { counts: { online: 10, calls: 4 }, appointments: { online: 2 } },

@@ -38,9 +38,11 @@ export interface PaletteDef {
 
 export const PALETTES: readonly PaletteDef[] = [
   {
+    // Markenfarben: Schwarz #0B0D10, Gold #C5A059, Türkis #20B5A5, Weiß #F5F5F5.
+    // Im hellen Modus dunkelt derivePalette Gold und Türkis so weit ab, wie der Kontrast verlangt.
     id: "signature", name: "Signature", colors: "Schwarz, Gold, Türkis",
-    light: { bg: "#F4F3EF", surface: "#FFFFFF", ink: "#131316", accent: "#A8831B", accent2: "#00938B" },
-    dark: { bg: "#0A0A0B", surface: "#131316", ink: "#F2F1EE", accent: "#BE9529", accent2: "#14A090" },
+    light: { bg: "#F5F5F5", surface: "#FFFFFF", ink: "#0B0D10", accent: "#C5A059", accent2: "#20B5A5" },
+    dark: { bg: "#0B0D10", surface: "#14171C", ink: "#F5F5F5", accent: "#C5A059", accent2: "#20B5A5" },
   },
   {
     id: "obsidian", name: "Obsidian", colors: "Schwarz, Anthrazit, Silber",
@@ -167,6 +169,8 @@ export function derivePalette(seed: Seed, mode: Mode): Vars {
     "--grid": mix(surface, ink, dark ? 0.1 : 0.075),
     "--axis": mix(surface, ink, dark ? 0.26 : 0.22),
     "--onS1": onColor(accent), "--onS2": onColor(accent2),
+    // Schrift und Haken auf Gut/Kritisch-Flächen: Die Signalfarben sind im hellen Modus dunkel, im dunklen hell.
+    "--onSem": dark ? "#0B0B0C" : "#FFFFFF",
     "--ring": alpha(ink, dark ? 0.1 : 0.08),
     "--sh": dark ? `0 1px 2px ${alpha(shadowBase, 0.45)}` : `0 1px 2px ${alpha(shadowBase, 0.04)}, 0 2px 8px ${alpha(shadowBase, 0.05)}`,
     "--sh2": dark ? `0 14px 34px ${alpha(shadowBase, 0.55)}` : `0 2px 6px ${alpha(shadowBase, 0.05)}, 0 14px 34px ${alpha(shadowBase, 0.09)}`,
@@ -203,7 +207,7 @@ export const DEFAULT_LOOK: Look = {
   palette: "signature",
   mode: "system",
   accent: null,
-  custom: { accent: "#7C5CFF", accent2: "#14A090", tone: "neutral" },
+  custom: { accent: "#7C5CFF", accent2: "#20B5A5", tone: "neutral" },
   scale: 1,
   density: "normal",
 };
