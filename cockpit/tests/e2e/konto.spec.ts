@@ -97,8 +97,9 @@ test("Bereiche aus- und wieder einblenden: Angaben bleiben, der Fokus geht nicht
   await expect(contact).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "ausgeblendet" }))
     .toContainText("„Kontaktdaten“ ausgeblendet, die Angaben bleiben gespeichert.");
-  await expect(page.getByRole("button", { name: "Wieder einblenden" })).toBeFocused();
-  await page.getByRole("button", { name: "Wieder einblenden" }).click();
+  // Der Fokus landet auf „Wieder einblenden“; der Name sagt, welcher Bereich gemeint ist.
+  await expect(page.getByRole("button", { name: "Wieder einblenden: Kontaktdaten" })).toBeFocused();
+  await page.getByRole("button", { name: "Wieder einblenden: Kontaktdaten" }).click();
   await expect(contact.getByRole("link", { name: "mara@beispiel.de" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bearbeiten: Kontaktdaten" })).toBeFocused();
   await expect(page.getByRole("status").filter({ hasText: "ausgeblendet" })).toHaveCount(0);

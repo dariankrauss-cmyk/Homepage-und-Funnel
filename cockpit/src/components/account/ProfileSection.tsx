@@ -271,7 +271,9 @@ export function ProfileSection() {
     note = (
       <p className="pf-note" role="status">
         „{PROFILE_WIDGETS[hiddenNow].name}“ ausgeblendet, die Angaben bleiben gespeichert.{" "}
-        <button type="button" id="pf-undo" className="linkbtn" onClick={() => show(hiddenNow)}>Wieder einblenden</button>
+        <button type="button" id="pf-undo" className="linkbtn" aria-label={`Wieder einblenden: ${PROFILE_WIDGETS[hiddenNow].name}`} onClick={() => show(hiddenNow)}>
+          Wieder einblenden
+        </button>
       </p>
     );
   }
