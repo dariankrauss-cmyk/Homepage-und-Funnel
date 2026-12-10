@@ -31,11 +31,11 @@ export function ForecastRows({ f, detailed = false }: { f: Forecast[]; detailed?
                 ? x.reachDate ? ` · erreicht ca. ${fmtShort(x.reachDate)}` : ""
                 : ` · nötig ${fmtPerDay(x.key, x.perDayNeeded, true)} pro Tag`}
             </div>
-            {detailed && <p className="fc-def">{x.def}</p>}
+            {detailed && <p className="fc-def x-detail">{x.def}</p>}
           </div>
         );
       })}
-      <p className="tiny muted" style={{ margin: 0 }}>
+      <p className="tiny muted x-detail" style={{ margin: 0 }}>
         {FORECAST_METHOD}
         {detailed && " Der Strich im Balken zeigt die Hochrechnung, die Füllung den Stand heute."}
       </p>

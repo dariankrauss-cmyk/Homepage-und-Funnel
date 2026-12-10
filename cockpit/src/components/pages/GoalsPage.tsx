@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { addDays, fmtLong, isoWeek, monthKey, MONTHS, pad, parseDate, weekdayShort, weekKey, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
 import { forecastMonth } from "@/lib/domain/intelligence";
@@ -18,6 +18,7 @@ import { ForecastDemo, ForecastRows } from "../goals/Forecast";
 import { GoalSimulator, SimulatorDemo } from "../goals/GoalSimulator";
 import { Locked } from "../plan/Gate";
 import { Skeleton } from "../Skeleton";
+import { ExpertHint } from "../ExpertHint";
 
 const GOAL_FIELDS: { key: keyof Goal; label: string; step: number }[] = [
   { key: "appointments", label: "Termine", step: 1 },
@@ -69,21 +70,23 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
     <>
       <Card title="Zielvorgaben" sub={`Monat ${MONTHS[m]} ${y} und Jahr ${y}`}>
         <div className="cb">
-          <div className="ggrid">
-            <GoalBox title="Monatsziel" goalKey={mk} goal={goals[mk]} />
-            <GoalBox title="Jahresziel" goalKey={yk} goal={goals[yk]} />
-          </div>
+          <GoalEditor month={goals[mk]} year={goals[yk]}>
+            <div className="ggrid">
+              <GoalBox title="Monatsziel" goalKey={mk} goal={goals[mk]} />
+              <GoalBox title="Jahresziel" goalKey={yk} goal={goals[yk]} />
+            </div>
+          </GoalEditor>
         </div>
       </Card>
 
       <Card title="Fortschritt" sub="Was du erreicht hast, gegen deine Ziele" className="mt">
         <div className="cb">
-          <div className="grid g3">
-            <ProgressBox title="Diese Woche" L={L} dates={wk} today={today} />
+          <div className="grid g3 gprog">
+            <ProgressBox title="Diese Woche" L={L} dates={wk} today={today} className="x-detail" />
             <ProgressBox title={`${MONTHS[m]} ${y}`} L={L} dates={mDates} today={today} goal={goals[mk]} />
             <ProgressBox title={`Jahr ${y}`} L={L} dates={yDates} today={today} goal={goals[yk]} />
           </div>
-          <p className="mini muted" style={{ margin: "4px 0 0" }}>Für die Woche gibt es kein eigenes Ziel; sie zeigt, was bisher zusammenkam.</p>
+          <p className="mini muted x-detail" style={{ margin: "4px 0 0" }}>Für die Woche gibt es kein eigenes Ziel; sie zeigt, was bisher zusammenkam.</p>
         </div>
       </Card>
 
@@ -121,7 +124,36 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
       <DayNotes L={L} today={today} openDay={openDay} />
       <PastReflections reflections={reflections} skip={[wKey, mKey]} />
       <MonthTable L={L} today={today} year={y} month={m} yDates={yDates} />
+      <ExpertHint what="die Rechenwege von Prognose und Zielrechner, die Herkunft jeder Annahme und die Monatstabelle" />
     </>
+  );
+}
+
+const hasGoal = (g: Goal | undefined) => !!g && GOAL_FIELDS.some((f) => g[f.key] > 0);
+
+/** Gesetzte Ziele in einer Zeile, z. B. „40 Termine · 8 Mandanten · 20.000 € Umsatz“. */
+function goalLine(g: Goal | undefined): string {
+  if (!g || !hasGoal(g)) return "kein Ziel";
+  return GOAL_FIELDS.filter((f) => g[f.key] > 0)
+    .map((f) => (f.key === "revenue" ? `${eur(g.revenue)} Umsatz` : `${num(g[f.key])} ${f.label}`))
+    .join(" · ");
+}
+
+/**
+ * Zielvorgaben zum Aufklappen: Sind Ziele gesetzt, steht oben eine Zeile mit
+ * ihnen und die Felder sind eingeklappt. Ohne Monatsziel sind sie offen.
+ */
+function GoalEditor({ month, year, children }: { month: Goal | undefined; year: Goal | undefined; children: ReactNode }) {
+  const [open, setOpen] = useState(() => !hasGoal(month));
+  return (
+    <details className="gedit" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span><b>Monat</b>{goalLine(month)}</span>
+        <span><b>Jahr</b>{goalLine(year)}</span>
+        <span className="gedit-act">{open ? "Einklappen" : "Ziele bearbeiten"}</span>
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -140,12 +172,12 @@ function GoalBox({ title, goalKey, goal }: { title: string; goalKey: string; goa
   );
 }
 
-function ProgressBox(props: { title: string; L: Ledger; dates: DateStr[]; today: DateStr; goal?: Goal }) {
+function ProgressBox(props: { title: string; L: Ledger; dates: DateStr[]; today: DateStr; goal?: Goal; className?: string }) {
   const o = sumOutcome(props.L.days, props.dates);
   const p = perfOver(props.L, props.dates, props.today);
   const g = props.goal ?? EMPTY_GOAL;
   return (
-    <div>
+    <div className={props.className}>
       <div className="fl" style={{ marginBottom: 6 }}>{props.title}</div>
       <ProgressRow label="Tagesziele erreicht" value={p ? Math.round(p.pct * 100) : null} goal={100} format={(v) => `${v} %`} />
       <ProgressRow label="Termine" value={o.appointments} goal={g.appointments} />
@@ -249,7 +281,7 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
   const yp = perfOver(L, props.yDates, today);
   const color = (p: number) => (p >= 0.8 ? "var(--good)" : p >= 0.5 ? "var(--ink)" : "var(--crit)");
   return (
-    <Card title={`Monate ${year}`} sub="Monate vor deinem ersten Eintrag und in der Zukunft stehen leer" className="mt">
+    <Card title={`Monate ${year}`} sub="Monate vor deinem ersten Eintrag und in der Zukunft stehen leer" className="mt x-detail">
       <div className="scroll">
         <table>
           <thead>

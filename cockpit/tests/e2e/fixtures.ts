@@ -62,3 +62,14 @@ export async function switchPlan(page: Page, name: "Aus" | "FREE" | "PLUS" | "PR
   await page.getByRole("group", { name: "Tarif simulieren" }).getByRole("button", { name, exact: true }).click();
   await expect(page.getByRole("group", { name: "Tarif simulieren" }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
 }
+
+/**
+ * Startet in der Expertenansicht, wie nach einem Klick auf den Schalter. Für
+ * Tests, die Rechenwege und Detailkarten prüfen; die Kompaktansicht blendet
+ * sie aus. Gilt ab dem ersten Laden; danach bleibt, was die Seite speichert.
+ */
+export async function expertView(page: Page) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("cockpit-prefs")) localStorage.setItem("cockpit-prefs", JSON.stringify({ view: "expert" }));
+  });
+}

@@ -16,6 +16,8 @@ import {
 } from "./performance";
 import { comparableDates, monthDates, spanDates } from "./periods";
 import { EMPTY_GOAL, outputPerf, type Goal, type Goals } from "./quotas";
+import { BASE_DAYS, BASE_MIN, baseRates } from "./chain";
+import type { Contact } from "./contacts";
 
 /** Rückblick für Scores und Indizes. */
 export const SCORE_WINDOW = 28;
@@ -395,76 +397,114 @@ export interface Assumption {
   basis: string;
 }
 
+/**
+ * Eingaben des Zielrechners. Die Kette ist dieselbe wie in der Leistungskette:
+ * Kontaktversuche → Rückmeldungen → Termine → Mandanten → Umsatz. Sind
+ * Rückmeldungen nicht erfasst, geht die Rechnung direkt von den Terminen zu
+ * den Kontaktversuchen (viaResponses false).
+ */
 export interface SimInput {
   /** Monatsumsatz-Ziel in Euro */
   revenue: number;
   /** Arbeitstage im Monat */
   workdays: number;
+  /** true: über Rückmeldequote und Terminquote je Rückmeldung; false: über die Terminquote je Kontaktversuch */
+  viaResponses: boolean;
   revenuePerClient: Assumption;
-  /** Termin → Abschluss */
+  /** Termin → Mandant */
   closeRate: Assumption;
-  /** Gespräch → Termin */
+  /** Rückmeldung → Termin */
   apptPerTalk: Assumption;
-  /** Kontaktversuch → Gespräch */
+  /** Kontaktversuch → Rückmeldung */
   talkRate: Assumption;
+  /** Kontaktversuch → Termin, wenn ohne Rückmeldungen gerechnet wird */
+  apptRate: Assumption;
 }
 
 export interface SimResult {
   clients: number;
   appointments: number;
-  talks: number;
+  /** Nötige Rückmeldungen; null, wenn direkt aus Kontaktversuchen gerechnet wird */
+  talks: number | null;
   contacts: number;
-  perDay: { contacts: number; talks: number; appointments: number };
+  perDay: { contacts: number; talks: number | null; appointments: number };
   /** Erwartete Zielerreichung beim aktuellen Tempo, null ohne Tempo */
   expected: number | null;
-  /** Aktuelles Tempo: Kontaktversuche je Arbeitstag (28 Tage) */
+  /** Aktuelles Tempo: Kontaktversuche je gezähltem Tag (28 Tage) */
   pace: number | null;
   /** true, wenn eine Annahme fehlt oder 0 ist */
   incomplete: boolean;
 }
 
-const MIN_BASE = 10;
+export const ASSUMPTION_KEYS = ["revenuePerClient", "closeRate", "apptPerTalk", "talkRate", "apptRate"] as const;
+export type AssumptionKey = (typeof ASSUMPTION_KEYS)[number];
+export type Assumptions = Pick<SimInput, AssumptionKey>;
+/** Vorschlag aus deinen Daten: Annahmen und ob Rückmeldungen belastbar erfasst sind. */
+export type Suggestion = Assumptions & { viaResponses: boolean };
+/** Eigene Werte im Zielrechner. Fehlt ein Schlüssel, gilt der Vorschlag. */
+export type SimOverrides = Partial<Record<AssumptionKey, number>>;
 
-/** Schlägt Annahmen aus den eigenen Daten vor; bei zu wenig Daten neutrale Startwerte. */
-export function suggestAssumptions(L: Ledger, contacts: readonly { maxStage: number; status: string }[], today: DateStr): Omit<SimInput, "revenue" | "workdays"> {
-  const year = range(addDays(today, -364), today);
-  const q = range(addDays(today, -89), today);
-  const oy = sumOutcome(L.days, year);
-  const oq = sumOutcome(L.days, q);
-  const reached = (n: number) => contacts.filter((c) => c.maxStage >= n).length;
-  const contacted = reached(1);
-  const talks = reached(2);
-  const appts = reached(3);
+/** Die Annahmen, mit denen gerechnet wird, in der Reihenfolge der Rechnung. */
+export const activeKeys = (viaResponses: boolean): AssumptionKey[] =>
+  viaResponses ? ["revenuePerClient", "closeRate", "apptPerTalk", "talkRate"] : ["revenuePerClient", "closeRate", "apptRate"];
+
+/**
+ * Schlägt Annahmen aus den eigenen Daten vor, mit denselben Quoten wie die
+ * Leistungskette und die Monatsrechnung: Abschluss-, Termin- und
+ * Rückmeldequote aus den letzten 90 Tagen (ab den Mindestmengen der
+ * Leistungskette), Umsatz je Mandant aus 12 Monaten. Bei zu wenig Daten
+ * neutrale Startwerte, als solche gekennzeichnet.
+ */
+export function suggestAssumptions(L: Ledger, contacts: readonly Contact[], today: DateStr): Suggestion {
+  const oy = sumOutcome(L.days, range(addDays(today, -364), today));
+  const b = baseRates(L, contacts, range(addDays(today, -(BASE_DAYS - 1)), today));
+  const t = b.totals;
+  const span = `(${BASE_DAYS} Tage)`;
+  const noResponses = t.responses
+    ? `Startwert: Für eine eigene Quote braucht es mindestens ${num(BASE_MIN.responses)} Rückmeldungen und ${num(BASE_MIN.attempts)} Kontaktversuche in ${BASE_DAYS} Tagen, und nicht weniger Rückmeldungen als Termine.`
+    : "Startwert: Rückmeldungen sind nicht erfasst. Sie entstehen, wenn du in der Namensliste den Status auf „Im Gespräch“ oder weiter setzt.";
   return {
+    viaResponses: b.response != null && b.apptPerResponse != null,
     revenuePerClient: oy.clients >= 3
       ? { value: Math.round(oy.revenue / oy.clients), source: "data", basis: `${eur(oy.revenue)} Umsatz aus ${num(oy.clients)} Mandanten (12 Monate)` }
-      : { value: 2500, source: "default", basis: "Startwert ohne Daten. Trage deinen Durchschnitt ein." },
-    // Mandanten ohne erfassten Termin könnten die Quote über 100 % heben; mehr als jeder Termin geht nicht.
-    closeRate: oq.appointments >= MIN_BASE
-      ? { value: Math.min(1, oq.clients / oq.appointments), source: "data", basis: `${num(oq.clients)} Mandanten aus ${num(oq.appointments)} Terminen (90 Tage)` }
-      : { value: 0.25, source: "default", basis: "Startwert ohne Daten: jeder vierte Termin wird Mandant." },
-    apptPerTalk: talks >= MIN_BASE
-      ? { value: appts / talks, source: "data", basis: `${num(appts)} Termine aus ${num(talks)} Gesprächen (Namensliste)` }
-      : { value: 0.3, source: "default", basis: "Startwert ohne Daten: drei von zehn Gesprächen führen zum Termin." },
-    talkRate: contacted >= MIN_BASE
-      ? { value: talks / contacted, source: "data", basis: `${num(talks)} Gespräche aus ${num(contacted)} kontaktierten Namen (Namensliste)` }
-      : { value: 0.2, source: "default", basis: "Startwert ohne Daten: jeder fünfte Kontaktversuch wird ein Gespräch." },
+      : { value: 2500, source: "default", basis: "Startwert ohne Daten. Trag deinen Durchschnitt ein." },
+    // Mandanten ohne erfassten Termin könnten die Quote über 100 % heben; baseRates deckelt bei 100 %.
+    closeRate: b.close != null
+      ? { value: b.close, source: "data", basis: `${num(t.clients)} Mandanten aus ${num(t.appointments)} Terminen ${span}` }
+      : { value: 0.25, source: "default", basis: `Startwert: Für eine eigene Quote braucht es mindestens ${num(BASE_MIN.appointments)} Termine in ${BASE_DAYS} Tagen.` },
+    apptPerTalk: b.apptPerResponse != null
+      ? { value: b.apptPerResponse, source: "data", basis: `${num(t.appointments)} Termine aus ${num(t.responses)} Rückmeldungen ${span}` }
+      : { value: 0.3, source: "default", basis: noResponses },
+    talkRate: b.response != null
+      ? { value: b.response, source: "data", basis: `${num(t.responses)} Rückmeldungen aus ${num(t.attempts)} Kontaktversuchen ${span}` }
+      : { value: 0.2, source: "default", basis: noResponses },
+    apptRate: b.appt != null
+      ? { value: b.appt, source: "data", basis: `${num(t.appointments)} Termine aus ${num(t.attempts)} Kontaktversuchen ${span}` }
+      : { value: 0.06, source: "default", basis: `Startwert: Für eine eigene Quote braucht es mindestens ${num(BASE_MIN.attempts)} Kontaktversuche und einen Termin in ${BASE_DAYS} Tagen.` },
   };
 }
 
-/** Rechnet ein Umsatzziel rückwärts in Mandanten, Termine, Gespräche und Kontakte. */
+/** Aufrunden mit Toleranz: 21 ÷ 0,7 ergibt im Rechner 30,000…04 und wäre sonst 31. */
+const ceilSafe = (x: number) => Math.ceil(x - 1e-9);
+
+/** Rechnet ein Umsatzziel rückwärts in Mandanten, Termine, Rückmeldungen und Kontaktversuche. */
 export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult {
   const r = input.revenuePerClient.value;
   const c = input.closeRate.value;
-  const t = input.apptPerTalk.value;
-  const k = input.talkRate.value;
-  const incomplete = !(r > 0 && c > 0 && t > 0 && k > 0 && input.workdays > 0);
-  // Aufrunden mit Toleranz: 21 ÷ 0,7 ergibt im Rechner 30,000…04 und wäre sonst 31.
-  const ceil = (x: number) => Math.ceil(x - 1e-9);
-  const clients = r > 0 ? ceil(input.revenue / r) : 0;
-  const appointments = c > 0 ? ceil(clients / c) : 0;
-  const talks = t > 0 ? ceil(appointments / t) : 0;
-  const contacts = k > 0 ? ceil(talks / k) : 0;
+  const incomplete = missingAssumptions(input).length > 0 || !(input.workdays > 0);
+  const clients = r > 0 ? ceilSafe(input.revenue / r) : 0;
+  const appointments = c > 0 ? ceilSafe(clients / c) : 0;
+  let talks: number | null = null;
+  let contacts: number;
+  if (input.viaResponses) {
+    const t = input.apptPerTalk.value;
+    const k = input.talkRate.value;
+    talks = t > 0 ? ceilSafe(appointments / t) : 0;
+    contacts = k > 0 ? ceilSafe(talks / k) : 0;
+  } else {
+    const a = input.apptRate.value;
+    contacts = a > 0 ? ceilSafe(appointments / a) : 0;
+  }
   const wd = Math.max(1, input.workdays);
   const days = countedDays(L, today);
   const act = sumActivity(L.days, days).total;
@@ -472,22 +512,17 @@ export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult 
   const expected = pace != null && contacts > 0 && !incomplete ? (pace * wd) / contacts : null;
   return {
     clients, appointments, talks, contacts,
-    perDay: { contacts: contacts / wd, talks: talks / wd, appointments: appointments / wd },
+    perDay: { contacts: contacts / wd, talks: talks == null ? null : talks / wd, appointments: appointments / wd },
     expected, pace, incomplete,
   };
 }
 
-export const ASSUMPTION_KEYS = ["revenuePerClient", "closeRate", "apptPerTalk", "talkRate"] as const;
-export type AssumptionKey = (typeof ASSUMPTION_KEYS)[number];
-export type Assumptions = Pick<SimInput, AssumptionKey>;
-/** Eigene Werte im Zielrechner. Fehlt ein Schlüssel, gilt der Vorschlag. */
-export type SimOverrides = Partial<Record<AssumptionKey, number>>;
-
 export const ASSUMPTION_INFO: Record<AssumptionKey, { label: string; unit: "eur" | "pct"; hint: string }> = {
   revenuePerClient: { label: "Umsatz je Mandant", unit: "eur", hint: "Was ein neuer Mandant im Schnitt an Umsatz bringt." },
   closeRate: { label: "Abschlussquote", unit: "pct", hint: "Anteil der Termine, aus denen ein Mandant wird." },
-  apptPerTalk: { label: "Terminquote", unit: "pct", hint: "Anteil der Gespräche, die zu einem Termin führen." },
-  talkRate: { label: "Gesprächsquote", unit: "pct", hint: "Anteil der Kontaktversuche, aus denen ein Gespräch wird." },
+  apptPerTalk: { label: "Terminquote je Rückmeldung", unit: "pct", hint: "Anteil der Rückmeldungen, die zu einem Termin führen." },
+  talkRate: { label: "Rückmeldequote", unit: "pct", hint: "Anteil der Kontaktversuche, auf die eine Rückmeldung (ein Gespräch) folgt." },
+  apptRate: { label: "Terminquote", unit: "pct", hint: "Anteil der Kontaktversuche, aus denen ein Termin wird." },
 };
 
 export const fmtAssumption = (k: AssumptionKey, v: number): string => (ASSUMPTION_INFO[k].unit === "eur" ? eur(v) : pct1(v));
@@ -509,7 +544,7 @@ export function normalizeOverrides(raw: unknown): SimOverrides {
 }
 
 /** Setzt eigene Werte ein und kennzeichnet sie. Der Vorschlag bleibt in der Begründung sichtbar. */
-export function withOverrides(suggested: Assumptions, own: SimOverrides): Assumptions {
+export function withOverrides<T extends Assumptions>(suggested: T, own: SimOverrides): T {
   const out = { ...suggested };
   for (const k of ASSUMPTION_KEYS) {
     const v = own[k];
@@ -551,19 +586,58 @@ export function simSteps(input: SimInput, r: SimResult): SimStep[] {
   const div = (a: number, b: number) => (b > 0 ? a / b : 0);
   const rpc = input.revenuePerClient.value;
   const close = input.closeRate.value;
-  const appt = input.apptPerTalk.value;
-  const talk = input.talkRate.value;
-  return [
+  const steps: SimStep[] = [
     { key: "clients", label: "Mandanten", value: r.clients, formula: `${eur(input.revenue)} ÷ ${eur(rpc)} je Mandant = ${up(div(input.revenue, rpc), r.clients)}` },
     { key: "appointments", label: "Termine", value: r.appointments, formula: `${num(r.clients)} Mandanten ÷ ${pct1(close)} Abschlussquote = ${up(div(r.clients, close), r.appointments)}` },
-    { key: "talks", label: "Gespräche", value: r.talks, formula: `${num(r.appointments)} Termine ÷ ${pct1(appt)} Terminquote = ${up(div(r.appointments, appt), r.talks)}` },
-    { key: "contacts", label: "Kontaktversuche", value: r.contacts, formula: `${num(r.talks)} Gespräche ÷ ${pct1(talk)} Gesprächsquote = ${up(div(r.talks, talk), r.contacts)}` },
   ];
+  if (input.viaResponses) {
+    const appt = input.apptPerTalk.value;
+    const talk = input.talkRate.value;
+    const talks = r.talks ?? 0;
+    steps.push(
+      { key: "talks", label: "Rückmeldungen", value: talks, formula: `${num(r.appointments)} Termine ÷ ${pct1(appt)} Terminquote je Rückmeldung = ${up(div(r.appointments, appt), talks)}` },
+      { key: "contacts", label: "Kontaktversuche", value: r.contacts, formula: `${num(talks)} Rückmeldungen ÷ ${pct1(talk)} Rückmeldequote = ${up(div(talks, talk), r.contacts)}` },
+    );
+  } else {
+    const rate = input.apptRate.value;
+    steps.push({ key: "contacts", label: "Kontaktversuche", value: r.contacts, formula: `${num(r.appointments)} Termine ÷ ${pct1(rate)} Terminquote = ${up(div(r.appointments, rate), r.contacts)}` });
+  }
+  return steps;
 }
 
-/** Welche Annahmen 0 sind und das Rückwärtsrechnen verhindern. */
+/** Welche der verwendeten Annahmen 0 sind und das Rückwärtsrechnen verhindern. */
 export function missingAssumptions(input: SimInput): AssumptionKey[] {
-  return ASSUMPTION_KEYS.filter((k) => !(input[k].value > 0));
+  return activeKeys(input.viaResponses).filter((k) => !(input[k].value > 0));
+}
+
+export interface Lever {
+  key: AssumptionKey | "pace";
+  label: string;
+  /** Heutiger Wert, formatiert */
+  from: string;
+  /** Wert, der bei deinem Tempo reicht, formatiert */
+  to: string;
+}
+
+/**
+ * Hebel, wenn dein Tempo nicht reicht: entweder mehr Kontaktversuche pro
+ * Arbeitstag oder eine der verwendeten Größen um den Faktor nötig ÷ Tempo
+ * höher. Jede Größe wirkt in der Kette gleich stark; eine Quote über 100 %
+ * fällt als Hebel weg. Leer, wenn das Tempo reicht oder fehlt.
+ */
+export function levers(input: SimInput, r: SimResult): Lever[] {
+  if (r.pace == null || r.incomplete || r.contacts <= 0 || r.pace <= 0) return [];
+  const need = r.perDay.contacts;
+  if (r.pace >= need) return [];
+  const f = need / r.pace;
+  const out: Lever[] = [{ key: "pace", label: "Kontaktversuche pro Arbeitstag", from: num1(r.pace), to: num1(need) }];
+  for (const k of activeKeys(input.viaResponses)) {
+    const v = input[k].value;
+    const next = v * f;
+    if (ASSUMPTION_INFO[k].unit === "pct" && next > 1) continue;
+    out.push({ key: k, label: ASSUMPTION_INFO[k].label, from: fmtAssumption(k, v), to: fmtAssumption(k, next) });
+  }
+  return out;
 }
 
 // ---------- Hilfen ----------

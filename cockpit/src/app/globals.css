@@ -826,6 +826,44 @@ ul.adm-flags small { display: block; color: var(--faint); font-family: ui-monosp
 .sim-f small .linkbtn { font-size: inherit }
 .sim-err { color: var(--crit) !important; font-weight: 600 }
 .sim-warn { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn) }
+.sim-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px }
+.sim-k { display: grid; align-content: start; gap: 2px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line2); background: var(--sf2) }
+.sim-k > span { font-size: calc(11px * var(--fs)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.sim-k > b { font: 800 calc(26px * var(--fs))/1.15 var(--disp); font-variant-numeric: tabular-nums }
+.sim-k > small { font-size: calc(12px * var(--fs)); color: var(--muted) }
+.sim-k.ok { border-color: color-mix(in srgb, var(--good) 45%, var(--line2)) }
+.sim-k.ok > small { color: var(--good); font-weight: 600 }
+.sim-k.short { border-color: color-mix(in srgb, var(--warn) 50%, var(--line2)) }
+.sim-k.short > small { color: var(--warn); font-weight: 600 }
+.sim-unsure { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--faint); background: var(--sf2) }
+.sim-lev { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft) }
+.sim-lev > b { display: block; margin-bottom: 4px; font-size: calc(13.4px * var(--fs)) }
+.sim-lev ul { list-style: none; margin: 0; padding: 0 }
+.sim-lev li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: calc(13.2px * var(--fs)); border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent) }
+.sim-lev li:last-child { border-bottom: 0 }
+.sim-lev-v { font-variant-numeric: tabular-nums; white-space: nowrap }
+.sim-lev > small { display: block; margin-top: 6px; color: var(--muted); font-size: calc(12px * var(--fs)) }
+.sim-via { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; border: 1px dashed var(--line) }
+.sim-via label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; font-size: calc(13.2px * var(--fs)); cursor: pointer }
+.sim-via small { font-size: calc(11.8px * var(--fs)); color: var(--muted) }
+.sim-reset { grid-column: 1 / -1 }
+@media (max-width: 640px) {
+  .sim-kpi { grid-template-columns: minmax(0, 1fr) }
+  .sim-k { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline }
+  .sim-k > small { grid-column: 1 / -1 }
+}
+@media (pointer: coarse) {
+  .sim-via label { min-height: 44px }
+}
+/* Kompaktansicht: ohne die Wochen-Box zwei statt drei Spalten im Fortschritt. */
+@media (min-width: 761px) { :root:not([data-view="expert"]) .gprog { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+details.gedit > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 4px 0; color: var(--ink); font-weight: 500; font-size: calc(13.4px * var(--fs)) }
+details.gedit > summary::-webkit-details-marker { display: none }
+details.gedit > summary b { margin-right: 8px; color: var(--muted); font-size: calc(11px * var(--fs)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase }
+.gedit-act { margin-left: auto; color: var(--teal-ink); font-weight: 700 }
+.gedit-act::after { content: " ▾"; display: inline-block; transition: transform .15s var(--ease) }
+details.gedit[open] .gedit-act::after { transform: rotate(180deg) }
+details.gedit[open] > summary { margin-bottom: 12px }
 .fc-def { margin: 6px 0 0; font-size: calc(12px * var(--fs)); color: var(--muted) }
 /* Gesperrte Bereiche und ihr Ladezustand direkt in einer Karte bekommen den Innenabstand der Karte. */
 .card > .locked, .card > .skel { margin: 0 16px 16px }

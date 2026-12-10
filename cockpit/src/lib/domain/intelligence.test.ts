@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { addDays, range } from "./dates";
 import {
   channelSuccess, compare, consistencyIndex, countedDays, disciplineIndex, fmtPerDay, forecastMonth, longestStreak,
-  missingAssumptions, negativeTrends, normalizeOverrides, personalScore, records, scores, simSteps, simulate,
+  levers, missingAssumptions, negativeTrends, normalizeOverrides, personalScore, records, scores, simSteps, simulate,
   suggestAssumptions, withOverrides, workdaysIn, type SimInput,
 } from "./intelligence";
+import { normalizeContact, type Contact } from "./contacts";
 import type { Days, Ledger } from "./performance";
 import { initialVersions, type Task } from "./tasks";
 
@@ -160,6 +161,8 @@ describe("Prognose und Zielrechner", () => {
   it("rechnet ein Umsatzziel rückwärts und kennzeichnet Annahmen", () => {
     const a = suggestAssumptions(L({}), [], TODAY);
     expect(a.revenuePerClient.source).toBe("default");
+    // Ohne erfasste Rückmeldungen geht die Rechnung direkt über die Terminquote.
+    expect(a.viaResponses).toBe(false);
     const input: SimInput = {
       revenue: 10_000, workdays: 20, ...a,
       revenuePerClient: { value: 2500, source: "manual", basis: "eigene Angabe" },
@@ -167,11 +170,17 @@ describe("Prognose und Zielrechner", () => {
     const r = simulate(input, L({}), TODAY);
     expect(r.clients).toBe(4);
     expect(r.appointments).toBe(16); // 4 / 0,25
-    expect(r.talks).toBe(54); // 16 / 0,3 = 53,3 → 54
-    expect(r.contacts).toBe(270); // 54 / 0,2
-    expect(r.perDay.contacts).toBe(13.5);
+    expect(r.talks).toBeNull();
+    expect(r.contacts).toBe(267); // 16 / 0,06 = 266,7 → 267
+    expect(r.perDay.contacts).toBeCloseTo(13.35, 5);
     expect(r.expected).toBeNull(); // kein Tempo ohne Daten
     expect(r.incomplete).toBe(false);
+
+    // Über Rückmeldungen: Startwerte 30 % und 20 %, also 16 → 54 → 270.
+    const via = simulate({ ...input, viaResponses: true }, L({}), TODAY);
+    expect(via.talks).toBe(54);
+    expect(via.contacts).toBe(270);
+    expect(via.perDay.talks).toBeCloseTo(2.7, 5);
   });
 
   it("erkennt fehlende Annahmen statt durch null zu teilen", () => {
@@ -181,15 +190,61 @@ describe("Prognose und Zielrechner", () => {
     expect(Number.isFinite(r.contacts)).toBe(true);
   });
 
-  it("nimmt Quoten aus den eigenen Daten, sobald genug da ist", () => {
+  it("nimmt Quoten aus den eigenen Daten, dieselben wie die Leistungskette", () => {
     const days = fill(30, { online: 20 }, { appointments: { online: 1 }, clients: 1, revenue: 3000 });
     const a = suggestAssumptions(L(days), [], TODAY);
     expect(a.revenuePerClient).toMatchObject({ value: 3000, source: "data" });
-    expect(a.closeRate.source).toBe("data");
-    expect(a.closeRate.value).toBe(1);
+    expect(a.closeRate).toMatchObject({ value: 1, source: "data", basis: "30 Mandanten aus 30 Terminen (90 Tage)" });
+    // Terminquote je Kontaktversuch aus dem Tagesprotokoll: 30 aus 600.
+    expect(a.apptRate).toMatchObject({ value: 0.05, source: "data", basis: "30 Termine aus 600 Kontaktversuchen (90 Tage)" });
+    expect(a.talkRate.source).toBe("default");
+    expect(a.talkRate.basis).toMatch(/Rückmeldungen sind nicht erfasst/);
     const r = simulate({ revenue: 30_000, workdays: 20, ...a }, L(days), TODAY);
+    // 10 Mandanten, 10 Termine, 200 Kontaktversuche, 10 pro Tag; Tempo 20 pro Tag.
+    expect(r.contacts).toBe(200);
     expect(r.pace).toBe(20);
-    expect(r.expected).not.toBeNull();
+    expect(r.expected).toBe(2);
+  });
+
+  it("rechnet über Rückmeldungen, sobald die Namensliste genug davon hat", () => {
+    // 60 Kontaktversuche und 6 Termine in 90 Tagen; 12 Kontakte mit erster Rückmeldung im selben Zeitraum.
+    const days = fill(6, { online: 10 }, { appointments: { online: 1 } });
+    const contacts: Contact[] = Array.from({ length: 12 }, (_, i) =>
+      normalizeContact({ id: `c${i}`, name: `c${i}`, status: "gespraech", maxStage: 2, history: [{ date: "2026-12-02", text: "Status: Kontaktiert → Im Gespräch" }] }),
+    );
+    const a = suggestAssumptions(L(days), contacts, TODAY);
+    expect(a.viaResponses).toBe(true);
+    expect(a.talkRate).toMatchObject({ value: 0.2, source: "data", basis: "12 Rückmeldungen aus 60 Kontaktversuchen (90 Tage)" });
+    expect(a.apptPerTalk).toMatchObject({ value: 0.5, source: "data", basis: "6 Termine aus 12 Rückmeldungen (90 Tage)" });
+    // Beide Wege ergeben dieselbe Terminquote je Kontaktversuch: 20 % × 50 % = 10 % = 6 aus 60.
+    expect(a.apptRate.value).toBeCloseTo(a.talkRate.value * a.apptPerTalk.value, 9);
+  });
+
+  it("nennt die Hebel, wenn das Tempo nicht reicht", () => {
+    const days = fill(10, { online: 10 });
+    const a = suggestAssumptions(L(days), [], TODAY);
+    const input: SimInput = {
+      revenue: 10_000, workdays: 20, ...a,
+      revenuePerClient: { value: 2500, source: "manual", basis: "" },
+      closeRate: { value: 0.5, source: "manual", basis: "" },
+      apptRate: { value: 0.02, source: "manual", basis: "" },
+    };
+    const r = simulate(input, L(days), TODAY);
+    // 4 Mandanten, 8 Termine, 400 Kontaktversuche: 20 pro Tag, Tempo 10, Faktor 2.
+    expect(r.perDay.contacts).toBe(20);
+    expect(r.pace).toBe(10);
+    expect(levers(input, r)).toEqual([
+      { key: "pace", label: "Kontaktversuche pro Arbeitstag", from: "10", to: "20" },
+      { key: "revenuePerClient", label: "Umsatz je Mandant", from: "2.500 €", to: "5.000 €" },
+      { key: "closeRate", label: "Abschlussquote", from: "50 %", to: "100 %" },
+      { key: "apptRate", label: "Terminquote", from: "2 %", to: "4 %" },
+    ]);
+    // Eine Quote über 100 % fällt als Hebel weg.
+    const high = { ...input, closeRate: { value: 0.6, source: "manual" as const, basis: "" } };
+    expect(levers(high, simulate(high, L(days), TODAY)).map((l) => l.key)).not.toContain("closeRate");
+    // Reicht das Tempo, gibt es keine Hebel.
+    const easy = { ...input, revenue: 2500 };
+    expect(levers(easy, simulate(easy, L(days), TODAY))).toEqual([]);
   });
 });
 
@@ -206,7 +261,8 @@ describe("Zielrechner: Annahmen und Rechenweg", () => {
   });
 
   it("lässt nur gültige eigene Annahmen zu", () => {
-    expect(normalizeOverrides({ revenuePerClient: 3000, closeRate: 0.4, apptPerTalk: 1.5, talkRate: 0, extra: 2 })).toEqual({ revenuePerClient: 3000, closeRate: 0.4 });
+    expect(normalizeOverrides({ revenuePerClient: 3000, closeRate: 0.4, apptPerTalk: 1.5, talkRate: 0, apptRate: 0.08, extra: 2 }))
+      .toEqual({ revenuePerClient: 3000, closeRate: 0.4, apptRate: 0.08 });
     expect(normalizeOverrides({ revenuePerClient: "3000", closeRate: -0.1, talkRate: Number.NaN })).toEqual({});
     expect(normalizeOverrides(null)).toEqual({});
     expect(normalizeOverrides({ revenuePerClient: 1e9 })).toEqual({});
@@ -229,8 +285,12 @@ describe("Zielrechner: Annahmen und Rechenweg", () => {
     expect(steps.map((x) => x.formula)).toEqual([
       "10.000 € ÷ 2.500 € je Mandant = 4",
       "4 Mandanten ÷ 25 % Abschlussquote = 16",
-      "16 Termine ÷ 30 % Terminquote = 53,3, aufgerundet 54",
-      "54 Gespräche ÷ 20 % Gesprächsquote = 270",
+      "16 Termine ÷ 6 % Terminquote = 266,7, aufgerundet 267",
+    ]);
+    const via = { ...input, viaResponses: true };
+    expect(simSteps(via, simulate(via, L({}), TODAY)).map((x) => x.formula).slice(2)).toEqual([
+      "16 Termine ÷ 30 % Terminquote je Rückmeldung = 53,3, aufgerundet 54",
+      "54 Rückmeldungen ÷ 20 % Rückmeldequote = 270",
     ]);
   });
 
@@ -244,13 +304,15 @@ describe("Zielrechner: Annahmen und Rechenweg", () => {
   });
 
   it("nennt die Annahmen, die 0 sind, und teilt nie durch 0", () => {
-    const input: SimInput = { ...base(), talkRate: { value: 0, source: "data", basis: "" } };
+    const input: SimInput = { ...base(), viaResponses: true, talkRate: { value: 0, source: "data", basis: "" } };
     expect(missingAssumptions(input)).toEqual(["talkRate"]);
     const r = simulate(input, L({}), TODAY);
     expect(r.incomplete).toBe(true);
     expect(r.contacts).toBe(0);
-    expect(simSteps(input, r)[3].formula).toBe("54 Gespräche ÷ 0 % Gesprächsquote = 0");
+    expect(simSteps(input, r)[3].formula).toBe("54 Rückmeldungen ÷ 0 % Rückmeldequote = 0");
     expect(missingAssumptions(base())).toEqual([]);
+    // Auf dem direkten Weg zählt die Rückmeldequote nicht mit.
+    expect(missingAssumptions({ ...input, viaResponses: false })).toEqual([]);
   });
 
   it("deckelt eine Abschlussquote aus den Daten bei 100 %", () => {

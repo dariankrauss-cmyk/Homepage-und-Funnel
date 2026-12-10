@@ -166,6 +166,8 @@ test("Einrichtung: Vorlage mit Vorschau, Farbwelt, fertig; Aufgaben, Ziele und K
   await expect(plus(page, "Calls")).toBeVisible();
   await expect(page.locator(".trow", { hasText: "CRM gepflegt" })).toBeVisible();
   await page.goto("/cockpit/ziele");
+  await expect(page.locator("details.gedit summary")).toContainText("20 Termine · 6 Mandanten · 12.000 € Umsatz");
+  await page.locator("details.gedit").getByText("Ziele bearbeiten").click();
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Termine" })).toHaveValue("20");
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Umsatz (€)" })).toHaveValue("12000");
 });
