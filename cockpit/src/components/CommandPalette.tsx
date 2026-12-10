@@ -7,12 +7,13 @@ import { PALETTES, type PaletteId } from "@/lib/design/themes";
 import { allowedPalettes } from "@/lib/design/access";
 import { useAccess } from "@/lib/plans/client";
 import { useStore } from "@/lib/store/hooks";
+import { toggleView, useExpert } from "@/lib/store/prefs";
 import { visibleNav } from "./nav";
 import { SHOW_DEMO_PAGES } from "./plan/TestTools";
 
 type Action =
   | { go: string }
-  | { do: "theme" | "help" }
+  | { do: "theme" | "help" | "view" }
   | { palette: PaletteId };
 
 interface Item {
@@ -36,6 +37,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const s = useStore();
+  const expert = useExpert();
   const access = useAccess();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -58,6 +60,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
     close();
     if ("palette" in a) saveLook((c) => ({ ...c, palette: a.palette }));
     else if (a.do === "theme") toggleMode();
+    else if (a.do === "view") toggleView();
     else onHelp();
   };
 
@@ -68,6 +71,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
     out.push(
       { id: "new-contact", group: "Aktionen", label: "Neuen Kontakt anlegen", hint: "N", terms: "kontakt hinzufügen neu npl name", action: { go: "/cockpit/npl?neu=1" } },
       { id: "theme", group: "Aktionen", label: "Hell und dunkel wechseln", hint: "⇧ D", terms: "modus dunkel hell theme nacht", action: { do: "theme" } },
+      { id: "view", group: "Aktionen", label: expert ? "Kompaktansicht" : "Expertenansicht", hint: "E", terms: "ansicht experte kompakt details rechenwege tabellen", action: { do: "view" } },
       { id: "dash", group: "Aktionen", label: "Dashboard anpassen", terms: "kacheln anordnen ausblenden", action: { go: "/cockpit/einstellungen#dashboard" } },
       { id: "week", group: "Aktionen", label: "Wochenbericht öffnen", terms: "bericht woche pdf", action: { go: "/cockpit/berichte?r=week" } },
       { id: "month", group: "Aktionen", label: "Monatsbericht öffnen", terms: "bericht monat pdf", action: { go: "/cockpit/berichte?r=month" } },
@@ -84,7 +88,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
       out.push({ id: `c-${c.id}`, group: "Kontakte", label: c.name, hint: c.reach || undefined, terms: `${c.reach} ${c.job}`, action: { go: `/cockpit/npl?c=${encodeURIComponent(c.id)}` } });
     }
     return out;
-  }, [s, access, isAdmin]);
+  }, [s, access, isAdmin, expert]);
 
   const shown = useMemo(() => {
     const tokens = norm(q).split(/\s+/).filter(Boolean);

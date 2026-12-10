@@ -30,7 +30,7 @@ export function DashboardCustomizer() {
       <div className="cust">
         <div>
           <h3 className="set-h">Kacheln</h3>
-          <p className="tiny muted" style={{ marginTop: 0 }}>Am Griff ziehen oder mit den Pfeilen verschieben. Der Haken blendet ein und aus.</p>
+          <p className="tiny muted" style={{ marginTop: 0 }}>Am Griff ziehen oder mit den Pfeilen verschieben. Der Haken blendet ein und aus. „Experte“: nur in der Expertenansicht.</p>
           <Sortable
             label="Reihenfolge der Kacheln"
             items={p.tiles}
@@ -52,6 +52,7 @@ export function DashboardCustomizer() {
                     <b>{def.name}</b>
                     <small>{def.desc}</small>
                   </span>
+                  {def.level === 3 && !need && <span className="pill n" title="Erscheint nur in der Expertenansicht (Taste E)">Experte</span>}
                   {need && <PlanBadge plan={need} lock />}
                 </label>
               );

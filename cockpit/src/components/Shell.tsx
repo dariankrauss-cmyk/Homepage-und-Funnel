@@ -12,7 +12,7 @@ import { accessTokenStale, PLAN_SOURCE, useAccess } from "@/lib/plans/client";
 import { refreshMe } from "@/lib/account/api";
 import { GO, isTyping } from "@/lib/shortcuts";
 import { useStore } from "@/lib/store/hooks";
-import { usePrefs } from "@/lib/store/prefs";
+import { toggleView, usePrefs } from "@/lib/store/prefs";
 import { useSession } from "@/lib/account/session";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { GROUPS, navFor, visibleNav, type NavItem } from "./nav";
@@ -110,6 +110,13 @@ function NavLink({ n, path, onClick }: { n: NavItem; path: string; onClick?: () 
   );
 }
 
+const MODE_ICON = (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+    <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
+  </svg>
+);
+
 const MORE_ICON = (
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
     {[4, 9, 14].map((x) => <circle key={x} cx={x} cy="9" r="1.6" fill="currentColor" />)}
@@ -132,6 +139,10 @@ function MoreSheet({ items, path, onClose }: { items: NavItem[]; path: string; o
           <span className="ic"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 12l3.6 3.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
           <span className="nv-l">Suchen</span>
         </button>
+        <button type="button" className="nv" onClick={toggleMode} aria-label="Hell oder dunkel umschalten">
+          <span className="ic">{MODE_ICON}</span>
+          <span className="nv-l">Hell / dunkel</span>
+        </button>
       </nav>
       <div className="sheet-f">
         <StorageChip />
@@ -139,6 +150,23 @@ function MoreSheet({ items, path, onClose }: { items: NavItem[]; path: string; o
       </div>
       <LegalLinks className="sheet-legal" />
     </dialog>
+  );
+}
+
+/**
+ * Kompakt oder Experte: Kompakt zeigt Kennzahlen, Erkenntnisse und Empfehlungen,
+ * Experte zusätzlich Tabellen, Rechenwege und Detailkacheln. Der Zustand steht
+ * als Schalterstellung und als Text da, nicht nur als Farbe.
+ */
+function ViewSwitch({ expert }: { expert: boolean }) {
+  return (
+    <button
+      type="button" role="switch" aria-checked={expert} className="viewsw" onClick={toggleView}
+      aria-label="Expertenansicht" title="Expertenansicht: alle Tabellen, Rechenwege und Detailkacheln (Taste E)"
+    >
+      <span className="viewsw-t" aria-hidden="true"><i /></span>
+      <span className="viewsw-l" aria-hidden="true">Expertenansicht</span>
+    </button>
   );
 }
 
@@ -160,6 +188,13 @@ export default function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     initLook();
   }, []);
+
+  // Die Ansicht wirkt über ein Attribut am Wurzelelement: CSS blendet
+  // Erklärungen (.x-detail) in der Kompaktansicht aus, ohne dass jede
+  // Komponente danach fragt.
+  useEffect(() => {
+    document.documentElement.dataset.view = p.view;
+  }, [p.view]);
 
   // Freischaltungen aktuell halten: Beim Öffnen höchstens alle zwölf Stunden
   // einen frisch signierten Token holen, damit ein Abo nie still auf FREE fällt.
@@ -201,6 +236,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       else if (k === "?") { e.preventDefault(); setHelp(true); }
       else if (k === "D" && e.shiftKey) { e.preventDefault(); toggleMode(); }
       else if (k === "n" || k === "N") { e.preventDefault(); router.push("/cockpit/npl?neu=1"); }
+      else if (k === "e" || k === "E") { e.preventDefault(); toggleView(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -238,15 +274,10 @@ export default function Shell({ children }: { children: ReactNode }) {
       <div className="main">
         <header className="bar">
           <h1>{current.title}</h1>
+          <ViewSwitch expert={p.view === "expert"} />
           <span className="mobile-only"><StorageChip /></span>
           <button type="button" className="btn sec sm mobile-only" onClick={() => setPalette(true)} aria-label="Suchen">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M12 12l3.6 3.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-          </button>
-          <button type="button" className="btn sec sm mobile-only" onClick={toggleMode} aria-label="Hell oder dunkel umschalten">
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
-            </svg>
           </button>
         </header>
         <StatusBanner />

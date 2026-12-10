@@ -5,22 +5,34 @@
 import type { Feature } from "../plans/config";
 
 export const TILES = {
-  briefing: { name: "Tagesbriefing", desc: "Drei Prioritäten, fällige Wiedervorlagen, wichtige Kontakte.", feature: "insights.basic" },
-  kpis: { name: "Leistung", desc: "Tag, Woche, Monat, Erfolgsserie und Bestleistung.", feature: "dashboard.basic" },
-  scores: { name: "Scores", desc: "Performance-, Business- und Personal-Score, Disziplin und Konsistenz.", feature: "dashboard.advanced" },
-  activity: { name: "Aktivität", desc: "Kontaktversuche je Kanal im gewählten Zeitraum.", feature: "dashboard.basic" },
-  results: { name: "Ergebnisse", desc: "Termine, Mandanten, Partner, Umsatz und Follow-ups.", feature: "dashboard.basic" },
-  insights: { name: "Was jetzt zählt", desc: "Hinweise aus deinen Eingaben.", feature: "dashboard.basic", size: "wide" },
-  followups: { name: "Wiedervorlagen", desc: "Fällige und überfällige Kontakte mit Schnellaktionen.", feature: "followups.basic", size: "half" },
-  forecast: { name: "Zielprognose", desc: "Wann du deine Monatsziele beim jetzigen Tempo erreichst.", feature: "forecasting" },
-  records: { name: "Rekorde und Vergleiche", desc: "Persönliche Bestwerte, Woche und Monat im Vergleich, Trends.", feature: "dashboard.advanced" },
-  today: { name: "Tageszielerreichung", desc: "Ring mit Input, Personal und Output.", feature: "dashboard.basic", size: "half" },
-  trend: { name: "Performance-Entwicklung", desc: "Tagesleistung im Zeitraum als Linie.", feature: "dashboard.basic", size: "wide" },
-  targets: { name: "Soll-Ist im Zeitraum", desc: "Summe deiner Aktivitäten gegen die Tagesziele.", feature: "dashboard.basic", size: "wide" },
-  radar: { name: "Leistungsbereiche", desc: "Kategorien im Vergleich zum Vorzeitraum.", feature: "dashboard.basic", size: "half" },
-  heatmap: { name: "Disziplin", desc: "Jahresübersicht, ein Feld je Tag.", feature: "dashboard.basic" },
-  achievements: { name: "Erfolge", desc: "Stufe, Wochen-Challenge und Meilensteine (wenn eingeschaltet).", feature: "dashboard.basic" },
-} as const satisfies Record<string, { name: string; desc: string; feature: Feature; size?: TileSize }>;
+  lage: { name: "Lagebild", desc: "Stand, Kurs, größtes Potenzial und die nächsten drei Schritte.", feature: "dashboard.basic", level: 1 },
+  chain: { name: "Leistungskette", desc: "Kontaktversuche bis Umsatz: Werte, Quoten und wo Potenzial verloren geht.", feature: "dashboard.basic", level: 1 },
+  insights: { name: "Erkenntnisse", desc: "Zielabweichungen, Engpässe, Stärken, Schwächen und Entwicklungen, als Beleg oder Vermutung gekennzeichnet.", feature: "dashboard.basic", level: 2, size: "wide" },
+  followups: { name: "Wiedervorlagen", desc: "Fällige und überfällige Kontakte mit Schnellaktionen.", feature: "followups.basic", level: 2, size: "half" },
+  trend: { name: "Performance-Entwicklung", desc: "Tagesleistung im Zeitraum als Linie.", feature: "dashboard.basic", level: 2, size: "wide" },
+  heatmap: { name: "Disziplin", desc: "Jahresübersicht, ein Feld je Tag.", feature: "dashboard.basic", level: 2 },
+  briefing: { name: "Tagesbriefing", desc: "Drei Prioritäten, fällige Wiedervorlagen, wichtige Kontakte.", feature: "insights.basic", level: 3 },
+  kpis: { name: "Leistung", desc: "Tag, Woche, Monat, Erfolgsserie und Bestleistung.", feature: "dashboard.basic", level: 3 },
+  scores: { name: "Scores", desc: "Performance-, Business- und Personal-Score, Disziplin und Konsistenz.", feature: "dashboard.advanced", level: 3 },
+  activity: { name: "Aktivität", desc: "Kontaktversuche je Kanal im gewählten Zeitraum.", feature: "dashboard.basic", level: 3 },
+  results: { name: "Ergebnisse", desc: "Termine, Mandanten, Partner, Umsatz und Follow-ups.", feature: "dashboard.basic", level: 3 },
+  forecast: { name: "Zielprognose", desc: "Wann du deine Monatsziele beim jetzigen Tempo erreichst.", feature: "forecasting", level: 3 },
+  records: { name: "Rekorde und Vergleiche", desc: "Persönliche Bestwerte, Woche und Monat im Vergleich, Trends.", feature: "dashboard.advanced", level: 3 },
+  today: { name: "Tageszielerreichung", desc: "Ring mit Input, Personal und Output.", feature: "dashboard.basic", level: 3, size: "half" },
+  targets: { name: "Soll-Ist im Zeitraum", desc: "Summe deiner Aktivitäten gegen die Tagesziele.", feature: "dashboard.basic", level: 3, size: "wide" },
+  radar: { name: "Leistungsbereiche", desc: "Kategorien im Vergleich zum Vorzeitraum.", feature: "dashboard.basic", level: 3, size: "half" },
+  achievements: { name: "Erfolge", desc: "Stufe, Wochen-Challenge und Meilensteine (wenn eingeschaltet).", feature: "dashboard.basic", level: 3 },
+} as const satisfies Record<string, { name: string; desc: string; feature: Feature; level: TileLevel; size?: TileSize }>;
+
+/**
+ * Informationsebenen: 1 = in fünf Sekunden (Lage, Kennzahlen), 2 = in dreißig
+ * Sekunden (Zusammenhänge, Empfehlungen), 3 = nur in der Expertenansicht
+ * (alle Daten, Rechenwege, Detailkacheln).
+ */
+export type TileLevel = 1 | 2 | 3;
+export const tileLevel = (id: TileId): TileLevel => TILES[id].level;
+/** Sichtbar in der gewählten Ansicht: kompakt zeigt Ebene 1 und 2. */
+export const shownInView = (id: TileId, expert: boolean): boolean => expert || tileLevel(id) < 3;
 
 export type TileId = keyof typeof TILES;
 
@@ -49,10 +61,10 @@ export function tileSpans(ids: TileId[]): number[] {
 }
 export const TILE_IDS = Object.keys(TILES) as TileId[];
 
-/** Standard: bisherige Reihenfolge, neue Kacheln an sinnvoller Stelle. */
+/** Standard: erst die Lage, dann Zusammenhänge, dann die Detailkacheln der Expertenansicht. */
 export const DEFAULT_ORDER: TileId[] = [
-  "briefing", "kpis", "scores", "activity", "results", "insights", "followups", "forecast",
-  "today", "trend", "targets", "radar", "records", "heatmap", "achievements",
+  "lage", "chain", "insights", "followups", "trend", "heatmap",
+  "briefing", "kpis", "scores", "activity", "results", "forecast", "today", "targets", "radar", "records", "achievements",
 ];
 
 export interface TileState {
@@ -79,7 +91,12 @@ export const KPIS = {
 export type KpiId = keyof typeof KPIS;
 export const KPI_IDS = Object.keys(KPIS) as KpiId[];
 
-/** Gespeicherte Anordnung bereinigen: unbekannte raus, fehlende hinten an. */
+/**
+ * Gespeicherte Anordnung bereinigen: unbekannte raus, fehlende an ihren Platz
+ * aus der Standardreihenfolge (hinter die nächste vorhandene Kachel davor).
+ * So erscheint eine neue Kachel wie das Lagebild auch bei bestehender
+ * Anordnung oben, statt unter allen anderen.
+ */
 export function normalizeTiles(raw: unknown): TileState[] {
   const list = Array.isArray(raw) ? raw : [];
   const seen = new Set<TileId>();
@@ -90,7 +107,16 @@ export function normalizeTiles(raw: unknown): TileState[] {
     seen.add(id as TileId);
     out.push({ id: id as TileId, hidden: Boolean((r as { hidden?: unknown }).hidden) });
   }
-  for (const id of DEFAULT_ORDER) if (!seen.has(id)) out.push({ id, hidden: false });
+  DEFAULT_ORDER.forEach((id, i) => {
+    if (seen.has(id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = out.findIndex((t) => t.id === DEFAULT_ORDER[j]);
+      if (k >= 0) { at = k + 1; break; }
+    }
+    out.splice(at, 0, { id, hidden: false });
+    seen.add(id);
+  });
   return out;
 }
 

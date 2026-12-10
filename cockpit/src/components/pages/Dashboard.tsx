@@ -8,6 +8,9 @@ import { dueFollowUps, overdueFollowUps } from "@/lib/domain/contacts";
 import { fmtLong, fmtShort, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
 import { insights } from "@/lib/domain/insights";
+import { responsesIn } from "@/lib/domain/chain";
+import { gapIn, kurs, stand, withHints } from "@/lib/domain/lage";
+import { smart, type Smart } from "@/lib/domain/smart";
 import { profile, targetRows } from "@/lib/domain/analysis";
 import { awards, level, milestones, weeklyChallenge } from "@/lib/domain/achievements";
 import { briefing } from "@/lib/domain/briefing";
@@ -18,13 +21,13 @@ import {
 } from "@/lib/domain/performance";
 import { monthDates, prevDates, spanDates } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
-import { TILES, tileSpans, type KpiId, type TileId } from "@/lib/dashboard/tiles";
+import { shownInView, TILES, tileSpans, type KpiId, type TileId } from "@/lib/dashboard/tiles";
 import { PLANS } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
 import { useAccess } from "@/lib/plans/client";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import type { StoreSnapshot } from "@/lib/store/local";
-import { usePrefs } from "@/lib/store/prefs";
+import { usePrefs, useExpert } from "@/lib/store/prefs";
 import { selectDay } from "@/lib/store/selected-day";
 import { LineChart, MonthCalendar, Ring, RingWithValue, TargetBars, YearHeatmap } from "../charts";
 import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
@@ -32,7 +35,8 @@ import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, CountText, Empty, Kpi, Modal, ProgressRow, Trend } from "../ui";
 import { DashboardCustomizer } from "../settings/sections";
 import { Onboarding } from "../Onboarding";
-import { LOCK_ICON } from "../plan/Gate";
+import { LOCK_ICON, PlanHint, useFeature, useInsightAccess } from "../plan/Gate";
+import { ChainView, InsightList, Lagebild, type NextStep } from "../dashboard/Smart";
 import { ForecastRows } from "../goals/Forecast";
 import { Skeleton } from "../Skeleton";
 
@@ -50,15 +54,24 @@ export default function Dashboard() {
 function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
   const span = useSpan(today);
   const p = usePrefs();
+  const expert = useExpert();
   const access = useAccess();
+  const allow = useInsightAccess();
   const [customize, setCustomize] = useState(false);
   const L = ledgerOf(s);
   const hidden = new Set<KpiId>(p.hiddenKpis);
   const allowed = (id: TileId) => !access || hasFeature(access.ent, TILES[id].feature);
-  const visible = p.tiles.filter((t) => !t.hidden && allowed(t.id) && (t.id !== "achievements" || p.achievements));
-  const locked = p.tiles.filter((t) => !t.hidden && !allowed(t.id)).map((t) => t.id);
+  // Kompakt: Ebene 1 und 2; die Detailkacheln (Ebene 3) nur in der Expertenansicht.
+  const visible = p.tiles.filter((t) => !t.hidden && allowed(t.id) && (t.id !== "achievements" || p.achievements) && shownInView(t.id, expert));
+  const locked = p.tiles.filter((t) => !t.hidden && !allowed(t.id) && shownInView(t.id, expert)).map((t) => t.id);
   const spans = tileSpans(visible.map((t) => t.id));
-  const ctx: Ctx = { s, L, today, span, hidden, openDay };
+  const datesKey = span.dates.join(",");
+  // Eine Rechnung für Lagebild, Kette und Erkenntnisse.
+  const sm = useMemo(
+    () => smart(ledgerOf(s), s.state.data.contacts, s.state.data.goals, today, datesKey ? datesKey.split(",") : [], allow),
+    [s, today, datesKey, allow],
+  );
+  const ctx: Ctx = { s, L, today, span, hidden, openDay, sm, lageShown: visible.some((t) => t.id === "lage") };
 
   return (
     <>
@@ -100,10 +113,16 @@ interface Ctx {
   span: ReturnType<typeof useSpan>;
   hidden: Set<KpiId>;
   openDay: (d: DateStr) => void;
+  /** Erkenntnisse und Kette für den Zeitraum */
+  sm: Smart;
+  /** Das Lagebild ist sichtbar: sein Potenzial nicht noch einmal in den Erkenntnissen */
+  lageShown: boolean;
 }
 
 function Tile({ id, ctx }: { id: TileId; ctx: Ctx }) {
   switch (id) {
+    case "lage": return <LageTile ctx={ctx} />;
+    case "chain": return <ChainTile ctx={ctx} />;
     case "briefing": return <BriefingTile ctx={ctx} />;
     case "kpis": return <PerfKpis ctx={ctx} />;
     case "scores": return <ScoresTile ctx={ctx} />;
@@ -290,20 +309,68 @@ function ScoresTile({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function InsightsTile({ ctx }: { ctx: Ctx }) {
-  const ins = insights(ctx.L, ctx.s.state.data.contacts, ctx.today);
+function LageTile({ ctx }: { ctx: Ctx }) {
+  const { L, s, today, span, sm } = ctx;
+  const deep = useFeature("insights.advanced") === true;
+  const prio = useFeature("insights.basic") === true;
+  const fc = useFeature("forecasting") === true;
+  const contacts = s.state.data.contacts;
+  const goals = s.state.data.goals;
+  const st = stand(L, today);
+  const k = kurs(L, goals, today);
+  const forecast = fc ? forecastMonth(L, goals, today) : null;
+  const gap = gapIn(L, span.dates, today);
+  // Mit Hinweis-Freischaltung die priorisierten Schritte, sonst die offenen Aufgaben aus den eigenen Zählern.
+  const steps: NextStep[] = prio && sm.actions.length
+    ? sm.actions.map((a) => ({ id: a.id, title: a.title, text: a.text, href: a.href ?? "/cockpit/tag" }))
+    : insights(L, contacts, today).filter((h) => h.type === "action").slice(0, 3).map((h, i) => ({ id: `${h.topic}-${i}`, title: h.text, href: h.href }));
   return (
-    <Card title="Was jetzt zählt" sub="Abgeleitet aus deinen Eingaben, nicht aus Vermutungen." className="tile">
-      {!ins.length ? (
-        <Empty title="Nichts zu melden">Sobald genug Daten da sind, stehen hier konkrete Hinweise.</Empty>
+    <Card title="Lagebild" sub={fmtLong(today)} className="tile lage">
+      <Lagebild st={st} kurs={k} forecast={forecast} potential={sm.potential} deep={deep} gap={gap} spanLabel={span.label} steps={steps} />
+    </Card>
+  );
+}
+
+function ChainTile({ ctx }: { ctx: Ctx }) {
+  const { L, s, span, sm } = ctx;
+  const deep = useFeature("insights.advanced") === true;
+  const contacts = s.state.data.contacts;
+  const a1 = sumActivity(L.days, span.cmp.cur);
+  const a0 = sumActivity(L.days, span.cmp.prev);
+  const o1 = sumOutcome(L.days, span.cmp.cur);
+  const o0 = sumOutcome(L.days, span.cmp.prev);
+  return (
+    <Card title="Leistungskette" sub={`${span.label} · Trends ${span.vs.short}`} className="tile">
+      <div className="cb">
+        <ChainView
+          c={sm.chain} deep={deep}
+          trends={{
+            attempts: [a1.total, a0.total],
+            responses: [responsesIn(contacts, span.cmp.cur), responsesIn(contacts, span.cmp.prev)],
+            appointments: [o1.appointments, o0.appointments],
+            clients: [o1.clients, o0.clients],
+            revenue: [o1.revenue, o0.revenue],
+          }}
+        />
+      </div>
+    </Card>
+  );
+}
+
+function InsightsTile({ ctx }: { ctx: Ctx }) {
+  const { L, s, today, sm, lageShown } = ctx;
+  const expert = useExpert();
+  const deep = useFeature("insights.advanced") === true;
+  const own = sm.insights.filter((i) => !(lageShown && i.kind === "potential"));
+  const items = withHints(own, insights(L, s.state.data.contacts, today));
+  return (
+    <Card title="Erkenntnisse" sub="Aus deinen Daten, als Beleg oder Vermutung gekennzeichnet" className="tile">
+      {!items.length ? (
+        <Empty title="Noch keine Erkenntnisse">Sie entstehen, sobald genug Einträge da sind, etwa zwei Wochen Zähler oder erste Termine.</Empty>
       ) : (
-        ins.map((i) => (
-          <div key={i.text} className={`ins ${i.kind}`}>
-            <div className="ii" aria-hidden="true">{i.kind === "ok" ? "✓" : i.kind === "warn" ? "!" : "→"}</div>
-            <div className="it">{i.text}</div>
-          </div>
-        ))
+        <InsightList items={items} max={expert ? undefined : 3} />
       )}
+      {!deep && <div className="cb-foot"><PlanHint feature="insights.advanced">Potenziale, Engpässe, Stärken und Schwächen</PlanHint></div>}
     </Card>
   );
 }

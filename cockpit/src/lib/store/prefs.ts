@@ -21,7 +21,14 @@ export interface Prefs {
   shortcuts: boolean;
   /** Eigene Annahmen im Zielrechner; fehlt eine, gilt der Vorschlag */
   sim: SimOverrides;
+  /**
+   * Ansicht: "compact" zeigt Kennzahlen, Erkenntnisse und Empfehlungen,
+   * "expert" zusätzlich alle Tabellen, Rechenwege und Detailkacheln.
+   */
+  view: View;
 }
+
+export type View = "compact" | "expert";
 
 export const PREFS_KEY = "cockpit-prefs";
 const TEMPLATE_IDS: TemplateId[] = ["finanzberater", "vertrieb", "unternehmer", "selbststaendig", "creator", "personal", "individuell"];
@@ -36,9 +43,19 @@ export function normalizePrefs(raw: unknown): Prefs {
     achievements: o.achievements !== false,
     shortcuts: o.shortcuts !== false,
     sim: normalizeOverrides(o.sim),
+    view: o.view === "expert" ? "expert" : "compact",
   };
 }
 
 export const DEFAULT_PREFS = normalizePrefs({});
 export const prefs = createSetting<Prefs>(PREFS_KEY, normalizePrefs, DEFAULT_PREFS);
 export const usePrefs = prefs.use;
+
+/** true in der Expertenansicht. Die einzige Stelle, an der Komponenten die Ansicht abfragen. */
+export const useExpert = (): boolean => prefs.use().view === "expert";
+
+export function setView(view: View) {
+  prefs.set((p) => ({ ...p, view }));
+}
+
+export const toggleView = () => setView(prefs.get().view === "expert" ? "compact" : "expert");

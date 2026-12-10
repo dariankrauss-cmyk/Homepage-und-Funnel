@@ -5,16 +5,27 @@
  * hier nach, nie selbst nach dem Tarif (siehe lib/plans).
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { FEATURES, PLANS, RESOURCES, type Feature, type PlanId, type Resource } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature, limitState, type LimitState } from "@/lib/plans/entitlements";
 import { useAccess } from "@/lib/plans/client";
+import { insightFeature } from "@/lib/plans/insights";
 import { num } from "@/lib/domain/format";
+import type { Allow } from "@/lib/domain/smart";
 
 /** true/false, oder null solange die Freischaltung noch geprüft wird. */
 export function useFeature(feature: Feature): boolean | null {
   const a = useAccess();
   return a ? hasFeature(a.ent, feature) : null;
+}
+
+/**
+ * Filter für Erkenntnisse nach Tarif. Solange die Freischaltung geprüft wird,
+ * gilt nur, was ohne Tarif sichtbar ist (nichts Bezahltes blitzt kurz auf).
+ */
+export function useInsightAccess(): Allow {
+  const a = useAccess();
+  return useCallback<Allow>((i) => (a ? hasFeature(a.ent, insightFeature(i)) : false), [a]);
 }
 
 export function useLimit(resource: Resource, usage: number): LimitState | null {
@@ -47,6 +58,19 @@ export function PlanTag({ feature }: { feature: Feature }) {
 /** Weg zur Tarifseite, mit vorgewähltem Tarif und der Funktion, um die es geht. */
 export const upgradeHref = (feature: Feature | null, plan: PlanId | null) =>
   `/cockpit/tarif${plan ? `?plan=${plan}${feature ? `&f=${encodeURIComponent(feature)}` : ""}` : ""}`;
+
+/** Eine ruhige Zeile in einer Kachel: was ein höherer Tarif hier ergänzt. Kein Pop-up. */
+export function PlanHint({ feature, children }: { feature: Feature; children: ReactNode }) {
+  const plan = getUpgradePlan(feature);
+  if (!plan) return null;
+  return (
+    <Link className="plan-hint" href={upgradeHref(feature, plan)}>
+      {LOCK_ICON}
+      <span>{children}</span>
+      <b>{PLANS[plan].name}</b>
+    </Link>
+  );
+}
 
 /** Zeigt den Inhalt, oder eine ruhige Erklärung mit Vorschau und Weg zum Upgrade. */
 export function Locked(props: {

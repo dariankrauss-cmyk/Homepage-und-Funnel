@@ -16,6 +16,7 @@ import { useAccess } from "@/lib/plans/client";
 import { PLANS } from "@/lib/plans/config";
 import { DashboardSettings, ProfileSettings, ExtrasSettings } from "@/components/settings/sections";
 import { scrollToSection } from "@/lib/url";
+import { setView, useExpert } from "@/lib/store/prefs";
 
 const ACCENTS = ["#A8831B", "#C9A54A", "#14A090", "#1F78B4", "#3C5FC4", "#6A3FC8", "#8C1D35", "#0E7A4C", "#E06A2C", "#0A0A0A"];
 
@@ -47,6 +48,7 @@ function ColorPick({ label, value, onChange }: { label: string; value: string; o
 
 function Appearance() {
   const look = useLook();
+  const expert = useExpert();
   const mode = useEffectiveMode();
   const access = useAccess();
   const allowed = access ? allowedPalettes(access.ent) : null;
@@ -134,6 +136,13 @@ function Appearance() {
           options={[{ v: "light", name: "Hell" }, { v: "dark", name: "Dunkel" }, { v: "system", name: "Wie Gerät" }]}
           onChange={(m) => saveLook((cur) => ({ ...cur, mode: m }))}
         />
+
+        <Seg
+          label="Ansicht" value={expert ? "expert" : "compact"}
+          options={[{ v: "compact", name: "Kompakt" }, { v: "expert", name: "Experte" }]}
+          onChange={setView}
+        />
+        <p className="tiny muted" style={{ marginTop: -4 }}>Experte zeigt zusätzlich Tabellen, Rechenwege und Detailkacheln. Umschalten auch mit der Taste E.</p>
 
         <div className="set-row">
           <span className="set-l">Akzentfarbe</span>

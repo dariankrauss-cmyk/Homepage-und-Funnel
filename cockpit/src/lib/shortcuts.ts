@@ -7,7 +7,7 @@ export interface Shortcut {
   /** Ziel bei Navigationskürzeln */
   href?: string;
   /** Kennung bei Aktionen */
-  action?: "palette" | "help" | "theme" | "contact";
+  action?: "palette" | "help" | "theme" | "contact" | "view";
 }
 
 export const GO: Shortcut[] = [
@@ -25,6 +25,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: ["/"], text: "Befehlspalette öffnen", action: "palette" },
   { keys: ["N"], text: "Neuen Kontakt anlegen", action: "contact" },
   { keys: ["Umschalt", "D"], text: "Hell und dunkel wechseln", action: "theme" },
+  { keys: ["E"], text: "Kompakt- oder Expertenansicht", action: "view" },
   { keys: ["?"], text: "Diese Übersicht", action: "help" },
   ...GO.map((g) => ({ ...g, text: `Gehe zu: ${g.text}` })),
 ];

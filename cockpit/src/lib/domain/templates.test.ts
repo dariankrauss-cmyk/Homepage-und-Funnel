@@ -37,14 +37,27 @@ describe("Vorlagen", () => {
 describe("Dashboard-Anordnung", () => {
   it("ergänzt fehlende Kacheln und verwirft unbekannte", () => {
     const t = normalizeTiles([{ id: "heatmap", hidden: true }, { id: "gibtsnicht" }, { id: "heatmap" }]);
-    expect(t[0]).toEqual({ id: "heatmap", hidden: true });
+    expect(t.filter((x) => x.id === "heatmap")).toEqual([{ id: "heatmap", hidden: true }]);
     expect(t).toHaveLength(DEFAULT_ORDER.length);
+    expect(new Set(t.map((x) => x.id)).size).toBe(DEFAULT_ORDER.length);
+  });
+
+  it("setzt neue Kacheln in eine gespeicherte Anordnung an ihren Platz statt ans Ende", () => {
+    // Anordnung, wie sie vor Lagebild, Leistungskette und Erkenntnissen gespeichert wurde
+    const old = ["briefing", "kpis", "scores", "activity", "results", "followups", "forecast", "today", "trend", "targets", "radar", "records", "heatmap", "achievements"]
+      .map((id) => ({ id, hidden: id === "scores" }));
+    const t = normalizeTiles(old);
+    expect(t.slice(0, 3).map((x) => x.id)).toEqual(["lage", "chain", "insights"]);
+    expect(t.slice(0, 3).every((x) => !x.hidden)).toBe(true);
+    // Die eigene Reihenfolge und Sichtbarkeit der übrigen Kacheln bleibt.
+    expect(t.slice(3).map((x) => x.id)).toEqual(old.map((x) => x.id));
+    expect(t.find((x) => x.id === "scores")?.hidden).toBe(true);
   });
 
   it("verschiebt Kacheln und baut Anordnungen aus Vorlagen", () => {
     const t = normalizeTiles([]);
     const moved = moveTile(t, 0, 2);
-    expect(moved.slice(0, 3).map((x) => x.id)).toEqual(["kpis", "scores", "briefing"]);
+    expect(moved.slice(0, 3).map((x) => x.id)).toEqual(["chain", "insights", "lage"]);
     expect(moveTile(t, 0, 99)).toEqual(t);
     const tpl = tilesFromTemplate(["kpis", "today"]);
     expect(tpl.slice(0, 2)).toEqual([{ id: "kpis", hidden: false }, { id: "today", hidden: false }]);
