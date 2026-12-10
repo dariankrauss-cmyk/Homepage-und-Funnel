@@ -12,6 +12,7 @@ import { eur, num, num1, pct } from "@/lib/domain/format";
 import { channelSuccess } from "@/lib/domain/intelligence";
 import { isRest, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
 import { BOTTLENECK_MIN, funnel, quotas, stageConversion, type FunnelStep, type Goals, type Quota } from "@/lib/domain/quotas";
+import { chain, responsesIn } from "@/lib/domain/chain";
 import type { Contact } from "@/lib/domain/contacts";
 import { useAccess } from "@/lib/plans/client";
 import { historyFrom } from "@/lib/plans/history";
@@ -20,7 +21,9 @@ import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
 import { BarChart, LineChart, MonthCalendar, TargetBars, YearHeatmap } from "../charts";
 import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
-import { Locked } from "../plan/Gate";
+import { Locked, useFeature } from "../plan/Gate";
+import { ChainView } from "../dashboard/Smart";
+import { ExpertHint } from "../ExpertHint";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, Empty, Kpi, Trend } from "../ui";
 import { Skeleton } from "../Skeleton";
@@ -52,6 +55,8 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   const outCur = sumOutcome(L.days, cmp.cur);
   const outPrev = sumOutcome(L.days, cmp.prev);
   const perf = perfOver(L, dates, today);
+  const deep = useFeature("insights.advanced") === true;
+  const premium = useFeature("analytics.premium") === true;
   const kpi = (n: number, cur: number, prev: number, f: (v: number) => string = num) => ({
     value: f(n), sub: vs.short, trend: <Trend cur={cur} prev={prev} />,
   });
@@ -59,12 +64,29 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   return (
     <>
       <SpanPicker today={today} />
-      <p className="tiny muted" style={{ margin: "0 0 12px" }}>
+      <Card
+        title="Leistungskette" sub={`${sp.label} · Trends ${vs.short}`} className="mb"
+        extra={<span className="tiny muted">Vertriebspartner: <b>{num(q.outcome.partners)}</b></span>}
+      >
+        <div className="cb">
+          <ChainView
+            c={chain(L, contacts, dates, today)} deep={deep}
+            trends={{
+              attempts: [actCur.total, actPrev.total],
+              responses: [responsesIn(contacts, cmp.cur), responsesIn(contacts, cmp.prev)],
+              appointments: [outCur.appointments, outPrev.appointments],
+              clients: [outCur.clients, outPrev.clients],
+              revenue: [outCur.revenue, outPrev.revenue],
+            }}
+          />
+        </div>
+      </Card>
+      <p className="tiny muted x-detail" style={{ margin: "0 0 12px" }}>
         Aktivität ist nicht Ergebnis. Die obere Reihe zählt, was du getan hast, die Quoten darunter, was dabei
         herauskam. Jede Quote nennt Zähler und Nenner und unter „So wird gerechnet“ ihre Rechnung.
       </p>
 
-      <div className="kpis">
+      <div className="kpis x-detail">
         <Kpi area="inp" label="Kontaktversuche" {...kpi(q.activity.total, actCur.total, actPrev.total)} />
         <Kpi area="out" label="Termine" {...kpi(q.outcome.appointments, outCur.appointments, outPrev.appointments)} />
         <Kpi area="out" label="Mandanten" {...kpi(q.outcome.clients, outCur.clients, outPrev.clients)} />
@@ -120,15 +142,16 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
         <Locked feature="analytics.advanced" title="Erweiterte Analyse" preview={<FunnelDemo />}>
           <RevenueCard L={L} goals={goals} today={today} from={sp.from} />
 
-          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card mt">
+          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card mt x-detail">
             <DrillDown L={L} dates={dates} today={today} openDay={openDay} />
           </Card>
 
-          <Card title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum" className="mt">
+          {/* Mit Premium zeigen Kanal-Erfolg und Konversion dasselbe genauer; diese beiden dann nur in der Expertenansicht. */}
+          <Card title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum" className={`mt${premium ? " x-detail" : ""}`}>
             <ChannelTable channels={q.kanal} />
           </Card>
 
-          <Card title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor." className="mt">
+          <Card title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor." className={`mt${premium ? " x-detail" : ""}`}>
             <div className="cb"><Funnel steps={funnel(contacts)} /></div>
           </Card>
         </Locked>
@@ -139,6 +162,7 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
           <PremiumAnalytics L={L} contacts={contacts} today={today} openDay={openDay} />
         </Locked>
       </div>
+      <ExpertHint what="alle Kennzahlen einzeln, Rechenwege, Drill-down und die Jahresaktivität" />
     </>
   );
 }
@@ -200,7 +224,7 @@ function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>
           compare={showPrev ? pts.map((p) => p.prev) : undefined}
           tip={tip}
         />
-        <details className="ana-how">
+        <details className="ana-how x-detail">
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
             {m.def} Oben steht {totals.kind === "avg" ? "der Durchschnitt der Arbeitstage" : "die Summe"} im Zeitraum bis heute, daneben
@@ -225,7 +249,7 @@ function TargetCard({ L, dates, today }: { L: Ledger; dates: DateStr[]; today: D
           <p className="ana-line"><b>{num(met)} von {num(counted.length)}</b> {counted.length === 1 ? "Aufgabe" : "Aufgaben"} im Soll</p>
         )}
         <TargetBars rows={rows} />
-        <details className="ana-how">
+        <details className="ana-how x-detail">
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
             Ist: Summe deiner Zähler im Zeitraum bis heute. Soll: Tagessoll der Aufgabe an jedem Arbeitstag, mit der Fassung, die an dem Tag
@@ -265,7 +289,7 @@ function ProfileCard({ axes, vs }: { axes: ProfileAxis[]; vs: { long: string; pr
             </tbody>
           </table>
         </div>
-        <details className="ana-how">
+        <details className="ana-how x-detail">
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
             Je Kategorie der durchschnittliche Erfüllungsgrad ihrer Aufgaben an Arbeitstagen, wie die Tagesleistung, nur mit diesen Aufgaben.
@@ -337,7 +361,7 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
             <span><i className="ln-goal" />Monatsziel</span>
           </div>
         )}
-        {seen && <details className="ana-how">
+        {seen && <details className="ana-how x-detail">
           <summary className="mini">Monatswerte</summary>
           <div className="scroll">
             <table className="ana-tab">
@@ -355,7 +379,7 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
             </table>
           </div>
         </details>}
-        <details className="ana-how">
+        <details className="ana-how x-detail">
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
             Umsatz und Mandanten laut Tageseintrag, je Kalendermonat; der laufende Monat bis heute. Seit Jahresbeginn steht gegen das Vorjahr bis
@@ -434,7 +458,7 @@ function DrillDown({ L, dates, today, openDay }: { L: Ledger; dates: DateStr[]; 
           })}
         </div>
       )}
-      <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+      <p className="tiny muted x-detail" style={{ margin: "10px 0 0" }}>
         {DRILL_METRICS[metric].def} Gezählt werden Tage bis heute. Über 62 Tage wird nach Monaten gruppiert, über 14 nach Kalenderwochen, sonst nach Tagen.
       </p>
     </div>
@@ -488,7 +512,7 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
               {bottleneck != null
                 ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
                 : `Einen Engpass nennt die Analyse, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
-              Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.
+              <span className="x-detail">Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.</span>
             </p>
           </div>
         )}
@@ -513,20 +537,20 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
                 </li>
               ))}
             </ul>
-            <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+            <p className="tiny muted x-detail" style={{ margin: "10px 0 0" }}>
               Rechnung: Termine des Kanals ÷ Kontaktversuche des Kanals × 100. Ein Kanal bekommt erst ab 10 Kontaktversuchen eine Quote, damit Zufälle nicht wie Trends aussehen.
             </p>
           </div>
         )}
       </Card>
 
-      <Card title={`Aktivität ${y}`} sub="Kontaktversuche je Tag gegen dein Tagesziel der Kanal-Aufgaben. Auswählen öffnet den Tag." className="mt">
+      <Card title={`Aktivität ${y}`} sub="Kontaktversuche je Tag gegen dein Tagesziel der Kanal-Aufgaben. Auswählen öffnet den Tag." className="mt x-detail">
         <div className="cb">
           <div className="yhm">
             <YearHeatmap year={y} today={today} cell={cell} onPick={openDay} label={`Aktivität ${y}`} />
           </div>
           <MonthCalendar today={today} cell={cell} onPick={openDay} label="Aktivität" />
-          <p className="tiny muted" style={{ margin: "8px 0 0" }}>
+          <p className="tiny muted x-detail" style={{ margin: "8px 0 0" }}>
             Volle Farbe heißt: Tagesziel deiner Kanal-Aufgaben (Online, Offline, TTV, Calls) erreicht. Ohne Kanal-Aufgaben zeigt eine mittlere Stufe nur, dass etwas eingetragen ist.
           </p>
         </div>
@@ -594,7 +618,7 @@ function QuotaCard(props: {
         {props.bar && o.v != null && (
           <div className="bar2" aria-hidden="true"><i className="gold" style={{ width: `${Math.min(100, o.v * 100)}%` }} /></div>
         )}
-        <details style={{ marginTop: 9 }}>
+        <details className="x-detail" style={{ marginTop: 9 }}>
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted" style={{ margin: "5px 0 0" }}>{o.def}</p>
         </details>

@@ -6,6 +6,7 @@
  */
 import { normalizeTiles, KPI_IDS, type KpiId, type TileState } from "../dashboard/tiles";
 import { normalizeOverrides, type SimOverrides } from "../domain/intelligence";
+import { normalizeColumns, type NplColumn } from "../domain/npl";
 import type { TemplateId } from "../domain/templates";
 import { createSetting } from "./setting";
 
@@ -26,6 +27,8 @@ export interface Prefs {
    * "expert" zusätzlich alle Tabellen, Rechenwege und Detailkacheln.
    */
   view: View;
+  /** Gewählte Spalten der Namensliste (der Name steht immer vorn) */
+  nplColumns: NplColumn[];
 }
 
 export type View = "compact" | "expert";
@@ -44,6 +47,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     shortcuts: o.shortcuts !== false,
     sim: normalizeOverrides(o.sim),
     view: o.view === "expert" ? "expert" : "compact",
+    nplColumns: normalizeColumns(o.nplColumns),
   };
 }
 
@@ -59,3 +63,7 @@ export function setView(view: View) {
 }
 
 export const toggleView = () => setView(prefs.get().view === "expert" ? "compact" : "expert");
+
+export function toggleNplColumn(col: NplColumn) {
+  prefs.set((p) => ({ ...p, nplColumns: normalizeColumns(p.nplColumns.includes(col) ? p.nplColumns.filter((c) => c !== col) : [...p.nplColumns, col]) }));
+}

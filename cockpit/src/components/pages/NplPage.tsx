@@ -15,6 +15,7 @@ import {
 import { addDays, fmtShort, type DateStr } from "@/lib/domain/dates";
 import { num } from "@/lib/domain/format";
 import { NPL_GOAL } from "@/lib/domain/insights";
+import { contactScore, nextAction, NPL_COLUMN_IDS, NPL_COLUMNS, PIPE, pipeline, scoreWhy, type NplColumn } from "@/lib/domain/npl";
 import { parseContacts, type ParsedContact } from "@/lib/domain/phonebook";
 import { saveText } from "@/lib/download";
 import type { PlanId } from "@/lib/plans/config";
@@ -22,13 +23,16 @@ import { getUpgradePlan, type LimitState } from "@/lib/plans/entitlements";
 import { useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import { resetNplFilter, setNplUi, useNplUi, type NplUi } from "@/lib/store/npl-ui";
+import { toggleNplColumn, useExpert, usePrefs } from "@/lib/store/prefs";
 import { dropQueryParams, useQueryParam } from "@/lib/url";
 import { LimitMeter, Locked, LOCK_ICON, upgradeHref, useFeature, useLimit } from "../plan/Gate";
 import { DateField, Empty, Kpi, NoteField, TextField } from "../ui";
 import { Skeleton } from "../Skeleton";
+import { ExpertHint } from "../ExpertHint";
 
-/** So viele Zeilen zeigt die Tabelle auf einmal. Telefonbücher haben schnell 1.000 Namen. */
-const PAGE = 100;
+/** So viele Zeilen zeigt die Tabelle auf einmal (kompakt, Experte). Telefonbücher haben schnell 1.000 Namen. */
+const PAGE_COMPACT = 25;
+const PAGE_EXPERT = 100;
 /** So viele Karten je Kanban-Spalte. */
 const KANBAN_LIMIT = 40;
 const TOP_PARTNERS = 25;
@@ -49,6 +53,9 @@ export default function NplPage() {
   const s = useStore();
   const today = useToday();
   const ui = useNplUi();
+  const expert = useExpert();
+  const cols = usePrefs().nplColumns;
+  const PAGE = expert ? PAGE_EXPERT : PAGE_COMPACT;
   const count = s ? s.state.data.contacts.length : 0;
   const limit = useLimit("contacts", count);
   const kanbanOk = useFeature("crm.kanban");
@@ -59,7 +66,7 @@ export default function NplPage() {
   const [handled, setHandled] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
-  const [paging, setPaging] = useState({ sig: "", n: PAGE });
+  const [paging, setPaging] = useState({ sig: "", n: PAGE_COMPACT });
   const nameRef = useRef<HTMLInputElement>(null);
   const ready = Boolean(s && today);
 
@@ -88,10 +95,10 @@ export default function NplPage() {
   const partners = all.filter((c) => c.topPartner).length;
   const clients = all.filter((c) => c.topClient).length;
   const won = all.filter((c) => c.status === "gewonnen").length;
-  const suggestions = todayList(all, today);
+  const suggestions = todayList(all, today, expert ? 12 : 6);
   const rows = filterContacts(all, ui, today);
   // Neue Filter zeigen wieder die erste Seite.
-  const sig = JSON.stringify([ui.q, ui.potential, ui.priority, ui.status, ui.only]);
+  const sig = JSON.stringify([ui.q, ui.potential, ui.priority, ui.status, ui.only, ui.stage, PAGE]);
   if (paging.sig !== sig) setPaging({ sig, n: PAGE });
   const shown = paging.sig === sig ? paging.n : PAGE;
   const open = openId ? all.find((c) => c.id === openId) : undefined;
@@ -99,7 +106,8 @@ export default function NplPage() {
 
   return (
     <>
-      <div className="kpis">
+      <PipelineCard all={all} ui={ui} due={due} overdue={overdue} partners={partners} clients={clients} />
+      <div className="kpis x-detail mt">
         <Kpi
           label="Kontakte" value={num(all.length)}
           sub={all.length < NPL_GOAL ? `noch ${num(NPL_GOAL - all.length)} bis ${NPL_GOAL}` : `Ziel von ${NPL_GOAL} erreicht`}
@@ -114,7 +122,7 @@ export default function NplPage() {
       <section className="card" style={{ marginTop: 14 }}>
         <div className="ch">
           <h2>Wen sollte ich heute kontaktieren?</h2>
-          <div className="sub">Nach Priorität, fälliger Wiedervorlage und Stillstand. Ohne „Kein Interesse“, Kontaktstopp und Gewonnene.</div>
+          <div className="sub x-detail">Nach Dringlichkeit: Priorität, fällige Wiedervorlage, Stufe und Stillstand. Ohne „Kein Interesse“, Kontaktstopp und Gewonnene.</div>
         </div>
         {suggestions.length ? (
           <div className="chips">
@@ -175,7 +183,7 @@ export default function NplPage() {
         <LimitMeter resource="contacts" usage={all.length} className="npl-limit" />
         {notice && <p role="status" className="tiny npl-msg">{notice}</p>}
 
-        <Filters ui={ui} />
+        <Filters ui={ui} cols={cols} />
 
         {!rows.length ? (
           all.length ? (
@@ -189,7 +197,7 @@ export default function NplPage() {
           </Locked>
         ) : (
           <>
-            <ContactTable rows={rows.slice(0, shown)} dups={dups} today={today} onOpen={setOpenId} />
+            <ContactTable rows={rows.slice(0, shown)} dups={dups} today={today} cols={cols} onOpen={setOpenId} onNotice={setNotice} />
             {rows.length > shown && (
               <div style={{ padding: "12px 14px" }}>
                 <button type="button" className="btn sec sm" onClick={() => setPaging({ sig, n: shown + PAGE })}>
@@ -202,6 +210,7 @@ export default function NplPage() {
         )}
       </section>
 
+      <ExpertHint what="alle Kennzahlen der Liste und 100 statt 25 Zeilen je Seite" />
       {open && (
         <ContactDialog
           key={open.id} contact={open} today={today} all={all}
@@ -276,9 +285,15 @@ function QuickAdd(props: {
   );
 }
 
-function Filters({ ui }: { ui: NplUi }) {
+function Filters({ ui, cols }: { ui: NplUi; cols: readonly NplColumn[] }) {
+  const stage = PIPE.find((p) => p.id === ui.stage);
   return (
     <div className="tb">
+      {stage && (
+        <button type="button" className="chip on" onClick={() => setNplUi({ stage: "" })} aria-label={`Filter Stufe ${stage.name} entfernen`}>
+          Stufe: {stage.name} <span aria-hidden="true">✕</span>
+        </button>
+      )}
       <input
         type="text" placeholder="Suchen" aria-label="Kontakte durchsuchen" value={ui.q}
         onChange={(e) => setNplUi({ q: e.target.value })}
@@ -299,24 +314,128 @@ function Filters({ ui }: { ui: NplUi }) {
         {QUICK_FILTERS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
       <button type="button" className="btn sec sm" onClick={resetNplFilter} disabled={!isFiltered(ui)}>Zurücksetzen</button>
+      {ui.view === "table" && (
+        <details className="colpick">
+          <summary className="btn sec sm">Spalten</summary>
+          <div className="colpick-m" role="group" aria-label="Sichtbare Spalten">
+            {NPL_COLUMN_IDS.map((k) => (
+              <label key={k} className="ck">
+                <input type="checkbox" checked={cols.includes(k)} onChange={() => toggleNplColumn(k)} />
+                {NPL_COLUMNS[k]}
+              </label>
+            ))}
+            <p className="mini muted">Der Name steht immer vorn. Alles Weitere steht im Kontakt.</p>
+          </div>
+        </details>
+      )}
     </div>
   );
 }
 
-/** Die Liste zeigt sieben Spalten; alles Weitere steht im Kontakt. */
-function ContactTable({ rows, dups, today, onOpen }: { rows: readonly Contact[]; dups: Set<string>; today: DateStr; onOpen: (id: string) => void }) {
+/** Kontakte je Stufe als Balken; eine Stufe wählen filtert die Liste. */
+function PipelineCard(props: { all: readonly Contact[]; ui: NplUi; due: number; overdue: number; partners: number; clients: number }) {
+  const { all, ui, due, overdue, partners, clients } = props;
+  const pl = pipeline(all);
+  const live = pl.segs.reduce((n, x) => n + x.count, 0);
+  return (
+    <section className="card pipe-card" aria-labelledby="pipe-h">
+      <div className="ch">
+        <h2 id="pipe-h">Pipeline</h2>
+        <div className="sub">{contacts1(all.length)}{all.length < NPL_GOAL ? ` · Ziel ${num(NPL_GOAL)}` : ""}</div>
+        <dl className="pipe-stats">
+          <div className={overdue ? "late" : undefined}>
+            <dt>Fällig</dt>
+            <dd>{num(due)}{overdue > 0 && <small> · {num(overdue)} überfällig</small>}</dd>
+          </div>
+          <div>
+            <dt>Top 25 VP</dt>
+            <dd>{num(partners)}<small> / {TOP_PARTNERS}</small></dd>
+          </div>
+          <div>
+            <dt>Top 50 Mandanten</dt>
+            <dd>{num(clients)}<small> / {TOP_CLIENTS}</small></dd>
+          </div>
+        </dl>
+      </div>
+      <div className="cb">
+        {live ? (
+          <div className="pipe" role="group" aria-label="Kontakte je Stufe. Eine Stufe wählen filtert die Liste.">
+            {pl.segs.map((sg) => (
+              <button
+                key={sg.id} type="button" className={`pipe-s s-${sg.id}`} aria-pressed={ui.stage === sg.id} disabled={!sg.count}
+                style={{ flexGrow: Math.max(sg.count, live * 0.06) }} title={`${sg.name}: ${contacts1(sg.count)}`}
+                onClick={() => setNplUi({ stage: ui.stage === sg.id ? "" : sg.id, status: "" })}
+              >
+                <span className="pipe-n">{num(sg.count)}</span>
+                <span className="pipe-l">{sg.name}</span>
+                <i aria-hidden="true" style={{ width: `${Math.round((sg.count / live) * 100)}%` }} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="tiny muted" style={{ margin: 0 }}>Noch keine Kontakte in der Pipeline.</p>
+        )}
+        {pl.stopped > 0 && <p className="mini muted pipe-stop">Ohne {contacts1(pl.stopped)} mit Kontaktstopp.</p>}
+      </div>
+    </section>
+  );
+}
+
+function Cell({ k, c, today, late }: { k: NplColumn; c: Contact; today: DateStr; late: boolean }) {
+  switch (k) {
+    case "status":
+      return (
+        <td>
+          {c.stop
+            ? <span className="pill c" title={c.stopSince ? `seit ${fmtShort(c.stopSince)}` : undefined}>Kontaktstopp</span>
+            : <span className={statusPill(c.status)}>{statusName(c.status)}</span>}
+        </td>
+      );
+    case "priority":
+      return <td><span className={c.priority === "hoch" ? "pill au" : "pill n"}>{priorityName(c.priority)}</span></td>;
+    case "next": {
+      if (c.nextStep) return <td className="tiny clip">{c.nextStep}</td>;
+      const a = nextAction(c, today);
+      return (
+        <td className="tiny clip">
+          {a ? <span className={`nx-rec${a.urgent ? " urgent" : ""}`} title={`Vorschlag: ${a.why}`}>{a.label}<span className="sr-only"> (Vorschlag: {a.why})</span></span> : "–"}
+        </td>
+      );
+    }
+    case "followUp":
+      return (
+        <td className={`tiny${late ? " late" : ""}`}>
+          {c.followUp ? fmtShort(c.followUp) : "–"}
+          {late && <span className="sr-only"> (überfällig)</span>}
+        </td>
+      );
+    case "score": {
+      const sc = contactScore(c, today);
+      return <td className="num tiny" title={scoreWhy(sc.parts)}><b>{num(Math.round(sc.points))}</b></td>;
+    }
+    case "potential":
+      return <td className="tiny">{potentialName(c.potential)}</td>;
+    case "reach":
+      return <td className="tiny">{c.reach || "–"}</td>;
+    case "lastContact":
+      return <td className="tiny">{c.lastContact ? fmtShort(c.lastContact) : "–"}</td>;
+  }
+}
+
+/** Die Liste zeigt die gewählten Spalten; alles Weitere steht im Kontakt. */
+function ContactTable(props: {
+  rows: readonly Contact[]; dups: Set<string>; today: DateStr; cols: readonly NplColumn[];
+  onOpen: (id: string) => void; onNotice: (msg: string) => void;
+}) {
+  const { rows, dups, today, cols, onOpen, onNotice } = props;
   return (
     <div className="scroll">
       <table className="npl">
         <thead>
           <tr>
             <th>Name</th>
-            <th>Kontaktmöglichkeit</th>
-            <th>Potenzial</th>
-            <th>Priorität</th>
-            <th>Status</th>
-            <th>Nächste Aktion</th>
-            <th>Follow-up</th>
+            {cols.map((k) => <th key={k} className={k === "score" ? "num" : undefined}>{NPL_COLUMNS[k]}</th>)}
+            <th><span className="sr-only">Schnellaktionen</span></th>
           </tr>
         </thead>
         <tbody>
@@ -330,18 +449,27 @@ function ContactTable({ rows, dups, today, onOpen }: { rows: readonly Contact[];
                   {c.topClient && <span className="pill t" title="Top 50 Mandanten">M50</span>}
                   {dups.has(c.id) && <span className="pill w" title="Gleicher Name oder gleiche Kontaktmöglichkeit wie ein anderer Eintrag">doppelt?</span>}
                 </td>
-                <td className="tiny">{c.reach || "–"}</td>
-                <td className="tiny">{potentialName(c.potential)}</td>
-                <td><span className={c.priority === "hoch" ? "pill au" : "pill n"}>{priorityName(c.priority)}</span></td>
-                <td>
-                  {c.stop
-                    ? <span className="pill c" title={c.stopSince ? `seit ${fmtShort(c.stopSince)}` : undefined}>Kontaktstopp</span>
-                    : <span className={statusPill(c.status)}>{statusName(c.status)}</span>}
-                </td>
-                <td className="tiny clip">{c.nextStep || "–"}</td>
-                <td className={`tiny${late ? " late" : ""}`}>
-                  {c.followUp ? fmtShort(c.followUp) : "–"}
-                  {late && <span className="sr-only"> (überfällig)</span>}
+                {cols.map((k) => <Cell key={k} k={k} c={c} today={today} late={late} />)}
+                <td className="qa">
+                  <button
+                    type="button" className="qbtn" disabled={c.stop} title="Heute kontaktiert" aria-label={`${shownName(c)}: heute kontaktiert`}
+                    onClick={() => {
+                      store.updateContact(c.id, (x) => markContacted(x, today));
+                      onNotice(`„${shownName(c)}“: heute kontaktiert.`);
+                    }}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
+                  <button
+                    type="button" className="qbtn" disabled={c.stop} title="In 7 Tagen wieder vorlegen" aria-label={`${shownName(c)}: in 7 Tagen wieder vorlegen`}
+                    onClick={() => {
+                      const d = addDays(today, 7);
+                      store.updateContact(c.id, (x) => scheduleFollowUp(x, d, today));
+                      onNotice(`„${shownName(c)}“: Wiedervorlage am ${fmtShort(d)}.`);
+                    }}
+                  >
+                    +7
+                  </button>
                 </td>
               </tr>
             );
@@ -357,6 +485,10 @@ function kanbanSub(c: Contact, today: DateStr): string {
   if (c.priority === "hoch") parts.push("Hoch");
   if (c.followUp) parts.push(c.followUp < today ? "überfällig" : `Follow-up ${fmtShort(c.followUp)}`);
   if (c.nextStep) parts.push(c.nextStep);
+  else {
+    const a = nextAction(c, today);
+    if (a && !a.urgent) parts.push(a.label);
+  }
   return parts.join(" · ") || "–";
 }
 
@@ -424,6 +556,8 @@ function ContactDialog(props: {
   const [confirming, setConfirming] = useState(false);
   const smart = useFeature("followups.advanced");
   const suggestion = suggestFollowUp(c, today);
+  const act = nextAction(c, today);
+  const sc = contactScore(c, today);
   const auto = autoPriority(c);
   const twins = duplicatesOf(c, props.all);
   useEffect(() => {
@@ -442,6 +576,10 @@ function ContactDialog(props: {
         <button type="button" className="icb" style={{ marginLeft: "auto" }} aria-label="Schließen" onClick={() => ref.current?.close()}>✕</button>
       </div>
       <div className="fgrid">
+        <div className="wide cd-why">
+          {act && <p><b>Empfohlen: {act.label}</b> <span className="muted">· {act.why}</span></p>}
+          <p className="mini muted">Dringlichkeit {num(Math.round(sc.points))} Punkte: {scoreWhy(sc.parts)}</p>
+        </div>
         <div className="wide">
           <TextField label="Name" value={c.name} required maxLength={120} onCommit={field("name")} />
         </div>

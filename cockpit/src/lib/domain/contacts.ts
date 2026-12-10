@@ -10,7 +10,8 @@ import {
   isStatus, PRIORITIES, POTENTIALS, PROXIMITY, stageOf, statusName,
   type PotentialId, type PriorityId, type StatusId,
 } from "./catalog";
-import { addDays, daysBetween, fmtShort, isDateStr, type DateStr } from "./dates";
+import { addDays, fmtShort, isDateStr, type DateStr } from "./dates";
+import { contactScore, PIPE, type PipeId } from "./npl";
 
 export interface ContactEvent {
   date: DateStr;
@@ -320,28 +321,9 @@ export function contactsCsvRows(all: readonly Contact[]): string[][] {
  * „Kein Interesse“ und Gewonnene fallen immer raus.
  */
 export function todayList(all: readonly Contact[], today: DateStr, limit = 12): Contact[] {
-  const score = (c: Contact): number => {
-    let sc = 0;
-    if (c.priority === "hoch") sc += 40;
-    else if (c.priority === "mittel") sc += 20;
-    if (c.followUp) {
-      if (c.followUp < today) sc += 50;
-      else if (c.followUp === today) sc += 35;
-    }
-    const st = stageOf(c.status);
-    if (st >= 2 && st < 5) sc += 25;
-    if (c.status === "followup") sc += 20;
-    if (c.status === "neu" || c.status === "offen") sc += 10;
-    if (c.lastContact) {
-      const days = daysBetween(c.lastContact, today);
-      if (days >= 14) sc += Math.min(25, days / 2);
-    } else sc += 12;
-    if (c.topPartner || c.topClient) sc += 15;
-    return sc;
-  };
   return liveContacts(all)
     .filter((c) => c.status !== "gewonnen")
-    .map((c) => ({ c, sc: score(c) }))
+    .map((c) => ({ c, sc: contactScore(c, today).points }))
     .sort((a, b) => b.sc - a.sc)
     .slice(0, limit)
     .map((o) => o.c);
@@ -357,9 +339,11 @@ export interface ContactFilter {
   priority: PriorityId | "";
   status: StatusId | "";
   only: QuickFilter;
+  /** Stufe der Pipeline (mehrere Status), z. B. „Im Gespräch“ */
+  stage: PipeId | "";
 }
 
-export const NO_FILTER: ContactFilter = { q: "", potential: "", priority: "", status: "", only: "" };
+export const NO_FILTER: ContactFilter = { q: "", potential: "", priority: "", status: "", only: "", stage: "" };
 
 export const QUICK_FILTERS: { id: QuickFilter; name: string }[] = [
   { id: "", name: "Alle anzeigen" },
@@ -372,7 +356,7 @@ export const QUICK_FILTERS: { id: QuickFilter; name: string }[] = [
 ];
 
 export const isFiltered = (f: ContactFilter): boolean =>
-  Boolean(f.q.trim() || f.potential || f.priority || f.status || f.only);
+  Boolean(f.q.trim() || f.potential || f.priority || f.status || f.only || f.stage);
 
 const PRIO_ORDER: Record<PriorityId, number> = { hoch: 0, mittel: 1, niedrig: 2 };
 
@@ -389,6 +373,7 @@ export function filterContacts(all: readonly Contact[], f: ContactFilter, today:
       if (f.potential && c.potential !== f.potential) return false;
       if (f.priority && c.priority !== f.priority) return false;
       if (f.status && c.status !== f.status) return false;
+      if (f.stage && (c.stop || !PIPE.find((p) => p.id === f.stage)?.statuses.includes(c.status))) return false;
       switch (f.only) {
         case "fu":
           return Boolean(c.followUp) && c.followUp <= today && c.status !== "nein" && !c.stop;

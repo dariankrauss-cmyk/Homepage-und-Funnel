@@ -37,6 +37,7 @@ import { DashboardCustomizer } from "../settings/sections";
 import { Onboarding } from "../Onboarding";
 import { LOCK_ICON, PlanHint, useFeature, useInsightAccess } from "../plan/Gate";
 import { ChainView, InsightList, Lagebild, type NextStep } from "../dashboard/Smart";
+import { ExpertHint } from "../ExpertHint";
 import { ForecastRows } from "../goals/Forecast";
 import { Skeleton } from "../Skeleton";
 
@@ -90,6 +91,7 @@ function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
           </div>
         ))}
       </div>
+      <ExpertHint what="Rechenwege und Detailkacheln wie Scores, Rekorde, Soll-Ist und Tagesbriefing" />
       {locked.length > 0 && access && (
         <p className="upsell-line">
           {LOCK_ICON} {locked.map((id) => TILES[id].name).join(", ")}
