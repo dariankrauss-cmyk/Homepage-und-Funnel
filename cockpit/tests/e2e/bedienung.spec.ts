@@ -101,6 +101,10 @@ test("PLUS: Kacheln verschieben und ausblenden, Kennzahlen abwählen; nach Downg
   await dlg.getByRole("checkbox", { name: "Woche", exact: true }).uncheck();
   // PREMIUM-Kacheln sind sichtbar markiert und nicht wählbar; Detailkacheln tragen „Experte“.
   await expect(dlg.getByRole("checkbox", { name: /^Zielprognose/ })).toBeDisabled();
+  // Das Schild „Experte“ ist ein kleines Etikett, kein gestreckter Balken.
+  const tag = dlg.getByText("Experte", { exact: true }).first();
+  await expect(tag).toBeVisible();
+  expect((await tag.boundingBox())!.width).toBeLessThan(100);
   await dlg.getByRole("button", { name: "Schließen" }).click();
 
   const check = async () => {

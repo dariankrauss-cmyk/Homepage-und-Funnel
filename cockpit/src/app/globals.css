@@ -76,6 +76,8 @@ body {
 }
 h1, h2, h3, h4 { font-family: var(--disp); margin: 0; letter-spacing: -.018em; text-wrap: balance }
 button, input, select, textarea { font: inherit; color: inherit }
+/* Häkchen, Optionsfelder und Schieberegler in der Zweitfarbe statt im Browser-Blau (3:1 auf allen Flächen geprüft). */
+:root { accent-color: var(--teal) }
 button { -webkit-tap-highlight-color: transparent }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 6px }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
@@ -666,7 +668,7 @@ ul.onb-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var
 .tile-row { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; min-height: 44px }
 .tile-row input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto }
 .tile-row span { flex: 1; min-width: 0; display: flex; flex-direction: column }
-.tile-row .plan-badge { flex: 0 0 auto; flex-direction: row; align-self: center }
+.tile-row .plan-badge, .tile-row .pill { flex: 0 0 auto; flex-direction: row; align-self: center }
 .tile-row b { font-size: calc(13.4px * var(--fs)); font-weight: 600 }
 .tile-row small { color: var(--muted); font-size: calc(11.8px * var(--fs)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .kpi-toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 8px }
