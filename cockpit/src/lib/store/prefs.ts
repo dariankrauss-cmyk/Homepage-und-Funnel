@@ -2,12 +2,14 @@
 
 /**
  * Einstellungen, die keine Messwerte sind: Dashboard-Anordnung, Vorlage,
- * Einrichtung, Erfolge, Tastatur, Annahmen im Zielrechner. Liegen auf dem Gerät und in der Sicherung.
+ * Einrichtung, Erfolge, Tastatur, Annahmen im Zielrechner, ausgeblendete
+ * Bereiche. Liegen auf dem Gerät und in der Sicherung.
  */
 import { normalizeTiles, KPI_IDS, type KpiId, type TileState } from "../dashboard/tiles";
 import { normalizeOverrides, type SimOverrides } from "../domain/intelligence";
 import { normalizeColumns, type NplColumn } from "../domain/npl";
 import { normalizeWidgets, suggestedWidgets, type WidgetState } from "../domain/profile";
+import { normalizeHidden, withHidden, withShown, type SectionKey } from "../domain/sections";
 import type { TemplateId } from "../domain/templates";
 import { createSetting } from "./setting";
 
@@ -35,6 +37,8 @@ export interface Prefs {
    * ausgeblendet. null: noch nicht angepasst, es gilt der Vorschlag zur Tätigkeit.
    */
   profileWidgets: WidgetState[] | null;
+  /** Ausgeblendete Bereiche der Seiten Analyse und Ziele (lib/domain/sections.ts) */
+  hiddenSections: SectionKey[];
 }
 
 export type View = "compact" | "expert";
@@ -55,6 +59,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     view: o.view === "expert" ? "expert" : "compact",
     nplColumns: normalizeColumns(o.nplColumns),
     profileWidgets: normalizeWidgets(o.profileWidgets),
+    hiddenSections: normalizeHidden(o.hiddenSections),
   };
 }
 
@@ -81,4 +86,14 @@ export const profileWidgetsOf = (p: Prefs): WidgetState[] => p.profileWidgets ??
 /** Ändert die Bereiche des Profils; ab der ersten Änderung gilt die eigene Anordnung. */
 export function setProfileWidgets(fn: (list: WidgetState[]) => WidgetState[]) {
   prefs.set((p) => ({ ...p, profileWidgets: fn(profileWidgetsOf(p)) }));
+}
+
+/** Einen Bereich auf Analyse oder Ziele aus- oder einblenden. */
+export function setSectionHidden(key: SectionKey, hidden: boolean) {
+  prefs.set((p) => ({ ...p, hiddenSections: withHidden(p.hiddenSections, key, hidden) }));
+}
+
+/** Alle Bereiche einer Seite wieder einblenden. */
+export function showSections(keys: readonly SectionKey[]) {
+  prefs.set((p) => ({ ...p, hiddenSections: withShown(p.hiddenSections, keys) }));
 }

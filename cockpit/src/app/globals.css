@@ -1330,7 +1330,9 @@ td.qa { white-space: nowrap; text-align: right; padding-top: 3px; padding-bottom
 .pf-w .ch .sub { flex: 0 0 auto; white-space: nowrap }
 .pf-w-act { display: flex; gap: 4px; align-items: center; margin-left: auto; flex: 0 0 auto }
 .pf-w.editing { border-color: var(--teal) }
-.pf-hide { color: var(--muted) }
+.pf-hide, .sec-hide { color: var(--muted) }
+/* Ausblenden löscht nichts: neutral statt rot wie bei Löschknöpfen. */
+.pf-hide:hover, .sec-hide:hover { color: var(--ink) }
 dl.pf-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0 }
 dl.pf-dl > div.wide { grid-column: 1 / -1 }
 dl.pf-dl dt { font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700 }
@@ -1342,10 +1344,10 @@ ul.pf-permits { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; marg
 .pf-permit-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; text-transform: none; letter-spacing: 0 }
 .pf-permit-pick .chip { box-shadow: none; font-weight: 600 }
 .pf-permit-pick .chip[aria-pressed=true] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal-ink) }
-.pf-note { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; padding: 8px 12px; border-radius: var(--rs); background: var(--sf2); border: 1px solid var(--line); font-size: calc(13px * var(--fs)) }
-.pf-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
-.pf-add-l { font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700; margin-right: 4px }
-.pf-add .chip { box-shadow: none }
+.pf-note, .sec-note { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; padding: 8px 12px; border-radius: var(--rs); background: var(--sf2); border: 1px solid var(--line); font-size: calc(13px * var(--fs)) }
+.pf-add, .sec-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.pf-add-l, .sec-add-l { font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 700; margin-right: 4px }
+.pf-add .chip, .sec-add .chip { box-shadow: none }
 .pf-add-n { color: var(--muted); font-weight: 500 }
 @media (pointer: coarse) {
   dl.pf-dl dd a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; max-width: 100% }
@@ -1360,13 +1362,24 @@ ul.pf-permits { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; marg
   .pf-form, dl.pf-dl { grid-template-columns: minmax(0, 1fr) }
 }
 
+/* ---------- Bereiche ausblenden (Analyse, Ziele) ---------- */
+/* Das Augen-Symbol sitzt oben rechts in der Kopfzeile, egal wie diese umbricht. */
+.ch:has(> .sec-hide) { position: relative; padding-right: 52px }
+.ch > .sec-hide { position: absolute; right: 8px; top: 50%; transform: translateY(-50%) }
+.sec-note { margin-top: calc(14px * var(--d)) }
+.qgrid > .sec-note, .ana-pair > .sec-note { margin: 0; align-self: start }
+/* Leere Gruppen nehmen keinen Platz ein; bleibt im Paar eine Karte, nimmt sie die ganze Breite. */
+.qgrid:empty, .ana-pair:empty, .ana-group:empty { display: none }
+.ana-pair > :only-child { grid-column: 1 / -1 }
+.ana-group > :first-child { margin-top: 0 }
+
 /* ---------- Druck (Berichte als PDF) ---------- */
 @media print {
   @page { margin: 14mm }
   :root { color-scheme: light }
   body { background: #fff !important; color: #111 !important; font-size: 11pt }
   .app { display: block; background: none }
-  .rail, .bar, .banners, .skip, .no-print, .brief-full, dialog { display: none !important }
+  .rail, .bar, .banners, .skip, .no-print, .brief-full, dialog, .sec-hide, .sec-add, .sec-note { display: none !important }
   .page { padding: 0; max-width: none }
   .page-in { animation: none }
   .report { border: 0; box-shadow: none; padding: 0; border-radius: 0 }

@@ -19,6 +19,8 @@ import { GoalSimulator, SimulatorDemo } from "../goals/GoalSimulator";
 import { Locked } from "../plan/Gate";
 import { Skeleton } from "../Skeleton";
 import { ExpertHint } from "../ExpertHint";
+import { HiddenSections, HideButton, Section, SectionsProvider } from "../Sections";
+import { prefs, setSectionHidden } from "@/lib/store/prefs";
 
 const GOAL_FIELDS: { key: keyof Goal; label: string; step: number }[] = [
   { key: "appointments", label: "Termine", step: 1 },
@@ -62,12 +64,19 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
   const forecast = forecastMonth(L, goals, today);
 
   // Kommt jemand über /cockpit/ziele#zielrechner (etwa aus dem Schnellzugriff), steht der Rechner oben.
+  // Wer ihn so ausdrücklich öffnet, bekommt ihn auch, wenn er ausgeblendet war.
   useEffect(() => {
-    if (window.location.hash === "#zielrechner") scrollToSection("zielrechner");
+    if (window.location.hash !== "#zielrechner") return;
+    if (!prefs.get().hiddenSections.includes("ziele.zielrechner")) {
+      scrollToSection("zielrechner");
+      return;
+    }
+    setSectionHidden("ziele.zielrechner", false);
+    requestAnimationFrame(() => scrollToSection("zielrechner"));
   }, []);
 
   return (
-    <>
+    <SectionsProvider>
       <Card title="Zielvorgaben" sub={`Monat ${MONTHS[m]} ${y} und Jahr ${y}`}>
         <div className="cb">
           <GoalEditor month={goals[mk]} year={goals[yk]}>
@@ -79,53 +88,65 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
         </div>
       </Card>
 
-      <Card title="Fortschritt" sub="Was du erreicht hast, gegen deine Ziele" className="mt">
-        <div className="cb">
-          <div className="grid g3 gprog">
-            <ProgressBox title="Diese Woche" L={L} dates={wk} today={today} className="x-detail" />
-            <ProgressBox title={`${MONTHS[m]} ${y}`} L={L} dates={mDates} today={today} goal={goals[mk]} />
-            <ProgressBox title={`Jahr ${y}`} L={L} dates={yDates} today={today} goal={goals[yk]} />
+      <Section id="ziele.fortschritt">
+        <Card title="Fortschritt" sub="Was du erreicht hast, gegen deine Ziele" className="mt" extra={<HideButton id="ziele.fortschritt" />}>
+          <div className="cb">
+            <div className="grid g3 gprog">
+              <ProgressBox title="Diese Woche" L={L} dates={wk} today={today} className="x-detail" />
+              <ProgressBox title={`${MONTHS[m]} ${y}`} L={L} dates={mDates} today={today} goal={goals[mk]} />
+              <ProgressBox title={`Jahr ${y}`} L={L} dates={yDates} today={today} goal={goals[yk]} />
+            </div>
+            <p className="mini muted x-detail" style={{ margin: "4px 0 0" }}>Für die Woche gibt es kein eigenes Ziel; sie zeigt, was bisher zusammenkam.</p>
           </div>
-          <p className="mini muted x-detail" style={{ margin: "4px 0 0" }}>Für die Woche gibt es kein eigenes Ziel; sie zeigt, was bisher zusammenkam.</p>
-        </div>
-      </Card>
+        </Card>
+      </Section>
 
-      <Card title="Prognose" sub={`${MONTHS[m]} ${y} beim jetzigen Tempo`} className="mt">
-        <Locked feature="forecasting" title="Prognose" preview={<ForecastDemo />}>
-          {forecast.length ? (
-            <ForecastRows f={forecast} detailed />
-          ) : (
-            <Empty title="Noch keine Monatsziele">Trag oben ein, was du diesen Monat erreichen willst. Dann steht hier, ob du auf Kurs bist und wann du dein Ziel voraussichtlich erreichst.</Empty>
-          )}
-        </Locked>
-      </Card>
+      <Section id="ziele.prognose">
+        <Card title="Prognose" sub={`${MONTHS[m]} ${y} beim jetzigen Tempo`} className="mt" extra={<HideButton id="ziele.prognose" />}>
+          <Locked feature="forecasting" title="Prognose" preview={<ForecastDemo />}>
+            {forecast.length ? (
+              <ForecastRows f={forecast} detailed />
+            ) : (
+              <Empty title="Noch keine Monatsziele">Trag oben ein, was du diesen Monat erreichen willst. Dann steht hier, ob du auf Kurs bist und wann du dein Ziel voraussichtlich erreichst.</Empty>
+            )}
+          </Locked>
+        </Card>
+      </Section>
 
-      <Card id="zielrechner" title="Zielrechner" sub="Dein Umsatzziel rückwärts gerechnet: Was muss pro Arbeitstag passieren?" className="mt">
-        <Locked feature="goal.simulator" title="Zielrechner" preview={<SimulatorDemo />}>
-          <GoalSimulator s={s} today={today} />
-        </Locked>
-      </Card>
+      <Section id="ziele.zielrechner">
+        <Card
+          id="zielrechner" title="Zielrechner" sub="Dein Umsatzziel rückwärts gerechnet: Was muss pro Arbeitstag passieren?" className="mt"
+          extra={<HideButton id="ziele.zielrechner" />}
+        >
+          <Locked feature="goal.simulator" title="Zielrechner" preview={<SimulatorDemo />}>
+            <GoalSimulator s={s} today={today} />
+          </Locked>
+        </Card>
+      </Section>
 
-      <Card title="Reflexion" sub="Wochen- und Monatsrückblick" className="mt">
-        <div className="cb">
-          <div className="grid g2">
-            <ReflectionBox
-              key={wKey} rkey={wKey} title={`Woche KW ${pad(isoWeek(now).w)}`} perf={perfOver(L, wk, today)?.pct}
-              text={reflections[wKey] ?? ""} placeholder="Was hat diese Woche funktioniert? Was änderst du nächste Woche konkret?"
-            />
-            <ReflectionBox
-              key={mKey} rkey={mKey} title={`${MONTHS[m]} ${y}`} perf={perfOver(L, mDates, today)?.pct}
-              text={reflections[mKey] ?? ""} placeholder="Was war der wichtigste Fortschritt in diesem Monat? Woran arbeitest du im nächsten?"
-            />
+      <Section id="ziele.reflexion">
+        <Card title="Reflexion" sub="Wochen- und Monatsrückblick" className="mt" extra={<HideButton id="ziele.reflexion" />}>
+          <div className="cb">
+            <div className="grid g2">
+              <ReflectionBox
+                key={wKey} rkey={wKey} title={`Woche KW ${pad(isoWeek(now).w)}`} perf={perfOver(L, wk, today)?.pct}
+                text={reflections[wKey] ?? ""} placeholder="Was hat diese Woche funktioniert? Was änderst du nächste Woche konkret?"
+              />
+              <ReflectionBox
+                key={mKey} rkey={mKey} title={`${MONTHS[m]} ${y}`} perf={perfOver(L, mDates, today)?.pct}
+                text={reflections[mKey] ?? ""} placeholder="Was war der wichtigste Fortschritt in diesem Monat? Woran arbeitest du im nächsten?"
+              />
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      </Section>
 
-      <DayNotes L={L} today={today} openDay={openDay} />
-      <PastReflections reflections={reflections} skip={[wKey, mKey]} />
-      <MonthTable L={L} today={today} year={y} month={m} yDates={yDates} />
+      <Section id="ziele.notizen"><DayNotes L={L} today={today} openDay={openDay} /></Section>
+      <Section id="ziele.rueckblicke"><PastReflections reflections={reflections} skip={[wKey, mKey]} /></Section>
+      <Section id="ziele.monate"><MonthTable L={L} today={today} year={y} month={m} yDates={yDates} /></Section>
+      <HiddenSections page="ziele" />
       <ExpertHint what="die Rechenwege von Prognose und Zielrechner, die Herkunft jeder Annahme und die Monatstabelle" />
-    </>
+    </SectionsProvider>
   );
 }
 
@@ -212,7 +233,7 @@ function DayNotes({ L, today, openDay }: { L: Ledger; today: DateStr; openDay: (
     .filter(([d, r]) => d >= from && d <= today && r.note?.trim())
     .sort(([a], [b]) => (a < b ? 1 : -1));
   return (
-    <Card title="Tagesnotizen" sub={`Letzte ${NOTE_DAYS} Tage, neueste zuerst`} className="mt">
+    <Card title="Tagesnotizen" sub={`Letzte ${NOTE_DAYS} Tage, neueste zuerst`} className="mt" extra={<HideButton id="ziele.notizen" />}>
       {!notes.length ? (
         <Empty title="Keine Notizen in den letzten 30 Tagen">Notizen schreibst du in der Tagesplanung, unter jedem Tag.</Empty>
       ) : (
@@ -244,7 +265,7 @@ function PastReflections({ reflections, skip }: { reflections: Record<string, st
   if (!past.length) return null;
   const shown = all ? past : past.slice(0, PAST_LIMIT);
   return (
-    <Card title="Frühere Rückblicke" sub={`${num(past.length)} gespeichert`} className="mt">
+    <Card title="Frühere Rückblicke" sub={`${num(past.length)} gespeichert`} className="mt" extra={<HideButton id="ziele.rueckblicke" />}>
       <div className="cb">
         {shown.map((x) => (
           <details key={x.key} className="past">
@@ -281,7 +302,10 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
   const yp = perfOver(L, props.yDates, today);
   const color = (p: number) => (p >= 0.8 ? "var(--good)" : p >= 0.5 ? "var(--ink)" : "var(--crit)");
   return (
-    <Card title={`Monate ${year}`} sub="Monate vor deinem ersten Eintrag und in der Zukunft stehen leer" className="mt x-detail">
+    <Card
+      title={`Monate ${year}`} sub="Monate vor deinem ersten Eintrag und in der Zukunft stehen leer" className="mt x-detail"
+      extra={<HideButton id="ziele.monate" />}
+    >
       <div className="scroll">
         <table>
           <thead>

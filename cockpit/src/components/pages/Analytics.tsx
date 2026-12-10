@@ -22,6 +22,8 @@ import { selectDay } from "@/lib/store/selected-day";
 import { BarChart, LineChart, MonthCalendar, TargetBars, YearHeatmap } from "../charts";
 import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
 import { Locked, useFeature } from "../plan/Gate";
+import { HiddenSections, HideButton, Section, SectionsProvider } from "../Sections";
+import type { SectionKey } from "@/lib/domain/sections";
 import { ChainView } from "../dashboard/Smart";
 import { ExpertHint } from "../ExpertHint";
 import { SpanPicker, useSpan } from "../SpanPicker";
@@ -43,6 +45,10 @@ export default function Analytics() {
   return <AnalyticsView s={s} today={today} openDay={openDay} />;
 }
 
+/** Bereiche in den Tarif-Gruppen unten auf der Seite (siehe die beiden Locked). */
+const ADVANCED_SECTIONS: SectionKey[] = ["analyse.umsatz", "analyse.drill", "analyse.kanaele", "analyse.trichter"];
+const PREMIUM_SECTIONS: SectionKey[] = ["analyse.konversion", "analyse.kanalerfolg", "analyse.jahr"];
+
 function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
   const sp = useSpan(today);
   const { dates, cmp, vs } = sp;
@@ -56,31 +62,38 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   const outPrev = sumOutcome(L.days, cmp.prev);
   const perf = perfOver(L, dates, today);
   const deep = useFeature("insights.advanced") === true;
+  const advanced = useFeature("analytics.advanced") === true;
   const premium = useFeature("analytics.premium") === true;
   const kpi = (n: number, cur: number, prev: number, f: (v: number) => string = num) => ({
     value: f(n), sub: vs.short, trend: <Trend cur={cur} prev={prev} />,
   });
 
   return (
-    <>
+    // Mit Premium stehen Kanalvergleich und Trichter nur in der Expertenansicht (Kanal-Erfolg und Konversion zeigen es genauer).
+    <SectionsProvider
+      expertOnly={premium ? ["analyse.kanaele", "analyse.trichter"] : []}
+      locked={[...(advanced ? [] : ADVANCED_SECTIONS), ...(premium ? [] : PREMIUM_SECTIONS)]}
+    >
       <SpanPicker today={today} />
-      <Card
-        title="Leistungskette" sub={`${sp.label} · Trends ${vs.short}`} className="mb"
-        extra={<span className="tiny muted">Vertriebspartner: <b>{num(q.outcome.partners)}</b></span>}
-      >
-        <div className="cb">
-          <ChainView
-            c={chain(L, contacts, dates, today)} deep={deep}
-            trends={{
-              attempts: [actCur.total, actPrev.total],
-              responses: [responsesIn(contacts, cmp.cur), responsesIn(contacts, cmp.prev)],
-              appointments: [outCur.appointments, outPrev.appointments],
-              clients: [outCur.clients, outPrev.clients],
-              revenue: [outCur.revenue, outPrev.revenue],
-            }}
-          />
-        </div>
-      </Card>
+      <Section id="analyse.kette">
+        <Card
+          title="Leistungskette" sub={`${sp.label} · Trends ${vs.short}`} className="mb"
+          extra={<><span className="tiny muted">Vertriebspartner: <b>{num(q.outcome.partners)}</b></span><HideButton id="analyse.kette" /></>}
+        >
+          <div className="cb">
+            <ChainView
+              c={chain(L, contacts, dates, today)} deep={deep}
+              trends={{
+                attempts: [actCur.total, actPrev.total],
+                responses: [responsesIn(contacts, cmp.cur), responsesIn(contacts, cmp.prev)],
+                appointments: [outCur.appointments, outPrev.appointments],
+                clients: [outCur.clients, outPrev.clients],
+                revenue: [outCur.revenue, outPrev.revenue],
+              }}
+            />
+          </div>
+        </Card>
+      </Section>
       <p className="tiny muted x-detail" style={{ margin: "0 0 12px" }}>
         Aktivität ist nicht Ergebnis. Die obere Reihe zählt, was du getan hast, die Quoten darunter, was dabei
         herauskam. Jede Quote nennt Zähler und Nenner und unter „So wird gerechnet“ ihre Rechnung.
@@ -96,32 +109,32 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
 
       <div className="qgrid mt">
         <QuotaCard
-          title="Terminierungsquote" quota={q.terminierung} scope="Zeitraum" bar
+          hide="analyse.termin" title="Terminierungsquote" quota={q.terminierung} scope="Zeitraum" bar
           basis={(a, b) => `${count(a, "Termin", "Termine")} aus ${count(b, "Kontaktversuch", "Kontaktversuchen")}`}
         />
         <QuotaCard
-          title="Rückmeldequote" quota={q.rueckmeldung} scope="Gesamtbestand" bar
+          hide="analyse.rueckmeldung" title="Rückmeldequote" quota={q.rueckmeldung} scope="Gesamtbestand" bar
           basis={(a, b) => `${num(a)} von ${num(b)} Kontaktierten im Gespräch`}
         />
         <QuotaCard
-          title="Abschlussquote" quota={q.abschluss} scope="Gesamtbestand" bar
+          hide="analyse.abschluss" title="Abschlussquote" quota={q.abschluss} scope="Gesamtbestand" bar
           basis={(a, b) => `${num(a)} von ${count(b, "Kontakt", "Kontakten")} mit Termin gewonnen`}
         />
         <QuotaCard
-          title="Kontakte je Mandant" quota={q.proMandant} scope="Gesamtbestand" format={num1}
+          hide="analyse.mandant" title="Kontakte je Mandant" quota={q.proMandant} scope="Gesamtbestand" format={num1}
           basis={(a, b) => `${count(a, "Kontaktierter", "Kontaktierte")} auf ${count(b, "Mandant", "Mandanten")}`}
         />
         <QuotaCard
-          title="Kontakte je Vertriebspartner" quota={q.proVp} scope="Gesamtbestand" format={num1}
+          hide="analyse.partner" title="Kontakte je Vertriebspartner" quota={q.proVp} scope="Gesamtbestand" format={num1}
           basis={(a, b) => `${count(a, "Kontaktierter", "Kontaktierte")} auf ${count(b, "Vertriebspartner", "Vertriebspartner")}`}
         />
         <QuotaCard
-          title="Erstkontakt bis Abschluss" quota={q.dauer} scope="Gesamtbestand"
+          hide="analyse.dauer" title="Erstkontakt bis Abschluss" quota={q.dauer} scope="Gesamtbestand"
           format={(v) => count(Math.round(v), "Tag", "Tage")}
           basis={(a) => `Durchschnitt aus ${count(a, "Abschluss", "Abschlüssen")}`}
         />
         <QuotaCard
-          title="Zielerreichungsquote" scope="Zeitraum" bar
+          hide="analyse.ziel" title="Zielerreichungsquote" scope="Zeitraum" bar
           quota={{
             v: perf?.pct ?? null, a: perf?.days ?? 0, b: null,
             def: "Durchschnittlicher gewichteter Erfüllungsgrad deiner Tagesziele über alle vergangenen Arbeitstage im Zeitraum. Ruhetage und Tage vor deinem ersten Eintrag zählen nicht mit.",
@@ -130,40 +143,53 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
         />
       </div>
 
-      <TrendCard L={L} sp={sp} today={today} />
+      <Section id="analyse.verlauf"><TrendCard L={L} sp={sp} today={today} /></Section>
 
       <div className="ana-pair mt">
-        <TargetCard L={L} dates={dates} today={today} />
-        <ProfileCard axes={profile(L, cmp.cur, cmp.prev, today, goals)} vs={vs} />
+        <Section id="analyse.sollist"><TargetCard L={L} dates={dates} today={today} /></Section>
+        <Section id="analyse.profil"><ProfileCard axes={profile(L, cmp.cur, cmp.prev, today, goals)} vs={vs} /></Section>
       </div>
 
       {/* PLUS: ein gemeinsamer, ruhiger Hinweis statt einzelner gesperrter Karten. */}
-      <div className="mt">
+      <div className="mt ana-group">
         <Locked feature="analytics.advanced" title="Erweiterte Analyse" preview={<FunnelDemo />}>
-          <RevenueCard L={L} goals={goals} today={today} from={sp.from} />
+          <Section id="analyse.umsatz"><RevenueCard L={L} goals={goals} today={today} from={sp.from} /></Section>
 
-          <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card mt x-detail">
-            <DrillDown L={L} dates={dates} today={today} openDay={openDay} />
-          </Card>
+          <Section id="analyse.drill">
+            <Card title="Drill-down" sub="Vom Zeitraum bis zum einzelnen Tag" className="drill-card mt x-detail" extra={<HideButton id="analyse.drill" />}>
+              <DrillDown L={L} dates={dates} today={today} openDay={openDay} />
+            </Card>
+          </Section>
 
           {/* Mit Premium zeigen Kanal-Erfolg und Konversion dasselbe genauer; diese beiden dann nur in der Expertenansicht. */}
-          <Card title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum" className={`mt${premium ? " x-detail" : ""}`}>
-            <ChannelTable channels={q.kanal} />
-          </Card>
+          <Section id="analyse.kanaele">
+            <Card
+              title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum"
+              className={`mt${premium ? " x-detail" : ""}`} extra={<HideButton id="analyse.kanaele" />}
+            >
+              <ChannelTable channels={q.kanal} />
+            </Card>
+          </Section>
 
-          <Card title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor." className={`mt${premium ? " x-detail" : ""}`}>
-            <div className="cb"><Funnel steps={funnel(contacts)} /></div>
-          </Card>
+          <Section id="analyse.trichter">
+            <Card
+              title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor."
+              className={`mt${premium ? " x-detail" : ""}`} extra={<HideButton id="analyse.trichter" />}
+            >
+              <div className="cb"><Funnel steps={funnel(contacts)} /></div>
+            </Card>
+          </Section>
         </Locked>
       </div>
 
-      <div className="mt">
+      <div className="mt ana-group">
         <Locked feature="analytics.premium" title="Premium-Analyse" preview={<ConversionDemo />}>
           <PremiumAnalytics L={L} contacts={contacts} today={today} openDay={openDay} />
         </Locked>
       </div>
+      <HiddenSections page="analyse" />
       <ExpertHint what="alle Kennzahlen einzeln, Rechenwege, Drill-down und die Jahresaktivität" />
-    </>
+    </SectionsProvider>
   );
 }
 
@@ -195,7 +221,7 @@ function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>
     return showPrev && p.prevDate ? `${cur} · ${prevName} (${fmtShort(p.prevDate)}): ${p.prev == null ? "keine Daten" : f(p.prev)}` : cur;
   };
   return (
-    <Card title="Verlauf" sub={`${m.label} je Tag · ${sp.label}`} className="mt" id="verlauf">
+    <Card title="Verlauf" sub={`${m.label} je Tag · ${sp.label}`} className="mt" id="verlauf" extra={<HideButton id="analyse.verlauf" />}>
       <div className="cb">
         <div className="ana-top">
           <div className="seg" role="group" aria-label="Kennzahl im Verlauf">
@@ -243,7 +269,7 @@ function TargetCard({ L, dates, today }: { L: Ledger; dates: DateStr[]; today: D
   const counted = rows.filter((r) => r.target > 0);
   const met = counted.filter((r) => r.actual >= r.target).length;
   return (
-    <Card title="Soll und Ist" sub="Je Aufgabe im Zeitraum bis heute" id="soll-ist">
+    <Card title="Soll und Ist" sub="Je Aufgabe im Zeitraum bis heute" id="soll-ist" extra={<HideButton id="analyse.sollist" />}>
       <div className="cb">
         {counted.length > 0 && (
           <p className="ana-line"><b>{num(met)} von {num(counted.length)}</b> {counted.length === 1 ? "Aufgabe" : "Aufgaben"} im Soll</p>
@@ -264,7 +290,7 @@ function TargetCard({ L, dates, today }: { L: Ledger; dates: DateStr[]; today: D
 /** Kategorien und Output als Netz, mit den Zahlen dazu. */
 function ProfileCard({ axes, vs }: { axes: ProfileAxis[]; vs: { long: string; prev: string } }) {
   return (
-    <Card title="Leistungsprofil" sub={vs.long} id="profil">
+    <Card title="Leistungsprofil" sub={vs.long} id="profil" extra={<HideButton id="analyse.profil" />}>
       <div className="cb">
         <ProfileRadar axes={axes} label="Leistungsprofil im Vergleich" />
         {profileState(axes) === "ok" && (
@@ -320,7 +346,7 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
   // Legende und Monatswerte erst, wenn ein Monat im sichtbaren Verlauf liegt.
   const seen = r.months.some((mo) => mo.revenue != null);
   return (
-    <Card title="Umsatzentwicklung" sub="Letzte 12 Monate, eine Säule je Monat" id="umsatz">
+    <Card title="Umsatzentwicklung" sub="Letzte 12 Monate, eine Säule je Monat" id="umsatz" extra={<HideButton id="analyse.umsatz" />}>
       <div className="cb">
         <div className="ana-stats">
           <Stat
@@ -486,75 +512,84 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
   };
   return (
     <>
-      <Card title="Konversion über alle Stufen" sub="Gesamtbestand der Namensliste: wer wie weit gekommen ist">
-        {!steps[0].value ? (
-          <Empty title="Noch keine Kontakte">Trag Kontakte in der Namensliste ein, dann steht hier, wo sie hängen bleiben.</Empty>
-        ) : (
+      <Section id="analyse.konversion">
+        <Card title="Konversion über alle Stufen" sub="Gesamtbestand der Namensliste: wer wie weit gekommen ist" extra={<HideButton id="analyse.konversion" />}>
+          {!steps[0].value ? (
+            <Empty title="Noch keine Kontakte">Trag Kontakte in der Namensliste ein, dann steht hier, wo sie hängen bleiben.</Empty>
+          ) : (
+            <div className="cb">
+              <ol className="fun conv" aria-label="Konversion über alle Stufen">
+                {steps.map((st, i) => (
+                  <li key={st.label} className={i === bottleneck ? "neck" : undefined}>
+                    <span className="fun-l">{st.label}</span>
+                    <span className="fun-b" aria-hidden="true">
+                      <i style={{ width: `${Math.max(1.5, (st.fromStart ?? 0) * 100)}%`, background: `var(--f${Math.min(5, i + 1)})` }} />
+                    </span>
+                    <span className="fun-v">{num(st.value)}</span>
+                    <small className="fun-s">
+                      {i === 0
+                        ? "Start: alle Kontakte"
+                        : `${pct(st.fromPrev)} von ${steps[i - 1].label} · ${pct(st.fromStart)} vom Start · ${num(st.lost)} nicht weiter`}
+                      {i === bottleneck && <span className="pill w">Engpass</span>}
+                    </small>
+                  </li>
+                ))}
+              </ol>
+              <p className="tiny muted" style={{ margin: "10px 0 0" }}>
+                {bottleneck != null
+                  ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
+                  : `Einen Engpass nennt die Analyse, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
+                <span className="x-detail">Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.</span>
+              </p>
+            </div>
+          )}
+        </Card>
+      </Section>
+
+      <Section id="analyse.kanalerfolg">
+        <Card title="Kanal-Erfolg" sub={`Termine je 100 Kontaktversuche, letzte ${span} Tage`} className="mt" extra={<HideButton id="analyse.kanalerfolg" />}>
+          {!success.some((c) => c.activity > 0) ? (
+            <Empty title="Noch keine Aktivität">Trag Akquise in der Tagesplanung ein, dann siehst du hier, welcher Kanal dir am meisten Termine bringt.</Empty>
+          ) : (
+            <div className="cb">
+              <ul className="drill succ" aria-label="Kanal-Erfolg">
+                {success.filter((c) => c.activity > 0).map((c) => (
+                  <li key={c.id} className="drill-row static">
+                    <span>{c.name}</span>
+                    <span className="drill-bar" aria-hidden="true"><i style={{ width: `${best && c.per100 != null ? (c.per100 / best) * 100 : 0}%` }} /></span>
+                    <b>{c.per100 == null ? "–" : num1(c.per100)}</b>
+                    <small>
+                      {c.per100 == null
+                        ? `${num(c.activity)} Kontaktversuche, zu wenig für eine Quote (ab 10)`
+                        : `${num(c.appointments)} Termine aus ${num(c.activity)} Kontaktversuchen`}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              <p className="tiny muted x-detail" style={{ margin: "10px 0 0" }}>
+                Rechnung: Termine des Kanals ÷ Kontaktversuche des Kanals × 100. Ein Kanal bekommt erst ab 10 Kontaktversuchen eine Quote, damit Zufälle nicht wie Trends aussehen.
+              </p>
+            </div>
+          )}
+        </Card>
+      </Section>
+
+      <Section id="analyse.jahr">
+        <Card
+          title={`Aktivität ${y}`} sub="Kontaktversuche je Tag gegen dein Tagesziel der Kanal-Aufgaben. Auswählen öffnet den Tag." className="mt x-detail"
+          extra={<HideButton id="analyse.jahr" />}
+        >
           <div className="cb">
-            <ol className="fun conv" aria-label="Konversion über alle Stufen">
-              {steps.map((st, i) => (
-                <li key={st.label} className={i === bottleneck ? "neck" : undefined}>
-                  <span className="fun-l">{st.label}</span>
-                  <span className="fun-b" aria-hidden="true">
-                    <i style={{ width: `${Math.max(1.5, (st.fromStart ?? 0) * 100)}%`, background: `var(--f${Math.min(5, i + 1)})` }} />
-                  </span>
-                  <span className="fun-v">{num(st.value)}</span>
-                  <small className="fun-s">
-                    {i === 0
-                      ? "Start: alle Kontakte"
-                      : `${pct(st.fromPrev)} von ${steps[i - 1].label} · ${pct(st.fromStart)} vom Start · ${num(st.lost)} nicht weiter`}
-                    {i === bottleneck && <span className="pill w">Engpass</span>}
-                  </small>
-                </li>
-              ))}
-            </ol>
-            <p className="tiny muted" style={{ margin: "10px 0 0" }}>
-              {bottleneck != null
-                ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
-                : `Einen Engpass nennt die Analyse, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
-              <span className="x-detail">Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.</span>
+            <div className="yhm">
+              <YearHeatmap year={y} today={today} cell={cell} onPick={openDay} label={`Aktivität ${y}`} />
+            </div>
+            <MonthCalendar today={today} cell={cell} onPick={openDay} label="Aktivität" />
+            <p className="tiny muted x-detail" style={{ margin: "8px 0 0" }}>
+              Volle Farbe heißt: Tagesziel deiner Kanal-Aufgaben (Online, Offline, TTV, Calls) erreicht. Ohne Kanal-Aufgaben zeigt eine mittlere Stufe nur, dass etwas eingetragen ist.
             </p>
           </div>
-        )}
-      </Card>
-
-      <Card title="Kanal-Erfolg" sub={`Termine je 100 Kontaktversuche, letzte ${span} Tage`} className="mt">
-        {!success.some((c) => c.activity > 0) ? (
-          <Empty title="Noch keine Aktivität">Trag Akquise in der Tagesplanung ein, dann siehst du hier, welcher Kanal dir am meisten Termine bringt.</Empty>
-        ) : (
-          <div className="cb">
-            <ul className="drill succ" aria-label="Kanal-Erfolg">
-              {success.filter((c) => c.activity > 0).map((c) => (
-                <li key={c.id} className="drill-row static">
-                  <span>{c.name}</span>
-                  <span className="drill-bar" aria-hidden="true"><i style={{ width: `${best && c.per100 != null ? (c.per100 / best) * 100 : 0}%` }} /></span>
-                  <b>{c.per100 == null ? "–" : num1(c.per100)}</b>
-                  <small>
-                    {c.per100 == null
-                      ? `${num(c.activity)} Kontaktversuche, zu wenig für eine Quote (ab 10)`
-                      : `${num(c.appointments)} Termine aus ${num(c.activity)} Kontaktversuchen`}
-                  </small>
-                </li>
-              ))}
-            </ul>
-            <p className="tiny muted x-detail" style={{ margin: "10px 0 0" }}>
-              Rechnung: Termine des Kanals ÷ Kontaktversuche des Kanals × 100. Ein Kanal bekommt erst ab 10 Kontaktversuchen eine Quote, damit Zufälle nicht wie Trends aussehen.
-            </p>
-          </div>
-        )}
-      </Card>
-
-      <Card title={`Aktivität ${y}`} sub="Kontaktversuche je Tag gegen dein Tagesziel der Kanal-Aufgaben. Auswählen öffnet den Tag." className="mt x-detail">
-        <div className="cb">
-          <div className="yhm">
-            <YearHeatmap year={y} today={today} cell={cell} onPick={openDay} label={`Aktivität ${y}`} />
-          </div>
-          <MonthCalendar today={today} cell={cell} onPick={openDay} label="Aktivität" />
-          <p className="tiny muted x-detail" style={{ margin: "8px 0 0" }}>
-            Volle Farbe heißt: Tagesziel deiner Kanal-Aufgaben (Online, Offline, TTV, Calls) erreicht. Ohne Kanal-Aufgaben zeigt eine mittlere Stufe nur, dass etwas eingetragen ist.
-          </p>
-        </div>
-      </Card>
+        </Card>
+      </Section>
     </>
   );
 }
@@ -595,6 +630,8 @@ function ConversionDemo() {
  * und auf Wunsch die Rechnung. Ohne Nenner steht „–“ statt einer Null.
  */
 function QuotaCard(props: {
+  /** Bereich, über den sich die Karte ausblenden lässt */
+  hide: SectionKey;
   title: string;
   quota: Quota;
   scope: "Zeitraum" | "Gesamtbestand";
@@ -605,25 +642,28 @@ function QuotaCard(props: {
   const { quota: o } = props;
   const value = o.v == null ? "–" : (props.format ?? pct)(o.v);
   return (
-    <section className="card qcard" aria-label={props.title}>
-      <div className="ch">
-        <h3>{props.title}</h3>
-        <span className="pill n" style={{ marginLeft: "auto" }}>{props.scope}</span>
-      </div>
-      <div className="cb">
-        <div className="qv">{value}</div>
-        <div className="tiny muted" style={{ marginTop: 5 }}>
-          {o.v == null ? "noch keine Datengrundlage" : props.basis(o.a, o.b ?? 0)}
+    <Section id={props.hide}>
+      <section className="card qcard" aria-label={props.title}>
+        <div className="ch">
+          <h3>{props.title}</h3>
+          <span className="pill n" style={{ marginLeft: "auto" }}>{props.scope}</span>
+          <HideButton id={props.hide} />
         </div>
-        {props.bar && o.v != null && (
-          <div className="bar2" aria-hidden="true"><i className="gold" style={{ width: `${Math.min(100, o.v * 100)}%` }} /></div>
-        )}
-        <details className="x-detail" style={{ marginTop: 9 }}>
-          <summary className="mini">So wird gerechnet</summary>
-          <p className="mini muted" style={{ margin: "5px 0 0" }}>{o.def}</p>
-        </details>
-      </div>
-    </section>
+        <div className="cb">
+          <div className="qv">{value}</div>
+          <div className="tiny muted" style={{ marginTop: 5 }}>
+            {o.v == null ? "noch keine Datengrundlage" : props.basis(o.a, o.b ?? 0)}
+          </div>
+          {props.bar && o.v != null && (
+            <div className="bar2" aria-hidden="true"><i className="gold" style={{ width: `${Math.min(100, o.v * 100)}%` }} /></div>
+          )}
+          <details className="x-detail" style={{ marginTop: 9 }}>
+            <summary className="mini">So wird gerechnet</summary>
+            <p className="mini muted" style={{ margin: "5px 0 0" }}>{o.def}</p>
+          </details>
+        </div>
+      </section>
+    </Section>
   );
 }
 

@@ -7,12 +7,14 @@ import { PALETTES, type PaletteId } from "@/lib/design/themes";
 import { allowedPalettes } from "@/lib/design/access";
 import { useAccess } from "@/lib/plans/client";
 import { useStore } from "@/lib/store/hooks";
-import { toggleView, useExpert } from "@/lib/store/prefs";
+import { setSectionHidden, toggleView, useExpert } from "@/lib/store/prefs";
+import type { SectionKey } from "@/lib/domain/sections";
 import { visibleNav } from "./nav";
 import { SHOW_DEMO_PAGES } from "./plan/TestTools";
 
 type Action =
-  | { go: string }
+  /** reveal: ein Bereich, den das Ziel ausdrücklich zeigen soll, auch wenn er ausgeblendet ist */
+  | { go: string; reveal?: SectionKey }
   | { do: "theme" | "help" | "view" }
   | { palette: PaletteId };
 
@@ -50,13 +52,15 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
   }, []);
 
   const close = () => ref.current?.close();
-  const go = (href: string) => {
+  const go = (href: string, reveal?: SectionKey) => {
     close();
+    // Vor dem Sprung einblenden: Auf derselben Seite fehlte sonst das Sprungziel.
+    if (reveal) setSectionHidden(reveal, false);
     router.push(href);
   };
 
   const run = (a: Action) => {
-    if ("go" in a) return go(a.go);
+    if ("go" in a) return go(a.go, a.reveal);
     close();
     if ("palette" in a) saveLook((c) => ({ ...c, palette: a.palette }));
     else if (a.do === "theme") toggleMode();
@@ -75,7 +79,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
       { id: "dash", group: "Aktionen", label: "Dashboard anpassen", terms: "kacheln anordnen ausblenden", action: { go: "/cockpit/einstellungen#dashboard" } },
       { id: "week", group: "Aktionen", label: "Wochenbericht öffnen", terms: "bericht woche pdf", action: { go: "/cockpit/berichte?r=week" } },
       { id: "month", group: "Aktionen", label: "Monatsbericht öffnen", terms: "bericht monat pdf", action: { go: "/cockpit/berichte?r=month" } },
-      { id: "sim", group: "Aktionen", label: "Zielrechner öffnen", terms: "simulator umsatzziel rechnen", action: { go: "/cockpit/ziele#zielrechner" } },
+      { id: "sim", group: "Aktionen", label: "Zielrechner öffnen", terms: "simulator umsatzziel rechnen", action: { go: "/cockpit/ziele#zielrechner", reveal: "ziele.zielrechner" } },
       { id: "backup", group: "Aktionen", label: "Daten sichern", terms: "backup export sicherung datei", action: { go: "/cockpit/daten" } },
       { id: "help", group: "Aktionen", label: "Tastenkürzel anzeigen", hint: "?", terms: "hilfe tastatur shortcuts", action: { do: "help" } },
     );

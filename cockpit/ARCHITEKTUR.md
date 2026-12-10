@@ -307,6 +307,16 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
 - Welche Profil-Bereiche sichtbar sind und in welcher Reihenfolge, steht in
   den Einstellungen (`prefs.profileWidgets`). Ohne eigene Wahl gilt der
   Vorschlag der Vorlage. Ausblenden löscht nie Angaben.
+- Ausgeblendete Bereiche auf „Analyse“ und „Ziele“ stehen in
+  `prefs.hiddenSections`, als Schlüssel aus dem festen Katalog
+  `src/lib/domain/sections.ts` (etwa `analyse.verlauf`, `ziele.zielrechner`);
+  unbekannte Schlüssel fallen beim Laden weg. Ausblenden ändert nur die
+  Anzeige, gerechnet wird weiter mit allen Daten. Es ist in jedem Tarif frei,
+  auch für gesperrte Vorschauen. Was in einer gesperrten Gruppe ausgeblendet
+  ist, bleibt so gespeichert und steht erst mit dem Tarif wieder in der Liste
+  „Ausgeblendet“; „Alle einblenden“ holt nur zurück, was dort steht. Der
+  Schnellzugriff „Zielrechner öffnen“ und der Link `/cockpit/ziele#zielrechner`
+  blenden den Rechner wieder ein.
 - Beim Geräteabgleich (M3) gehört das Profil wie Kontakte nur verschlüsselt
   auf den Server. Eine Tabelle dafür gibt es noch nicht; `profiles` in der
   Datenbank hält nur den Anzeigenamen des Kontos.

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, DateField, Modal, NoteField, TextField } from "@/components/ui";
 import { Sortable } from "@/components/Sortable";
 import { Skeleton } from "@/components/Skeleton";
+import { EYE_OFF } from "@/components/Sections";
 import {
   fieldsOf, filledIn, fmtDate, fullName, initials, moveWidget, PERMITS, PROFILE_WIDGETS, profileLink, setWidgetHidden, sinceLabel,
   type Profile, type ProfileField, type ProfileWidgetId,
@@ -132,11 +133,7 @@ function WidgetCard(props: { id: ProfileWidgetId; profile: Profile; today: DateS
             {action}
           </button>
           <button type="button" className="icb pf-hide" title="Bereich ausblenden, Angaben bleiben" aria-label={`${def.name} ausblenden`} onClick={props.onHide}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4Z" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              <circle cx="8" cy="8" r="1.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M3 13 13 3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
+            {EYE_OFF}
           </button>
         </div>
       }
