@@ -50,14 +50,19 @@ test("Diagramm-Beschriftungen sind am Handy wie am Rechner gut lesbar", async ({
       "2026-12-05": { counts: { online: 12 } },
     },
   });
-  const charts: Record<string, string[]> = {
-    "/cockpit": ["Performance-Entwicklung", "Soll-Ist-Vergleich", "Leistungsbereiche im Vergleich"],
-    "/cockpit/auswertung": ["Termine im Verlauf", "Soll-Ist-Vergleich", "Leistungsprofil im Vergleich", "Umsatz je Monat"],
+  // Auf dem Dashboard stehen die Diagramme in den Details der Widgets.
+  const charts: Record<string, [string | null, string][]> = {
+    "/cockpit": [["Performance-Entwicklung", "Performance-Entwicklung"], ["Soll-Ist im Zeitraum", "Soll-Ist-Vergleich"], ["Leistungsbereiche", "Leistungsbereiche im Vergleich"]],
+    "/cockpit/auswertung": [[null, "Termine im Verlauf"], [null, "Soll-Ist-Vergleich"], [null, "Leistungsprofil im Vergleich"], [null, "Umsatz je Monat"]],
   };
-  for (const [path, labels] of Object.entries(charts)) {
+  for (const [path, list] of Object.entries(charts)) {
     await page.goto(path);
-    for (const label of labels) {
-      const svg = page.locator(`svg[aria-label="${label}"]`);
+    for (const [widget, label] of list) {
+      if (widget) {
+        if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: `${widget} öffnen` }).click();
+      }
+      const svg = (widget ? page.getByRole("dialog", { name: widget }) : page).locator(`svg[aria-label="${label}"]`);
       await expect(svg).toBeVisible();
       // Schriftgröße auf dem Bildschirm: Angabe im Diagramm mal Maßstab der Fläche.
       const sizes = await svg.locator("text").evaluateAll((ts) =>

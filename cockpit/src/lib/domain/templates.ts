@@ -36,7 +36,8 @@ const MORGEN = t("morgen", "Morgenroutine", { category: "routine", area: "person
 const ABSCHLUSS = t("abschluss", "Tagesabschluss & Reflexion", { category: "routine", area: "personal" });
 const LERNEN = t("lernen", "Weiterbildung", { category: "entwicklung", area: "personal" });
 
-const SALES_TILES: TileId[] = ["lage", "chain", "insights", "followups", "trend", "heatmap", "briefing", "kpis", "scores", "activity", "results", "forecast", "targets"];
+// Reihenfolge je Vorlage so, dass die Standardgrößen volle Zeilen ergeben (lib/dashboard/tiles.ts).
+const SALES_TILES: TileId[] = ["lage", "followups", "trend", "chain", "insights", "heatmap", "misc", "kpis", "briefing", "scores", "activity", "results", "forecast", "targets"];
 
 export const TEMPLATES: Template[] = [
   {
@@ -50,21 +51,21 @@ export const TEMPLATES: Template[] = [
     id: "vertrieb", name: "Vertriebler", desc: "Viele Kontakte, klare Quoten: Calls und Termine im Mittelpunkt.",
     tasks: [...ACQ({ calls: 25, online: 10 }), t("crm", "CRM gepflegt", { category: "routine", area: "personal" }), SPORT, ABSCHLUSS],
     goal: { appointments: 20, clients: 6, partners: 0, revenue: 12000 },
-    tiles: ["lage", "chain", "insights", "followups", "trend", "briefing", "kpis", "activity", "results", "scores", "forecast", "targets"],
+    tiles: ["lage", "followups", "trend", "chain", "insights", "misc", "kpis", "activity", "results", "briefing", "scores", "forecast", "targets"],
     focus: ["Calls", "Termine", "Abschlussquote"],
   },
   {
     id: "unternehmer", name: "Unternehmer", desc: "Wenige, wichtige Hebel: Neukunden, Partner und die eigene Energie.",
     tasks: [...ACQ({ calls: 5, offline: 2 }), t("fokus", "Zwei Stunden Fokusarbeit", { weight: 2 }), t("team", "Team-Abstimmung"), SPORT, LERNEN],
     goal: { appointments: 8, clients: 3, partners: 2, revenue: 20000 },
-    tiles: ["lage", "chain", "insights", "followups", "trend", "briefing", "scores", "kpis", "forecast", "results", "radar"],
+    tiles: ["lage", "followups", "trend", "chain", "insights", "misc", "kpis", "briefing", "scores", "results", "forecast", "radar"],
     focus: ["Umsatz", "Performance-Score", "Partner"],
   },
   {
     id: "selbststaendig", name: "Selbstständige", desc: "Akquise und Umsetzung im Gleichgewicht, mit festen Routinen.",
     tasks: [...ACQ({ online: 5, calls: 3 }), t("kunden", "Kundenarbeit erledigt", { weight: 2 }), t("buchhaltung", "Buchhaltung", { category: "routine", area: "personal" }), SPORT, MORGEN],
     goal: { appointments: 6, clients: 3, partners: 0, revenue: 6000 },
-    tiles: ["lage", "chain", "insights", "trend", "heatmap", "briefing", "kpis", "scores", "today", "activity", "results"],
+    tiles: ["lage", "trend", "heatmap", "chain", "insights", "misc", "briefing", "scores", "kpis", "activity", "results", "today"],
     focus: ["Umsatz", "Disziplin-Index"],
   },
   {
@@ -74,7 +75,7 @@ export const TEMPLATES: Template[] = [
       t("idee", "Ideen gesammelt", { category: "entwicklung", area: "personal" }), t("community", "Community beantwortet"), SPORT,
     ],
     goal: { appointments: 4, clients: 2, partners: 0, revenue: 3000 },
-    tiles: ["lage", "insights", "trend", "heatmap", "briefing", "kpis", "scores", "today", "results"],
+    tiles: ["lage", "trend", "heatmap", "insights", "misc", "briefing", "scores", "kpis", "results", "today"],
     focus: ["Konsistenz-Index", "Kooperationen"],
   },
   {
@@ -86,7 +87,7 @@ export const TEMPLATES: Template[] = [
       t("schlaf", "Vor 23 Uhr im Bett", { category: "gesundheit", area: "personal" }),
     ],
     goal: { appointments: 0, clients: 0, partners: 0, revenue: 0 },
-    tiles: ["lage", "insights", "heatmap", "trend", "kpis", "scores", "today", "radar", "achievements"],
+    tiles: ["lage", "heatmap", "trend", "insights", "misc", "kpis", "scores", "today", "radar", "achievements"],
     focus: ["Personal-Score", "Konsistenz-Index", "Erfolgsserie"],
   },
   {

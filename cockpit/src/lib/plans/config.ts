@@ -20,7 +20,7 @@ export const FEATURES = {
   "data.export": { name: "Datenexport", value: "Alle deine Daten jederzeit als Datei." },
   // PLUS
   "dashboard.advanced": { name: "Erweitertes Dashboard", value: "Scores, Rekorde und Vergleiche zur Vorperiode." },
-  "dashboard.customize": { name: "Dashboard anpassen", value: "Kacheln ein- und ausblenden und frei anordnen." },
+  "dashboard.customize": { name: "Dashboard anpassen", value: "Widgets wählen, anordnen, vergrößern und eigene Felder unter „Sonstiges“ anlegen." },
   "analytics.advanced": { name: "Erweiterte Analyse", value: "Umsatzentwicklung, Drill-down bis zum Tag, Kanalvergleich, Trichter und eigener Zeitraum." },
   "crm.kanban": { name: "Kanban-Ansicht", value: "Kontakte nach Status als Spalten, ideal für die Wochenplanung." },
   "crm.import": { name: "Kontakte importieren", value: "Telefonbuch oder Tabelle übernehmen statt abtippen." },
@@ -83,7 +83,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     id: "free", name: "FREE", rank: 0, inherits: null, sellable: true,
     price: { monthly: 0, yearly: 0 },
     limits: { tasks: 10, contacts: 30, historyDays: 30, themes: 2 },
-    features: ["dashboard.basic", "planner.basic", "crm.basic", "followups.basic", "data.export"],
+    features: ["dashboard.basic", "dashboard.customize", "planner.basic", "crm.basic", "followups.basic", "data.export"],
     tagline: "Für den Einstieg: täglich planen, zählen und nachfassen.",
   },
   plus: {
@@ -91,7 +91,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     price: { monthly: 1490, yearly: 14900 },
     limits: { tasks: 25, contacts: 500, historyDays: 365, themes: 9 },
     features: [
-      "dashboard.advanced", "dashboard.customize", "analytics.advanced", "crm.kanban", "crm.import",
+      "dashboard.advanced", "analytics.advanced", "crm.kanban", "crm.import",
       "followups.advanced", "reports.pdf", "insights.basic", "cloud.sync",
     ],
     tagline: "Für alle, die ihre Akquise messen und steuern.",

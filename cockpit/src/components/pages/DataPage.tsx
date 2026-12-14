@@ -58,7 +58,7 @@ export default function DataPage() {
       }
       setStatus({
         kind: "ok",
-        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen${r.profile ? `, ${num(r.profile)} ${r.profile === 1 ? "Profilangabe" : "Profilangaben"}` : ""}${settings ? " und deine Einstellungen" : ""}.`,
+        text: `Eingelesen: ${num(r.days)} Tage, ${num(r.newContacts)} neue Kontakte, ${num(r.tasks)} Aufgaben mit ihren Fassungen${r.profile ? `, ${num(r.profile)} ${r.profile === 1 ? "Profilangabe" : "Profilangaben"}` : ""}${r.misc ? `, ${num(r.misc)} ${r.misc === 1 ? "Angabe" : "Angaben"} aus „Sonstiges“` : ""}${settings ? " und deine Einstellungen" : ""}.`,
       });
     } catch (e) {
       setStatus({ kind: "bad", text: e instanceof BackupError ? e.message : "Die Sicherung konnte nicht gelesen werden." });

@@ -41,8 +41,11 @@ test("Tage vor dem ersten Eintrag ziehen die Woche nicht herunter", async ({ pag
   for (let i = 0; i < 2; i++) await plus(page, "TTV").click();
   for (let i = 0; i < 3; i++) await plus(page, "Calls").click();
   await page.getByRole("link", { name: "Dashboard" }).click();
-  // Im Lagebild (Kompaktansicht) wie in der Kennzahl-Kachel (Expertenansicht).
-  await expect(page.getByRole("region", { name: "Stand" }).locator(".lc-mini div", { hasText: "Woche" }).locator("dd")).toContainText("100 %");
+  // In den Details des Lagebilds (Kompaktansicht) wie in der Kennzahl-Kachel (Expertenansicht).
+  await page.getByRole("button", { name: "Lagebild öffnen" }).click();
+  const lage = page.getByRole("dialog", { name: "Lagebild" });
+  await expect(lage.getByRole("region", { name: "Stand" }).locator(".lc-mini div", { hasText: "Woche" }).locator("dd")).toContainText("100 %");
+  await page.keyboard.press("Escape");
   await page.getByRole("switch", { name: "Expertenansicht" }).click();
   await expect(page.locator(".kpi", { hasText: "Woche" }).first().locator(".vl")).toHaveText("100 %");
 });
@@ -54,12 +57,17 @@ test("Zeitraum wechseln ändert Zahlen und Beschriftung", async ({ page }) => {
   await page.getByRole("button", { name: "Zeitraum", exact: true }).click();
   await page.getByLabel("Von", { exact: true }).fill("2026-11-01");
   await expect(page.getByText("1. Nov – 6. Dez · Vergleich mit gleich vielen Tagen direkt davor")).toBeVisible();
-  await expect(page.getByText("1. Nov – 6. Dez", { exact: true }).first()).toBeVisible();
+  // Die Details folgen dem Zeitraum.
+  await page.getByRole("button", { name: "Lagebild öffnen" }).click();
+  await expect(page.getByRole("dialog", { name: "Lagebild" }).getByText("1. Nov – 6. Dez", { exact: true }).first()).toBeVisible();
 });
 
 test("Ein Tag in der Übersicht öffnet ihn in der Tagesplanung", async ({ page }) => {
   await page.goto("/cockpit");
-  await page.getByLabel(/^1\. Dezember 2026:/).filter({ visible: true }).click();
+  // Das Widget zeigt die letzten Wochen als Punkte; die Jahresübersicht mit einzelnen Tagen steht in den Details.
+  await expect(page.getByRole("region", { name: "Disziplin", exact: true }).getByRole("img", { name: /^Letzte \d Wochen:/ })).toBeVisible();
+  await page.getByRole("button", { name: "Disziplin öffnen" }).click();
+  await page.getByRole("dialog", { name: "Disziplin" }).getByLabel(/^1\. Dezember 2026:/).filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/cockpit\/tag$/);
   await expect(page.getByLabel("Tag wählen")).toHaveValue("2026-12-01");
 });
@@ -70,8 +78,12 @@ test("Erkenntnisse nennen nur, was aus deinen Eingaben folgt, mit Beleg oder Ver
     days: { "2026-12-01": { counts: { online: 10, calls: 4 }, appointments: { online: 2 } }, "2026-12-02": { counts: { online: 5 } } },
     goals: { "2026-12": { appointments: 20, clients: 0, partners: 0, revenue: 0 } },
   });
-  const card = page.getByRole("region", { name: "Erkenntnisse" });
-  await expect(card).toBeVisible();
+  // Auf dem Dashboard: Anzahl und die wichtigsten Punkte; jede Erkenntnis mit Beleg in den Details.
+  const widget = page.getByRole("region", { name: "Erkenntnisse", exact: true });
+  await expect(widget.locator(".gl-rows li").first()).toBeVisible();
+  await expect(widget).not.toContainText(/NaN|undefined|Infinity/);
+  await page.getByRole("button", { name: "Erkenntnisse öffnen" }).click();
+  const card = page.getByRole("dialog", { name: "Erkenntnisse" });
   await expect(card).not.toContainText(/NaN|undefined|Infinity/);
   // Jede Erkenntnis trägt sichtbar, ob sie belegt oder vermutet ist, nicht nur als Farbe.
   const items = card.locator(".si");
@@ -85,7 +97,13 @@ test("Lagebild: Stand, Kurs, Potenzial und Heute tun auf einen Blick", async ({ 
     days: { "2026-12-01": { counts: { online: 10, calls: 4 }, appointments: { online: 2 } }, "2026-12-02": { counts: { online: 5 } } },
     goals: { "2026-12": { appointments: 20, clients: 0, partners: 0, revenue: 0 } },
   });
-  const lage = page.getByRole("region", { name: "Lagebild" });
+  // Auf einen Blick: Ring für heute und der Kurs je Monatsziel als Balken mit Soll-Marke.
+  const glance = page.getByRole("region", { name: "Lagebild", exact: true });
+  await expect(glance.locator(".gl-rows li", { hasText: "Termine" }).locator(".gl-rv")).toHaveText("2 / 20");
+  await expect(glance).not.toContainText(/NaN|undefined/);
+  // Alles Weitere beim Anklicken.
+  await page.getByRole("button", { name: "Lagebild öffnen" }).click();
+  const lage = page.getByRole("dialog", { name: "Lagebild" });
   await expect(lage.getByRole("heading", { level: 3 })).toHaveText(["Stand", /^Kurs/, /^Potenzial/, "Heute tun"]);
   // Kurs: 2 von 20 Terminen an Tag 6 von 31 ist unter dem anteiligen Soll; der Status steht als Wort da.
   const termine = lage.getByRole("region", { name: /^Kurs/ }).locator(".kr", { hasText: "Termine" });

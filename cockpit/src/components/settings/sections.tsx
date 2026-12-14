@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card, Modal } from "@/components/ui";
 import { Sortable } from "@/components/Sortable";
@@ -15,9 +16,10 @@ import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
+import { requestDashboardEdit } from "@/lib/store/dashboard-edit";
 import { prefs, usePrefs } from "@/lib/store/prefs";
 
-/** Kacheln anordnen, ein- und ausblenden; einzelne Kennzahlen ausblenden. */
+/** Widgets als Liste anordnen, ein- und ausblenden; einzelne Kennzahlen ausblenden. Größe und Anordnung auch direkt auf dem Dashboard. */
 export function DashboardCustomizer() {
   const p = usePrefs();
   const access = useAccess();
@@ -29,10 +31,14 @@ export function DashboardCustomizer() {
     <Locked feature="dashboard.customize" title="Dashboard anpassen">
       <div className="cust">
         <div>
-          <h3 className="set-h">Kacheln</h3>
-          <p className="tiny muted" style={{ marginTop: 0 }}>Am Griff ziehen oder mit den Pfeilen verschieben. Der Haken blendet ein und aus. „Experte“: nur in der Expertenansicht.</p>
+          <h3 className="set-h">Widgets</h3>
+          <p className="tiny muted" style={{ marginTop: 0 }}>
+            Am Griff ziehen oder mit den Pfeilen verschieben. Der Haken blendet ein und aus. „Experte“: nur in der Expertenansicht.
+            {" "}Größe ändern und hinzufügen geht direkt auf dem Dashboard: „Bearbeiten“ oben rechts oder ein Widget lange drücken.
+          </p>
+          <Link className="btn sec sm cust-go" href="/cockpit" onClick={() => requestDashboardEdit()}>Auf dem Dashboard bearbeiten</Link>
           <Sortable
-            label="Reihenfolge der Kacheln"
+            label="Reihenfolge der Widgets"
             items={p.tiles}
             keyOf={(t) => t.id}
             nameOf={(t) => TILES[t.id].name}
@@ -52,7 +58,7 @@ export function DashboardCustomizer() {
                     <b>{def.name}</b>
                     <small className="x-detail">{def.desc}</small>
                   </span>
-                  {def.level === 3 && !need && <span className="pill n" title="Erscheint nur in der Expertenansicht (Taste E)">Experte</span>}
+                  {def.level === 3 && !need && !t.pinned && <span className="pill n" title="Erscheint nur in der Expertenansicht (Taste E)">Experte</span>}
                   {need && <PlanBadge plan={need} lock />}
                 </label>
               );
@@ -83,7 +89,7 @@ export function DashboardCustomizer() {
 
 export function DashboardSettings() {
   return (
-    <Card title="Dashboard" sub="Welche Kacheln du siehst und in welcher Reihenfolge." extra={<PlanTag feature="dashboard.customize" />}>
+    <Card title="Dashboard" sub="Welche Widgets du siehst und in welcher Reihenfolge." extra={<PlanTag feature="dashboard.customize" />}>
       <div className="cb"><DashboardCustomizer /></div>
     </Card>
   );

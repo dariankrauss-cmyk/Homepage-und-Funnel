@@ -21,6 +21,7 @@ import type { DateStr } from "../domain/dates";
 import type { DayRecord } from "../domain/performance";
 import type { ParsedContact } from "../domain/phonebook";
 import { normalizeProfile, withField, withPermits, type ProfileFieldId } from "../domain/profile";
+import { normalizeMisc, withMiscField, withMiscTitle, withoutMiscField, type MiscField } from "../domain/misc";
 import { EMPTY_GOAL, type Goal } from "../domain/quotas";
 import { DEFAULT_TASKS, initialVersions, reviseTasks, targetOf, tasksOnAll, type Task } from "../domain/tasks";
 
@@ -67,7 +68,7 @@ function readStorage(): LocalState | null {
     return {
       schema: 1,
       deviceId: o.deviceId || globalThis.crypto.randomUUID(),
-      data: { ...emptyDataset(), ...o.data, profile: normalizeProfile(o.data.profile) },
+      data: { ...emptyDataset(), ...o.data, profile: normalizeProfile(o.data.profile), misc: normalizeMisc(o.data.misc) },
       stamps: o.stamps ?? {},
       outbox: Array.isArray(o.outbox) ? o.outbox : [],
     };
@@ -303,12 +304,28 @@ export function setProfilePermits(permits: readonly string[]) {
   update(["profile"], (data) => ({ ...data, profile: withPermits(data.profile, permits) }));
 }
 
+/** Eigene Überschrift des Widgets „Sonstiges“. Leer: wieder „Sonstiges“. */
+export function setMiscTitle(title: string) {
+  update(["misc"], (data) => ({ ...data, misc: withMiscTitle(data.misc, title) }));
+}
+
+/** Ein Feld in „Sonstiges“ anlegen oder ändern (gleiche Kennung). */
+export function saveMiscField(field: MiscField, at?: number) {
+  update(["misc"], (data) => ({ ...data, misc: withMiscField(data.misc, field, at) }));
+}
+
+export function removeMiscField(id: string) {
+  update(["misc"], (data) => ({ ...data, misc: withoutMiscField(data.misc, id) }));
+}
+
 export interface ImportSummary {
   days: number;
   newContacts: number;
   tasks: number;
   /** Profilangaben in der Sicherung */
   profile: number;
+  /** Angaben aus „Sonstiges“ in der Sicherung */
+  misc: number;
 }
 
 /** Liest eine Sicherung ein. Wirft BackupError bei fremden Dateien. */
@@ -323,6 +340,7 @@ export function importBackup(raw: unknown): ImportSummary {
     ...Object.keys(incoming.reflections).map((k) => `reflection:${k}`),
     ...next.contacts.filter((c) => !before.has(c.id)).map((c) => `contact:${c.id}`),
     ...(stats.profile ? ["profile"] : []),
+    ...(stats.misc ? ["misc"] : []),
   ];
   update(keys, (data) => {
     before = new Set(data.contacts.map((c) => c.id));
@@ -330,7 +348,7 @@ export function importBackup(raw: unknown): ImportSummary {
     newContacts = merged.newContacts;
     return merged.data;
   });
-  return { days: stats.days, newContacts, tasks: stats.tasks, profile: stats.profile };
+  return { days: stats.days, newContacts, tasks: stats.tasks, profile: stats.profile, misc: stats.misc };
 }
 
 /** Einstellungen, die mit in die Sicherung gehören (Darstellung, Dashboard, Branding). */

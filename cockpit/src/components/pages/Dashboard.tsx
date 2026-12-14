@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { AREAS } from "@/lib/domain/catalog";
 import { dueFollowUps, overdueFollowUps } from "@/lib/domain/contacts";
-import { fmtLong, fmtShort, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
+import { addDays, fmtLong, fmtShort, monday, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
 import { insights } from "@/lib/domain/insights";
 import { responsesIn } from "@/lib/domain/chain";
 import { gapIn, kurs, stand, withHints } from "@/lib/domain/lage";
-import { smart, type Smart } from "@/lib/domain/smart";
+import { miscTitle } from "@/lib/domain/misc";
+import { smart, type Smart, type SmartInsight } from "@/lib/domain/smart";
 import { profile, targetRows } from "@/lib/domain/analysis";
 import { awards, level, milestones, weeklyChallenge } from "@/lib/domain/achievements";
 import { briefing } from "@/lib/domain/briefing";
@@ -19,9 +20,14 @@ import {
   best, dayDone, dayGoalCount, dayPerf, heatLevel, isRest, perfOver, shownDayPerf, streak,
   sumActivity, sumOutcome, type Ledger,
 } from "@/lib/domain/performance";
-import { monthDates, prevDates, spanDates } from "@/lib/domain/periods";
+import { monthDates, prevDates, spanDates, type Span } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
-import { shownInView, TILES, tileSpans, type KpiId, type TileId } from "@/lib/dashboard/tiles";
+import {
+  achievementsGlance, activityGlance, briefingGlance, chainGlance, followupGlance, forecastGlance, heatGlance,
+  insightsGlance, kpisGlance, lageGlance, radarGlance, recordsGlance, resultsGlance, scoresGlance, targetsGlance,
+  todayGlance, trendGlance, type Glance, type GlanceDot,
+} from "@/lib/dashboard/glance";
+import { inView, sizeOf, TILES, type KpiId, type TileId, type TileState, type WidgetSize } from "@/lib/dashboard/tiles";
 import { PLANS } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
 import { useAccess } from "@/lib/plans/client";
@@ -33,10 +39,12 @@ import { LineChart, MonthCalendar, Ring, RingWithValue, TargetBars, YearHeatmap 
 import { profileState, ProfileRadar } from "../analysis/ProfileRadar";
 import { SpanPicker, useSpan } from "../SpanPicker";
 import { Card, CountText, Empty, Kpi, Modal, ProgressRow, Trend } from "../ui";
-import { DashboardCustomizer } from "../settings/sections";
 import { Onboarding } from "../Onboarding";
 import { LOCK_ICON, PlanHint, useFeature, useInsightAccess } from "../plan/Gate";
 import { ChainView, InsightList, Lagebild, type NextStep } from "../dashboard/Smart";
+import { WidgetBoard } from "../dashboard/Board";
+import { GlanceBody, WidgetFace } from "../dashboard/Glance";
+import { MiscDetails, MiscWidget } from "../dashboard/Misc";
 import { ExpertHint } from "../ExpertHint";
 import { ForecastRows } from "../goals/Forecast";
 import { Skeleton } from "../Skeleton";
@@ -58,40 +66,38 @@ function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   const expert = useExpert();
   const access = useAccess();
   const allow = useInsightAccess();
-  const [customize, setCustomize] = useState(false);
+  const [open, setOpen] = useState<TileId | null>(null);
   const L = ledgerOf(s);
   const hidden = new Set<KpiId>(p.hiddenKpis);
   const allowed = (id: TileId) => !access || hasFeature(access.ent, TILES[id].feature);
-  // Kompakt: Ebene 1 und 2; die Detailkacheln (Ebene 3) nur in der Expertenansicht.
-  const visible = p.tiles.filter((t) => !t.hidden && allowed(t.id) && (t.id !== "achievements" || p.achievements) && shownInView(t.id, expert));
-  const locked = p.tiles.filter((t) => !t.hidden && !allowed(t.id) && shownInView(t.id, expert)).map((t) => t.id);
-  const spans = tileSpans(visible.map((t) => t.id));
+  // Kompakt: Ebene 1 und 2 und was jemand selbst hinzugefügt hat; Ebene 3 sonst nur in der Expertenansicht.
+  const visible = p.tiles.filter((t) => !t.hidden && allowed(t.id) && (t.id !== "achievements" || p.achievements) && inView(t, expert));
+  const locked = p.tiles.filter((t) => !t.hidden && !allowed(t.id) && inView(t, expert)).map((t) => t.id);
   const datesKey = span.dates.join(",");
   // Eine Rechnung für Lagebild, Kette und Erkenntnisse.
   const sm = useMemo(
     () => smart(ledgerOf(s), s.state.data.contacts, s.state.data.goals, today, datesKey ? datesKey.split(",") : [], allow),
     [s, today, datesKey, allow],
   );
-  const ctx: Ctx = { s, L, today, span, hidden, openDay, sm, lageShown: visible.some((t) => t.id === "lage") };
+  // Nur das große Lagebild zeigt sein Potenzial selbst; sonst steht es bei den Erkenntnissen.
+  const ctx: Ctx = { s, L, today, span, hidden, openDay, sm, lageShown: visible.some((t) => t.id === "lage" && sizeOf(t) === "l") };
+
+  const face = (t: TileState, size: WidgetSize) => {
+    if (t.id === "misc") return <MiscWidget board={s.state.data.misc} size={size} onOpen={() => setOpen("misc")} />;
+    if (size === "l") return <Tile id={t.id} ctx={ctx} />;
+    const g = glanceOf(t.id, ctx);
+    return (
+      <WidgetFace title={TILES[t.id].name} icon={TILES[t.id].icon} tone={g.tone} size={size} onOpen={() => setOpen(t.id)}>
+        <GlanceBody g={g} size={size} />
+      </WidgetFace>
+    );
+  };
 
   return (
     <>
       <Onboarding />
-      <div className="dash-bar">
-        <SpanPicker today={today} />
-        <button type="button" className="btn sec sm dash-cust" onClick={() => setCustomize(true)}>
-          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M9.5 2v4M4.5 10v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" fill="none" /></svg>
-          Anpassen
-        </button>
-      </div>
-      <div className="tiles">
-        {visible.map((t, i) => (
-          <div key={t.id} className="slot" data-span={spans[i]} data-tile={t.id}>
-            <Tile id={t.id} ctx={ctx} />
-          </div>
-        ))}
-      </div>
-      <ExpertHint what="Rechenwege und Detailkacheln wie Scores, Rekorde, Soll-Ist und Tagesbriefing" />
+      <WidgetBoard visible={visible} start={<SpanPicker today={today} />} render={face} />
+      <ExpertHint what="Rechenwege und weitere Widgets wie Scores, Rekorde, Soll-Ist und Tagesbriefing" />
       {locked.length > 0 && access && (
         <p className="upsell-line">
           {LOCK_ICON} {locked.map((id) => TILES[id].name).join(", ")}
@@ -99,9 +105,9 @@ function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
           {" "}<Link href="/cockpit/tarif">Tarife ansehen</Link>
         </p>
       )}
-      {customize && (
-        <Modal title="Dashboard anpassen" onClose={() => setCustomize(false)} size="wide">
-          <div className="cb"><DashboardCustomizer /></div>
+      {open && (
+        <Modal title={open === "misc" ? miscTitle(s.state.data.misc) : TILES[open].name} size="wide" className="wdetail" onClose={() => setOpen(null)}>
+          <Tile id={open} ctx={ctx} />
         </Modal>
       )}
     </>
@@ -117,10 +123,11 @@ interface Ctx {
   openDay: (d: DateStr) => void;
   /** Erkenntnisse und Kette für den Zeitraum */
   sm: Smart;
-  /** Das Lagebild ist sichtbar: sein Potenzial nicht noch einmal in den Erkenntnissen */
+  /** Das große Lagebild ist sichtbar: sein Potenzial nicht noch einmal in den Erkenntnissen */
   lageShown: boolean;
 }
 
+/** Die ganze Karte eines Widgets: in der Größe „groß“ und in den Details. */
 function Tile({ id, ctx }: { id: TileId; ctx: Ctx }) {
   switch (id) {
     case "lage": return <LageTile ctx={ctx} />;
@@ -140,6 +147,77 @@ function Tile({ id, ctx }: { id: TileId; ctx: Ctx }) {
     case "radar": return <RadarTile ctx={ctx} />;
     case "heatmap": return <HeatTile ctx={ctx} />;
     case "achievements": return <AchievementsTile ctx={ctx} />;
+    case "misc": return <MiscDetails board={ctx.s.state.data.misc} />;
+  }
+}
+
+/** Erkenntnisse wie in der Karte: eigene, dazu Hinweise aus den Zählern, die keine eigene abdeckt. */
+function insightItems(ctx: Ctx): SmartInsight[] {
+  const own = ctx.sm.insights.filter((i) => !(ctx.lageShown && i.kind === "potential"));
+  return withHints(own, insights(ctx.L, ctx.s.state.data.contacts, ctx.today));
+}
+
+const AVERAGE_OF: Record<Span, string> = {
+  today: "heute", week: "Schnitt der Woche", month: "Schnitt des Monats", quarter: "Schnitt des Quartals",
+  year: "Schnitt des Jahres", custom: "Schnitt im Zeitraum",
+};
+
+/** Die letzten vier Kalenderwochen, Montag bis Sonntag; Tage nach heute bleiben leer. */
+function heatDots(L: Ledger, today: DateStr): GlanceDot[] {
+  const first = addDays(monday(today), -21);
+  return Array.from({ length: 28 }, (_, i) => {
+    const d = addDays(first, i);
+    const rest = isRest(L.days, d);
+    const p = shownDayPerf(L, d, today);
+    return {
+      date: d, level: heatLevel(p), rest, future: d > today,
+      text: rest ? "Ruhetag" : p == null ? "keine Daten" : `${pct(p)} · ${dayDone(L, d)}/${dayGoalCount(L, d)}`,
+    };
+  });
+}
+
+/** Kurzansicht je Widget aus denselben Rechnungen wie die ganze Karte. */
+function glanceOf(id: Exclude<TileId, "misc">, ctx: Ctx): Glance {
+  const { L, s, today, span, hidden, sm } = ctx;
+  const contacts = s.state.data.contacts;
+  const goals = s.state.data.goals;
+  switch (id) {
+    case "lage": return lageGlance(stand(L, today), kurs(L, goals, today));
+    case "followups": return followupGlance(dueFollowUps(contacts, today), today);
+    case "trend":
+      return trendGlance(
+        span.dates.map((d) => shownDayPerf(L, d, today)),
+        perfOver(L, span.dates, today)?.pct ?? null,
+        { cur: perfOver(L, span.cmp.cur, today)?.pct ?? null, prev: perfOver(L, span.cmp.prev, today)?.pct ?? null, label: span.vs.short },
+        AVERAGE_OF[span.span],
+      );
+    case "chain": return chainGlance(sm.chain);
+    case "insights": return insightsGlance(insightItems(ctx));
+    case "heatmap": return heatGlance(streak(L, today), heatDots(L, today));
+    case "kpis": return kpisGlance(stand(L, today), best(L, today)?.pct ?? null, hidden);
+    case "briefing": return briefingGlance(briefing(L, contacts, goals, today).priorities);
+    case "scores": return scoresGlance(scores(L, goals, today));
+    case "activity":
+      return activityGlance(sumActivity(L.days, span.dates), { cur: sumActivity(L.days, span.cmp.cur), prev: sumActivity(L.days, span.cmp.prev), label: span.vs.short }, hidden);
+    case "results":
+      return resultsGlance(
+        sumOutcome(L.days, span.dates), { cur: sumOutcome(L.days, span.cmp.cur), prev: sumOutcome(L.days, span.cmp.prev), label: span.vs.short },
+        dueFollowUps(contacts, today).length, hidden,
+      );
+    case "today": {
+      const now = parseDate(today);
+      const st = stand(L, today);
+      return todayGlance(st, {
+        input: st.rest ? null : dayPerf(L, today, (t) => t.area === "input"),
+        personal: st.rest ? null : dayPerf(L, today, (t) => t.area === "personal"),
+        output: outputPerf(L.days, monthDates(now.getFullYear(), now.getMonth()), goals[monthKey(now.getFullYear(), now.getMonth())]),
+      });
+    }
+    case "forecast": return forecastGlance(forecastMonth(L, goals, today));
+    case "records": return recordsGlance(records(L, today));
+    case "targets": return targetsGlance(targetRows(L, span.dates, today));
+    case "radar": return radarGlance(profile(L, span.cmp.cur, span.cmp.prev, today, goals));
+    case "achievements": return achievementsGlance(level(L, today), weeklyChallenge(L, today), milestones(L, s.state.data.contacts, today));
   }
 }
 
@@ -360,11 +438,9 @@ function ChainTile({ ctx }: { ctx: Ctx }) {
 }
 
 function InsightsTile({ ctx }: { ctx: Ctx }) {
-  const { L, s, today, sm, lageShown } = ctx;
   const expert = useExpert();
   const deep = useFeature("insights.advanced") === true;
-  const own = sm.insights.filter((i) => !(lageShown && i.kind === "potential"));
-  const items = withHints(own, insights(L, s.state.data.contacts, today));
+  const items = insightItems(ctx);
   return (
     <Card title="Erkenntnisse" sub="Aus deinen Daten, als Beleg oder Vermutung gekennzeichnet" className="tile">
       {!items.length ? (

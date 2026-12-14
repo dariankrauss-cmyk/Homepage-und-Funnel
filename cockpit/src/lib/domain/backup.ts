@@ -9,6 +9,7 @@
 import { CHANNELS, type ChannelId } from "./catalog";
 import { nameKey, normalizeContact, type Contact } from "./contacts";
 import { isDateStr } from "./dates";
+import { emptyMisc, mergeMisc, miscCount, normalizeMisc, type MiscBoard } from "./misc";
 import type { DayRecord, Days } from "./performance";
 import { filledIn, normalizeProfile, PROFILE_WIDGET_IDS, type Profile } from "./profile";
 import { normalizeGoal, type Goals } from "./quotas";
@@ -27,9 +28,11 @@ export interface Dataset {
   reflections: Record<string, string>;
   /** Persönliche Angaben, nur für die Person selbst (Seite Konto). */
   profile: Profile;
+  /** Eigene Felder im Widget „Sonstiges“ (Dashboard). */
+  misc: MiscBoard;
 }
 
-export const emptyDataset = (): Dataset => ({ versions: [], days: {}, contacts: [], goals: {}, reflections: {}, profile: {} });
+export const emptyDataset = (): Dataset => ({ versions: [], days: {}, contacts: [], goals: {}, reflections: {}, profile: {}, misc: emptyMisc() });
 
 export class BackupError extends Error {}
 
@@ -83,7 +86,7 @@ function snapshotsOf(revs: unknown): Record<string, unknown[]> {
 
 export interface ImportResult {
   data: Dataset;
-  stats: { days: number; contacts: number; tasks: number; profile: number };
+  stats: { days: number; contacts: number; tasks: number; profile: number; misc: number };
 }
 
 /** Anzahl der Angaben im Profil, über Visitenkarte und alle Bereiche. */
@@ -137,10 +140,14 @@ export function readBackup(raw: unknown): ImportResult {
   }
 
   const profile = normalizeProfile(o.profile);
+  const misc = normalizeMisc(o.misc);
 
   return {
-    data: { versions, days, contacts, goals, reflections, profile },
-    stats: { days: Object.keys(days).length, contacts: contacts.length, tasks: new Set(versions.map((v) => v.id)).size, profile: profileCount(profile) },
+    data: { versions, days, contacts, goals, reflections, profile, misc },
+    stats: {
+      days: Object.keys(days).length, contacts: contacts.length, tasks: new Set(versions.map((v) => v.id)).size,
+      profile: profileCount(profile), misc: miscCount(misc),
+    },
   };
 }
 
@@ -148,7 +155,7 @@ export function readBackup(raw: unknown): ImportResult {
  * Führt eine gelesene Sicherung mit dem Bestand zusammen, wie der Prototyp:
  * Aufgaben-Fassungen werden ersetzt, Tage je Datum überschrieben, Kontakte mit
  * schon vorhandenem Namen übersprungen, Ziele und Reflexionen je Schlüssel gesetzt,
- * Profilangaben je Feld.
+ * Profilangaben je Feld, eigene Felder aus „Sonstiges“ je Kennung.
  */
 export function mergeBackup(current: Dataset, incoming: Dataset): { data: Dataset; newContacts: number } {
   const have = new Set(current.contacts.map((c) => nameKey(c.name)));
@@ -162,6 +169,7 @@ export function mergeBackup(current: Dataset, incoming: Dataset): { data: Datase
       reflections: { ...current.reflections, ...incoming.reflections },
       // Angaben der Sicherung gelten je Feld; was sie nicht enthält, bleibt.
       profile: { ...current.profile, ...incoming.profile },
+      misc: mergeMisc(current.misc, incoming.misc),
     },
     newContacts: fresh.length,
   };
@@ -178,5 +186,6 @@ export function writeBackup(data: Dataset, now = new Date()) {
     goals: data.goals,
     reflections: data.reflections,
     profile: data.profile,
+    misc: data.misc,
   };
 }

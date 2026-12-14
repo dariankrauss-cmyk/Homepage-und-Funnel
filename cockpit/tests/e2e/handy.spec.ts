@@ -83,8 +83,11 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
 
 test("Monatskalender: Vormonat blättern und einen Tag öffnen", async ({ page }) => {
   await page.goto("/cockpit");
-  await page.getByRole("button", { name: "Vormonat" }).click();
-  await expect(page.getByText("November 2026", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^30\. November 2026:/ }).click();
+  // Der Kalender steht in den Details des Widgets „Disziplin“.
+  await page.getByRole("button", { name: "Disziplin öffnen" }).click();
+  const cal = page.getByRole("dialog", { name: "Disziplin" });
+  await cal.getByRole("button", { name: "Vormonat" }).click();
+  await expect(cal.getByText("November 2026", { exact: true })).toBeVisible();
+  await cal.getByRole("button", { name: /^30\. November 2026:/ }).click();
   await expect(page.getByLabel("Tag wählen")).toHaveValue("2026-11-30");
 });

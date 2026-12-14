@@ -91,10 +91,15 @@ test("Fehler 6: Ohne Ziele steht ein Strich statt 0 %", async ({ page }) => {
   await expect(ring(page)).toHaveAttribute("aria-label", "keine Daten");
   await expect(page.getByText("Keine Ziele an diesem Tag")).toBeVisible();
   await page.getByRole("link", { name: "Dashboard" }).click();
-  // Kompaktansicht: das Lagebild; Expertenansicht: die Kennzahl-Kachel.
-  const stand = page.getByRole("region", { name: "Stand" });
+  // Kompaktansicht: das Lagebild-Widget und seine Details; Expertenansicht: die Kennzahl-Kachel.
+  const glance = page.getByRole("region", { name: "Lagebild", exact: true });
+  await expect(glance.locator(".gl-ring b")).toHaveText("–");
+  await expect(glance.locator(".gl-c")).toHaveText("keine Ziele heute");
+  await page.getByRole("button", { name: "Lagebild öffnen" }).click();
+  const stand = page.getByRole("dialog", { name: "Lagebild" }).getByRole("region", { name: "Stand" });
   await expect(stand.locator(".lv")).toHaveText("–");
   await expect(stand).toContainText("keine Ziele für heute");
+  await page.keyboard.press("Escape");
   await page.getByRole("switch", { name: "Expertenansicht" }).click();
   const hero = page.locator(".kpi.hero");
   await expect(hero.locator(".vl")).toHaveText("–");
@@ -105,9 +110,14 @@ test("Ein Ruhetag zählt nicht und zeigt einen Strich", async ({ page }) => {
   await page.getByLabel("Ruhetag").check();
   await expect(ring(page)).toHaveAttribute("aria-label", "keine Daten");
   await page.getByRole("link", { name: "Dashboard" }).click();
-  const stand = page.getByRole("region", { name: "Stand" });
+  const glance = page.getByRole("region", { name: "Lagebild", exact: true });
+  await expect(glance.locator(".gl-ring b")).toHaveText("–");
+  await expect(glance.locator(".gl-c")).toHaveText("Ruhetag");
+  await page.getByRole("button", { name: "Lagebild öffnen" }).click();
+  const stand = page.getByRole("dialog", { name: "Lagebild" }).getByRole("region", { name: "Stand" });
   await expect(stand.locator(".lv")).toHaveText("Ruhetag");
   await expect(stand).toContainText("zählt nicht in die Quote");
+  await page.keyboard.press("Escape");
   await page.getByRole("switch", { name: "Expertenansicht" }).click();
   await expect(page.locator(".kpi.hero .vl")).toHaveText("–");
 });

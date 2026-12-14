@@ -49,10 +49,10 @@ export function PlanBadge({ plan, lock = false }: { plan: PlanId; lock?: boolean
   );
 }
 
-/** Ab welchem Tarif eine Funktion enthalten ist, aus der Tarif-Konfiguration gerechnet. */
+/** Ab welchem Tarif eine Funktion enthalten ist, aus der Tarif-Konfiguration gerechnet. Was FREE schon kann, braucht kein Zeichen. */
 export function PlanTag({ feature }: { feature: Feature }) {
   const plan = getUpgradePlan(feature);
-  return plan ? <PlanBadge plan={plan} /> : null;
+  return plan && plan !== "free" ? <PlanBadge plan={plan} /> : null;
 }
 
 /** Weg zur Tarifseite, mit vorgewähltem Tarif und der Funktion, um die es geht. */

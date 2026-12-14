@@ -26,6 +26,9 @@ describe("Tarif-Konfiguration", () => {
     for (const f of free) expect(plus.has(f), f).toBe(true);
     for (const f of plus) expect(premium.has(f), f).toBe(true);
     expect(free.has("crm.kanban")).toBe(false);
+    // Das eigene Dashboard gestaltet jede Person, auch in FREE; die Widgets selbst bleiben nach Tarif.
+    expect(free.has("dashboard.customize")).toBe(true);
+    expect(free.has("dashboard.advanced")).toBe(false);
     expect(plus.has("crm.kanban")).toBe(true);
     expect(plus.has("goal.simulator")).toBe(false);
     expect(premium.has("goal.simulator")).toBe(true);

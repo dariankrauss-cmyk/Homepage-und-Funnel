@@ -7,6 +7,7 @@ import { PALETTES, type PaletteId } from "@/lib/design/themes";
 import { allowedPalettes } from "@/lib/design/access";
 import { useAccess } from "@/lib/plans/client";
 import { useStore } from "@/lib/store/hooks";
+import { requestDashboardEdit } from "@/lib/store/dashboard-edit";
 import { setSectionHidden, toggleView, useExpert } from "@/lib/store/prefs";
 import type { SectionKey } from "@/lib/domain/sections";
 import { visibleNav } from "./nav";
@@ -14,7 +15,7 @@ import { SHOW_DEMO_PAGES } from "./plan/TestTools";
 
 type Action =
   /** reveal: ein Bereich, den das Ziel ausdrücklich zeigen soll, auch wenn er ausgeblendet ist */
-  | { go: string; reveal?: SectionKey }
+  | { go: string; reveal?: SectionKey; edit?: boolean }
   | { do: "theme" | "help" | "view" }
   | { palette: PaletteId };
 
@@ -52,15 +53,16 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
   }, []);
 
   const close = () => ref.current?.close();
-  const go = (href: string, reveal?: SectionKey) => {
+  const go = (href: string, reveal?: SectionKey, edit?: boolean) => {
     close();
     // Vor dem Sprung einblenden: Auf derselben Seite fehlte sonst das Sprungziel.
     if (reveal) setSectionHidden(reveal, false);
+    if (edit) requestDashboardEdit();
     router.push(href);
   };
 
   const run = (a: Action) => {
-    if ("go" in a) return go(a.go, a.reveal);
+    if ("go" in a) return go(a.go, a.reveal, a.edit);
     close();
     if ("palette" in a) saveLook((c) => ({ ...c, palette: a.palette }));
     else if (a.do === "theme") toggleMode();
@@ -76,7 +78,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
       { id: "new-contact", group: "Aktionen", label: "Neuen Kontakt anlegen", hint: "N", terms: "kontakt hinzufügen neu npl name", action: { go: "/cockpit/npl?neu=1" } },
       { id: "theme", group: "Aktionen", label: "Hell und dunkel wechseln", hint: "⇧ D", terms: "modus dunkel hell theme nacht", action: { do: "theme" } },
       { id: "view", group: "Aktionen", label: expert ? "Kompaktansicht" : "Expertenansicht", hint: "E", terms: "ansicht experte kompakt details rechenwege tabellen", action: { do: "view" } },
-      { id: "dash", group: "Aktionen", label: "Dashboard anpassen", terms: "kacheln anordnen ausblenden", action: { go: "/cockpit/einstellungen#dashboard" } },
+      { id: "dash", group: "Aktionen", label: "Dashboard bearbeiten", terms: "anpassen widgets kacheln anordnen ausblenden hinzufügen größe sonstiges", action: { go: "/cockpit", edit: true } },
       { id: "week", group: "Aktionen", label: "Wochenbericht öffnen", terms: "bericht woche pdf", action: { go: "/cockpit/berichte?r=week" } },
       { id: "month", group: "Aktionen", label: "Monatsbericht öffnen", terms: "bericht monat pdf", action: { go: "/cockpit/berichte?r=month" } },
       { id: "sim", group: "Aktionen", label: "Zielrechner öffnen", terms: "simulator umsatzziel rechnen", action: { go: "/cockpit/ziele#zielrechner", reveal: "ziele.zielrechner" } },

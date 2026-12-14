@@ -261,7 +261,7 @@ export function DateField(props: { label: string; value: string; onCommit: (v: s
 }
 
 /** Mehrzeilige Notiz: speichert gebündelt beim Tippen und beim Verlassen, wird von außen nicht überschrieben. */
-export function NoteField(props: { label: string; initial: string; placeholder?: string; id?: string; onSave: (v: string) => void }) {
+export function NoteField(props: { label: string; initial: string; placeholder?: string; id?: string; maxLength?: number; onSave: (v: string) => void }) {
   const timer = useRef<number | null>(null);
   const latest = useRef(props.initial);
   const saveRef = useRef(props.onSave);
@@ -286,7 +286,7 @@ export function NoteField(props: { label: string; initial: string; placeholder?:
   return (
     <textarea
       id={props.id}
-      maxLength={20000}
+      maxLength={props.maxLength ?? 20000}
       defaultValue={props.initial}
       placeholder={props.placeholder}
       aria-label={props.label}

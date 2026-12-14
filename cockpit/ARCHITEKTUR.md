@@ -23,6 +23,7 @@ zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
 | Schicht | Ordner | Inhalt |
 | --- | --- | --- |
 | Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Kontakte, Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
+| Dashboard | `src/lib/dashboard` | Widget-Katalog, Größen, Anordnung und lückenloses Raster (`tiles.ts`), Kurzansichten der Widgets (`glance.ts`) |
 | Tarife | `src/lib/plans` | `config.ts` (Tarife, Funktionen, Grenzen, Preise), `entitlements.ts` (`getEntitlements`, `hasFeature`, `getPlanLimit`, `canCreateResource`, `getUpgradePlan`, `limitState`), `history.ts` (Verlaufsgrenze), `client.ts` (Freischaltung im Browser), `token.ts` (Signatur) |
 | Speicher | `src/lib/store` | Gerätespeicher `cockpit-v1`, Zeitstempel je Datensatz, Warteschlange, Einstellungen (`prefs`, `look`, `brand`) |
 | Darstellung | `src/lib/design` | Farbwelten, eigene Akzentfarbe, Hell/Dunkel/System, Schriftgröße, Dichte, Branding |
@@ -89,6 +90,43 @@ ab.
   vor dem ersten Zeichnen, damit nichts aufblitzt.
 - Bewegung nur, wenn das Gerät sie nicht abbestellt hat
   (`prefers-reduced-motion`).
+
+## Dashboard: Widgets
+
+- **Modell** (`src/lib/dashboard/tiles.ts`): Katalog `TILES` mit Name,
+  Beschreibung, Funktion für den Tarif, Ebene (1 Lage, 2 Zusammenhänge,
+  3 Details der Expertenansicht), Standardgröße und Symbol. Gespeichert wird
+  je Widget `{ id, hidden, size?, pinned? }` in `prefs.tiles`; die Reihenfolge
+  der Liste ist die Anordnung. `normalizeTiles` übernimmt ältere Stände,
+  verwirft Unbekanntes und hängt neue Widgets hinten an.
+- **Raster:** vier Spalten am Rechner, zwei bis 1080 px Breite. Klein belegt
+  eine Spalte, mittel zwei, groß die ganze Breite. `widgetSpans` streckt das
+  letzte Widget einer Reihe, damit keine Lücke bleibt.
+- **Kurzansicht:** klein und mittel zeigen, was `src/lib/dashboard/glance.ts`
+  liefert (reine Funktionen mit Tests): einen Wert mit Ring, Linie, Punkten
+  oder Balken, wenige Worte und einen Ton (gut, im Plan, Achtung, kritisch).
+  Gerechnet wird mit denselben Funktionen wie in den Karten; fehlt eine
+  Grundlage, steht „–“. Ein Klick öffnet die ganze Karte als Dialog; groß
+  zeigt sie an ihrem Platz.
+- **Bearbeiten** (`src/components/dashboard/Board.tsx`): Schalter oben rechts,
+  ein Widget lange drücken (500 ms), oder „Dashboard bearbeiten“ aus
+  Schnellzugriff und Einstellungen (`src/lib/store/dashboard-edit.ts`).
+  Verschieben per Ziehen (Maus sofort, Finger nach kurzem Halten) oder mit
+  den Pfeiltasten am Griff; Größe mit − und +; entfernen mit Rückgängig;
+  die Galerie bietet an, was nicht zu sehen ist, Gesperrtes mit Tarif-Schild
+  und Link statt Pop-up. Ein hinzugefügtes Widget der Expertenansicht ist
+  angeheftet (`pinned`) und steht auch in der Kompaktansicht. Jede Änderung
+  geht sofort in die Einstellungen; Escape beendet den Modus.
+- **Sonstiges** (`src/lib/domain/misc.ts`, `src/components/dashboard/Misc.tsx`):
+  Datensatz `misc` mit eigener Überschrift und bis zu 24 Feldern
+  (Überschrift, eines von 12 Symbolen, Bewertung 0 bis 10 oder keine, Notiz
+  bis 1000 Zeichen). Die Felder gehören zu den Daten, nicht zu den
+  Einstellungen: Sie stehen in Sicherung und Export, und eine eingelesene
+  Sicherung ergänzt sie Feld für Feld.
+- **Tarif:** `dashboard.customize` gehört zu FREE. Welche Widgets erscheinen,
+  folgt aus `TILES[id].feature` und `hasFeature`; nach einem Downgrade
+  bleiben Anordnung und Größen gespeichert, gesperrte Widgets ruhen und
+  kommen mit dem Tarif zurück.
 
 ## Tarife und Freischaltung
 
