@@ -9,7 +9,6 @@ import { useSyncExternalStore } from "react";
 export const BY_HASH: Record<string, string> = {
   "#dashboard": "/cockpit",
   "#tag": "/cockpit/tag",
-  "#npl": "/cockpit/npl",
   "#auswertung": "/cockpit/auswertung",
   "#berichte": "/cockpit/berichte",
   "#ziele": "/cockpit/ziele",

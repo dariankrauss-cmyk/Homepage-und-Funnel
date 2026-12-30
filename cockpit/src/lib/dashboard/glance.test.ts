@@ -4,7 +4,7 @@ import type { Forecast, Score, Scores } from "../domain/intelligence";
 import type { Kurs, Stand } from "../domain/lage";
 import type { SmartInsight } from "../domain/smart";
 import {
-  achievementsGlance, activityGlance, briefingGlance, chainGlance, followupGlance, forecastGlance, heatGlance,
+  achievementsGlance, activityGlance, briefingGlance, chainGlance, forecastGlance, heatGlance,
   insightsGlance, kpisGlance, lageGlance, MAX_ROWS, radarGlance, recordsGlance, resultsGlance, scoresGlance,
   targetsGlance, todayGlance, toneOf, trendGlance,
 } from "./glance";
@@ -70,32 +70,6 @@ describe("Kurzansicht: Lagebild", () => {
   });
 });
 
-describe("Kurzansicht: Wiedervorlagen", () => {
-  const today = "2026-12-06";
-  it("zählt fällige, nennt überfällige und färbt danach", () => {
-    const g = followupGlance([
-      { id: "a", name: "Mara Beispiel", followUp: "2026-12-01" },
-      { id: "b", name: "Jonas Muster", followUp: today },
-    ], today);
-    expect(g.value).toBe("2");
-    expect(g.caption).toBe("1 überfällig");
-    expect(g.tone).toBe("crit");
-    expect(g.rows?.[0]).toEqual({ label: "Mara Beispiel", value: "seit 1. Dez", tone: "crit" });
-    expect(g.rows?.[1]).toEqual({ label: "Jonas Muster", value: "heute", tone: "warn" });
-  });
-
-  it("ohne Fälliges: grün und „nichts fällig“", () => {
-    const g = followupGlance([], today);
-    expect(g).toMatchObject({ value: "0", tone: "good", caption: "nichts fällig", rows: [] });
-  });
-
-  it("zeigt höchstens vier Namen", () => {
-    const due = Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: `Kontakt ${i}`, followUp: today }));
-    expect(followupGlance(due, today).rows).toHaveLength(MAX_ROWS);
-    expect(followupGlance(due, today).caption).toBe("heute fällig");
-  });
-});
-
 describe("Kurzansicht: Verlauf, Serie, Erkenntnisse", () => {
   it("übernimmt die Punkte des Zeitraums und den fairen Vergleich", () => {
     const g = trendGlance([0.5, null, 1], 0.75, { cur: 0.75, prev: 0.6, label: "gegen Vorwoche" }, "Diese Woche");
@@ -123,7 +97,7 @@ describe("Kurzansicht: Verlauf, Serie, Erkenntnisse", () => {
 
 describe("Kurzansicht: Kette", () => {
   const step = (key: ChainStep["key"], label: string, value: number | null): ChainStep => ({
-    key, label, value, rate: null, base: null, rateLabel: "", rateBasis: "", baseBasis: "", gap: null, gapEur: null, gapWhy: "", source: "tag",
+    key, label, value, rate: null, base: null, rateLabel: "", rateBasis: "", baseBasis: "", gap: null, gapEur: null, gapWhy: "",
   });
   it("zeichnet einen Trichter zur ersten Stufe und markiert das größte Potenzial", () => {
     const c: Chain = {
@@ -157,15 +131,20 @@ describe("Kurzansicht: Kennzahlen", () => {
     expect(activityGlance({ ...act, online: 0, offline: 0, calls: 0, total: 0 }, { cur: act, prev: act, label: "" }, none).rows?.every((r) => r.p === 0)).toBe(true);
   });
 
-  it("Ergebnisse: Umsatz vorn, ohne Umsatz die Termine", () => {
-    const out = { appointments: 6, clients: 2, partners: 1, revenue: 3500, byChannel: { online: 0, offline: 0, ttv: 0, calls: 0 } };
+  it("Ergebnisse: Umsatz vorn, ohne Umsatz die Termine, Abschlüsse mit deinen Begriffen", () => {
+    const out = {
+      responses: 9, appointments: 6, clients: 2, partners: 1, extra: { xpolicen0001: 3, xalt00000001: 7 }, revenue: 3500,
+      byChannel: { online: 0, offline: 0, ttv: 0, calls: 0 },
+    };
     const cmp = { cur: out, prev: { ...out, revenue: 3000, appointments: 3 }, label: "gegen Vorwoche" };
-    const g = resultsGlance(out, cmp, 4, none);
+    const closing = { names: { clients: "Kunden" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] };
+    const g = resultsGlance(out, cmp, closing, none);
     expect(g).toMatchObject({ value: "3.500 €", caption: "Umsatz", trend: { cur: 3500, prev: 3000 } });
-    expect(g.rows?.map((r) => `${r.label} ${r.value}`)).toEqual(["Termine 6", "Mandanten 2", "Partner 1", "Follow-ups 4"]);
-    const h = resultsGlance(out, cmp, 4, new Set(["revenue", "partners"]));
+    // Werte entfernter Felder (xalt…) bleiben gespeichert, erscheinen aber nicht.
+    expect(g.rows?.map((r) => `${r.label} ${r.value}`)).toEqual(["Termine 6", "Kunden 2", "Vertriebspartner 1", "Policen 3"]);
+    const h = resultsGlance(out, cmp, undefined, new Set(["revenue", "partners"]));
     expect(h).toMatchObject({ value: "6", caption: "Termine", trend: { cur: 6, prev: 3 } });
-    expect(h.rows?.map((r) => r.label)).toEqual(["Mandanten", "Follow-ups"]);
+    expect(h.rows?.map((r) => r.label)).toEqual(["Mandanten"]);
   });
 
   it("Tageszielerreichung: Input, Personal, Output; ohne Wert leer", () => {
@@ -232,11 +211,11 @@ describe("Kurzansicht: Bereiche, Briefing, Erfolge", () => {
 
   it("Briefing: Prioritäten gezählt und nummeriert", () => {
     const g = briefingGlance([
-      { id: "1", title: "Wiedervorlagen erledigen", why: "", href: "/", score: 3 },
+      { id: "1", title: "8 × Online-Akquise", why: "", href: "/", score: 3 },
       { id: "2", title: "Calls", why: "", href: "/", score: 2 },
     ]);
     expect(g).toMatchObject({ value: "2", caption: "Prioritäten heute" });
-    expect(g.rows?.map((r) => r.label)).toEqual(["1. Wiedervorlagen erledigen", "2. Calls"]);
+    expect(g.rows?.map((r) => r.label)).toEqual(["1. 8 × Online-Akquise", "2. Calls"]);
     expect(briefingGlance([]).caption).toBe("alles erledigt");
   });
 

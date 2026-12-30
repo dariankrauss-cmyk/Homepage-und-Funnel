@@ -4,6 +4,7 @@
  * Künftige Tage zählen nicht. Reine Rechnung, ohne Darstellung.
  */
 import { CHANNELS } from "./catalog";
+import { closingName, type ClosingSetup } from "./closing";
 import { fmtShort, isoWeek, MONTHS, parseDate, weekKey, type DateStr } from "./dates";
 import { eur, num } from "./format";
 import { appointmentTotal, countOf, heatLevel, isRest, outcomeOf, type Days, type Ledger } from "./performance";
@@ -14,9 +15,14 @@ export type DrillMetric = "activity" | "appointments" | "clients" | "revenue";
 export const DRILL_METRICS: Record<DrillMetric, { label: string; def: string }> = {
   activity: { label: "Kontaktversuche", def: "Summe der Zähler deiner Akquise-Kanäle (Online, Offline, TTV, Calls)." },
   appointments: { label: "Termine", def: "Vereinbarte Termine, je Kanal erfasst." },
-  clients: { label: "Mandanten", def: "Neue Mandanten laut Tageseintrag." },
+  clients: { label: "Mandanten", def: "Abschlüsse im ersten Feld des Bereichs „Abschluss“ laut Tageseintrag." },
   revenue: { label: "Umsatz", def: "Umsatz laut Tageseintrag." },
 };
+
+/** Die Kennzahlen mit dem eigenen Namen des ersten Abschlussfelds. */
+export function drillMetrics(c?: ClosingSetup): Record<DrillMetric, { label: string; def: string }> {
+  return { ...DRILL_METRICS, clients: { ...DRILL_METRICS.clients, label: closingName(c, "clients") } };
+}
 
 export const fmtDrill = (metric: DrillMetric, v: number): string => (metric === "revenue" ? eur(v) : num(v));
 

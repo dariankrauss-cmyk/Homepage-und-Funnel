@@ -23,7 +23,7 @@ export const CATEGORY_ORDER: CategoryId[] = ["business", "gesundheit", "entwickl
 
 export const AREAS: Record<AreaId, { name: string; desc: string }> = {
   input: { name: "Input", desc: "Akquise, Calls, Aktivitäten" },
-  output: { name: "Output", desc: "Termine, Mandanten, Vertriebspartner, Umsatz" },
+  output: { name: "Output", desc: "Termine, Abschlüsse, Umsatz" },
   personal: { name: "Personal", desc: "Gesundheit, Routinen, Disziplin, Weiterbildung" },
 };
 

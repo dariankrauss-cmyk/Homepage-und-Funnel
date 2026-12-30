@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metricOn, outputPace, profile, revenueTrend, seriesTotals, seriesWithPrev, targetRows } from "./analysis";
+import { metricOn, outputPace, profile, revenueTrend, seriesOption, seriesOptions, seriesTotals, seriesWithPrev, targetRows } from "./analysis";
 import { range } from "./dates";
 import type { Days, Ledger } from "./performance";
 import { initialVersions, type Task, type TaskVersion } from "./tasks";
@@ -27,6 +27,23 @@ describe("Verlauf je Tag", () => {
     expect(metricOn(L, "2026-12-02", "revenue", TODAY)).toBe(900);
     expect(metricOn(L, "2026-12-05", "clients", TODAY)).toBe(1);
     expect(metricOn(L, "2026-12-05", "partners", TODAY)).toBe(0);
+  });
+
+  it("bietet Rückmeldungen erst an, wenn welche gezählt sind, und Abschlussfelder mit deinen Namen", () => {
+    expect(seriesOptions(L).map((o) => o.id)).toEqual(["activity", "appointments", "clients", "partners", "revenue", "performance"]);
+    const own: Ledger = {
+      ...L,
+      days: { ...L.days, "2026-12-04": { counts: { online: 2 }, responses: 2, extra: { xpolicen0001: 3 } } },
+      closing: { names: { clients: "Kunden" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] },
+    };
+    const opts = seriesOptions(own);
+    expect(opts.map((o) => o.label)).toEqual(["Kontaktversuche", "Rückmeldungen", "Termine", "Kunden", "Vertriebspartner", "Policen", "Umsatz", "Tagesleistung"]);
+    expect(opts.filter((o) => o.closing).map((o) => o.id)).toEqual(["clients", "partners", "extra:xpolicen0001"]);
+    expect(metricOn(own, "2026-12-04", "responses", TODAY)).toBe(2);
+    expect(metricOn(own, "2026-12-04", "extra:xpolicen0001", TODAY)).toBe(3);
+    expect(metricOn(own, "2026-12-05", "extra:xpolicen0001", TODAY)).toBe(0);
+    // Ein entferntes Feld steht nicht mehr zur Wahl; gewählt war es, gilt wieder „Termine“.
+    expect(seriesOption({ ...own, closing: { names: {}, extra: [], removed: [] } }, "extra:xpolicen0001").id).toBe("appointments");
   });
 
   it("lässt bei der Tagesleistung Ruhetage leer", () => {

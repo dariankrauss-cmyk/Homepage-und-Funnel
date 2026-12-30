@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { num } from "@/lib/domain/format";
 import { useReducedMotion } from "@/lib/url";
 
@@ -135,25 +135,18 @@ export function onLeave(fn: () => void): () => void {
 }
 
 /**
- * Zahlenfeld mit eigenem Entwurf: Während das Feld den Fokus hat, überschreibt
- * kein Speichervorgang den getippten Wert. Übernommen wird beim Verlassen oder Enter.
+ * Entwurf für ein Zahlenfeld: Während das Feld den Fokus hat, überschreibt kein
+ * Speichervorgang den getippten Wert. Übernommen wird beim Verlassen, mit Enter
+ * und wenn die Seite in den Hintergrund geht. Gibt die Eigenschaften fürs <input> zurück.
  */
-export function NumberField(props: {
-  label: string;
-  value: number;
-  onCommit: (v: number) => void;
-  step?: number;
-  hideLabel?: boolean;
-  /** Ausführlicherer Name für Bildschirmleser, wenn die Beschriftung allein mehrdeutig ist. */
-  ariaLabel?: string;
-}) {
+function useNumberDraft(value: number, onCommit: (v: number) => void) {
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (props.value ? String(props.value) : "0");
+  const shown = draft ?? (value ? String(value) : "0");
   const commit = () => {
     if (draft == null) return;
     const v = Math.max(0, Number(draft.replace(",", ".")) || 0);
     setDraft(null);
-    if (v !== props.value) props.onCommit(v);
+    if (v !== value) onCommit(v);
   };
   // Wer tippt und dann den Tab schließt oder die App wechselt, verliert nichts.
   const commitRef = useRef(commit);
@@ -162,29 +155,88 @@ export function NumberField(props: {
   });
   const editing = draft != null;
   useEffect(() => (editing ? onLeave(() => commitRef.current()) : undefined), [editing]);
+  return {
+    value: shown,
+    onFocus: (e: FocusEvent<HTMLInputElement>) => {
+      setDraft(shown);
+      e.currentTarget.select();
+    },
+    onChange: (e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") e.currentTarget.blur();
+    },
+  };
+}
+
+/**
+ * Zahlenfeld mit eigenem Entwurf: Während das Feld den Fokus hat, überschreibt
+ * kein Speichervorgang den getippten Wert. Übernommen wird beim Verlassen oder Enter.
+ */
+export function NumberField(props: {
+  label: string;
+  value: number;
+  onCommit: (v: number) => void;
+  step?: number;
+  /** Beschriftung nur für Bildschirmleser; das Feld bleibt sichtbar. */
+  hideLabel?: boolean;
+  /** Ausführlicherer Name für Bildschirmleser, wenn die Beschriftung allein mehrdeutig ist. */
+  ariaLabel?: string;
+  /** Einheit rechts im Feld, etwa „€“ */
+  unit?: string;
+  className?: string;
+}) {
+  const draft = useNumberDraft(props.value, props.onCommit);
+  const input = (
+    <input type="number" inputMode="decimal" min={0} step={props.step ?? 1} aria-label={props.ariaLabel ?? props.label} {...draft} />
+  );
   return (
-    <div>
-      <label className={props.hideLabel ? "sr-only" : "fl"}>
-        {props.label}
-        <input
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={props.step ?? 1}
-          value={shown}
-          aria-label={props.ariaLabel ?? props.label}
-          onFocus={(e) => {
-            setDraft(shown);
-            e.currentTarget.select();
-          }}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-        />
+    <div className={props.className}>
+      <label className={props.hideLabel ? "numf" : "fl numf"}>
+        {props.hideLabel ? <span className="sr-only">{props.label}</span> : props.label}
+        {props.unit ? (
+          <span className="numf-u">
+            {input}
+            <span aria-hidden="true">{props.unit}</span>
+          </span>
+        ) : input}
       </label>
     </div>
+  );
+}
+
+/**
+ * Zähler: Minus, Zahl, Plus. Die Zahl ist ein Eingabefeld, damit sich größere
+ * Werte nachtragen lassen. Ganze Zahlen ab 0. `stack` setzt die Knöpfe unter
+ * die Zahl (für schmale Kacheln).
+ */
+export function Stepper(props: {
+  /** Sichtbarer Name; daraus entstehen die Namen für Bildschirmleser. */
+  label: string;
+  value: number;
+  onSet: (v: number) => void;
+  stack?: boolean;
+  /** Abweichende Namen für Bildschirmleser */
+  names?: { value?: string; minus?: string; plus?: string };
+}) {
+  const v = props.value;
+  const draft = useNumberDraft(v, (n) => props.onSet(Math.round(n)));
+  const minus = (
+    <button
+      type="button" className="minus" disabled={v <= 0}
+      aria-label={props.names?.minus ?? `${props.label} abziehen`} onClick={() => props.onSet(v - 1)}
+    >−</button>
+  );
+  const plus = (
+    <button type="button" className="plus" aria-label={props.names?.plus ?? `${props.label} hinzufügen`} onClick={() => props.onSet(v + 1)}>+</button>
+  );
+  const input = (
+    <input className="step-v" type="number" inputMode="numeric" min={0} step={1} aria-label={props.names?.value ?? props.label} {...draft} />
+  );
+  return props.stack ? (
+    <div className="step stack">{input}<div className="step-b">{minus}{plus}</div></div>
+  ) : (
+    <div className="step">{minus}{input}{plus}</div>
   );
 }
 

@@ -1,17 +1,21 @@
 /**
- * NPL-Kontakte. Übernommen aus dem Prototyp.
+ * Kontakte aus der früheren Namensliste (NPL).
+ *
+ * Die Namensliste gibt es im Cockpit nicht mehr. Gespeicherte Kontakte
+ * bleiben trotzdem erhalten: Sie stehen in jeder Sicherung, lassen sich auf
+ * der Seite „Daten“ als CSV mitnehmen, und ihre Rückmeldungen gehen beim
+ * Umstieg einmal in die Tageswerte über (responsesByDay), damit Leistungskette
+ * und Quoten ihre Vergangenheit behalten.
  *
  * Unter Weg B wird ein Kontakt als Ganzes im Browser verschlüsselt. Deshalb
  * liegt auch der Verlauf (history) im Kontakt selbst und nicht in einer
- * eigenen Tabelle: Ereignisse mit Datum je Kontakt würden sonst im Klartext
- * auf dem Server liegen.
+ * eigenen Tabelle.
  */
 import {
-  isStatus, PRIORITIES, POTENTIALS, PROXIMITY, stageOf, statusName,
+  isStatus, PRIORITIES, POTENTIALS, PROXIMITY, STATUSES, stageOf, statusName,
   type PotentialId, type PriorityId, type StatusId,
 } from "./catalog";
-import { addDays, fmtShort, isDateStr, type DateStr } from "./dates";
-import { contactScore, PIPE, type PipeId } from "./npl";
+import { isDateStr, type DateStr } from "./dates";
 
 export interface ContactEvent {
   date: DateStr;
@@ -137,173 +141,7 @@ export function normalizeContact(raw: unknown): Contact {
   };
 }
 
-export function createContact(name: string, reach: string, now = Date.now()): Contact {
-  return normalizeContact({ id: newContactId(), name, reach, status: "neu", createdAt: now });
-}
-
-export function addHistory(c: Contact, today: DateStr, text: string): Contact {
-  return { ...c, history: [...c.history, { date: today, text }].slice(-HISTORY_LIMIT) };
-}
-
-/** Statuswechsel mit allen Folgen: Verlauf, Erstkontakt, Abschlussdatum, höchste Stufe. */
-export function setStatus(c: Contact, next: StatusId, today: DateStr): Contact {
-  if (c.status === next) return c;
-  const stage = stageOf(next);
-  let out: Contact = {
-    ...c,
-    status: next,
-    maxStage: Math.max(c.maxStage, stage),
-    firstContact: stage >= 1 && !c.firstContact ? today : c.firstContact,
-    wonAt: next === "gewonnen" && !c.wonAt ? today : c.wonAt,
-    lastContact: stage >= 1 ? today : c.lastContact,
-  };
-  out = addHistory(out, today, `Status: ${statusName(c.status)} → ${statusName(next)}`);
-  return out;
-}
-
-export function markContacted(c: Contact, today: DateStr): Contact {
-  if (stageOf(c.status) < 1) return setStatus(c, "kontaktiert", today);
-  return addHistory({ ...c, lastContact: today }, today, "Kontaktiert");
-}
-
-export function scheduleFollowUp(c: Contact, date: DateStr, today: DateStr): Contact {
-  return addHistory({ ...c, followUp: date }, today, `Wiedervorlage auf ${fmtShort(date)}`);
-}
-
-/** Kontaktstopp setzen oder aufheben. Eine offene Wiedervorlage entfällt dabei. */
-export function setStop(c: Contact, on: boolean, today: DateStr): Contact {
-  if (c.stop === on) return c;
-  return addHistory(
-    { ...c, stop: on, stopSince: on ? today : "", followUp: on ? "" : c.followUp },
-    today,
-    on ? "Kontaktstopp gesetzt" : "Kontaktstopp aufgehoben",
-  );
-}
-
-/** Wer noch angesprochen werden kann: ohne „Kein Interesse“ und ohne Kontaktstopp. */
-export const liveContacts = (all: readonly Contact[]) => all.filter((c) => c.status !== "nein" && !c.stop);
-
-export const dueFollowUps = (all: readonly Contact[], today: DateStr) =>
-  liveContacts(all)
-    .filter((c) => c.followUp && c.followUp <= today)
-    .sort((a, b) => (a.followUp < b.followUp ? -1 : 1));
-
-export const overdueFollowUps = (all: readonly Contact[], today: DateStr) =>
-  liveContacts(all).filter((c) => c.followUp && c.followUp < today);
-
-/** Schlüssel zum Erkennen doppelter Namen. */
 export const nameKey = (name: string): string => name.toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
-
-/**
- * Schlüssel für die Kontaktmöglichkeit: Telefonnummern über die letzten neun
- * Ziffern (+49 170 … und 0170 … sind gleich), Profile ohne Groß- und
- * Kleinschreibung. Zu kurze Angaben ergeben keinen Schlüssel.
- */
-export function reachKey(reach: string): string {
-  const t = reach.trim().toLowerCase();
-  if (!t) return "";
-  if (/^[+0-9 ()/.-]+$/.test(t)) {
-    const digits = t.replace(/\D/g, "");
-    return digits.length >= 6 ? `tel:${digits.slice(-9)}` : "";
-  }
-  const handle = t.replace(/\s+/g, "").replace(/^@/, "");
-  return handle.length >= 3 ? `id:${handle}` : "";
-}
-
-/**
- * Mögliche Doppelte: gleicher Name (mindestens drei Zeichen) oder gleiche
- * Telefonnummer bzw. gleiches Profil. Gibt die Kennungen aller Betroffenen.
- */
-export function duplicateIds(all: readonly Contact[]): Set<string> {
-  const groups = new Map<string, string[]>();
-  const add = (key: string, id: string) => {
-    if (!key) return;
-    const g = groups.get(key);
-    if (g) g.push(id);
-    else groups.set(key, [id]);
-  };
-  for (const c of all) {
-    const n = nameKey(c.name);
-    add(n.length >= 3 ? `name:${n}` : "", c.id);
-    add(reachKey(c.reach), c.id);
-  }
-  const out = new Set<string>();
-  for (const ids of groups.values()) if (ids.length > 1) ids.forEach((id) => out.add(id));
-  return out;
-}
-
-/** Andere Kontakte mit demselben Namen oder derselben Kontaktmöglichkeit. */
-export function duplicatesOf(c: Contact, all: readonly Contact[]): Contact[] {
-  const n = nameKey(c.name);
-  const r = reachKey(c.reach);
-  return all.filter((x) => x.id !== c.id && ((n.length >= 3 && nameKey(x.name) === n) || (r && reachKey(x.reach) === r)));
-}
-
-const POTENTIAL_WEIGHT: Record<PotentialId, number> = { vp: 2, mandant: 2, eg: 1, offen: 0 };
-const PROXIMITY_WEIGHT: Record<Contact["proximity"], number> = { A: 2, B: 1, "": 1, C: 0 };
-
-/**
- * Vorgeschlagene Priorität aus Potenzial und Kontaktnähe. Ohne beides bleibt
- * es bei „Mittel“. Punkte: Vertriebspartner und Mandant 2, Empfehlungsgeber 1;
- * Nähe A 2, B 1, unbekannt 1, C 0. Ab 4 Punkten „Hoch“, ab 2 „Mittel“.
- */
-export function autoPriority(c: Pick<Contact, "potential" | "proximity">): PriorityId {
-  if (c.potential === "offen" && c.proximity === "") return "mittel";
-  const p = POTENTIAL_WEIGHT[c.potential] + PROXIMITY_WEIGHT[c.proximity];
-  return p >= 4 ? "hoch" : p >= 2 ? "mittel" : "niedrig";
-}
-
-/** Erklärung zur vorgeschlagenen Priorität, in einem Satz. */
-export function autoPriorityWhy(c: Pick<Contact, "potential" | "proximity">): string {
-  const pot = POTENTIALS.find((p) => p.id === c.potential)?.name ?? "offen";
-  const near = c.proximity ? `Nähe ${c.proximity}` : "Nähe unbekannt";
-  return `${pot}, ${near}`;
-}
-
-/**
- * Priorität folgt Potenzial und Nähe automatisch, solange du sie nicht selbst
- * geändert hast: Stand sie auf dem alten Vorschlag, gilt der neue.
- */
-export function followAutoPriority(prev: Contact, next: Contact): Contact {
-  if (prev.priority !== autoPriority(prev) || next.priority !== prev.priority) return next;
-  const p = autoPriority(next);
-  return p === next.priority ? next : { ...next, priority: p };
-}
-
-/** Nach wie vielen Tagen nachfassen, je Status (vor Anpassung an die Priorität). */
-const FOLLOW_DAYS: Partial<Record<StatusId, { days: number; why: string }>> = {
-  neu: { days: 1, why: "Noch nicht angesprochen: bald den ersten Kontakt machen." },
-  offen: { days: 1, why: "Noch nicht angesprochen: bald den ersten Kontakt machen." },
-  kontaktiert: { days: 3, why: "Nach dem ersten Kontakt nachfassen, solange das Gespräch frisch ist." },
-  gespraech: { days: 4, why: "Das Gespräch läuft: dranbleiben, ohne zu drängen." },
-  interesse: { days: 2, why: "Interesse ist da: zeitnah den nächsten Schritt anbieten." },
-  followup: { days: 7, why: "Follow-up vereinbart: nach einer Woche wieder melden." },
-  termin: { days: 1, why: "Termin steht: am Tag danach nachbereiten." },
-  beratung: { days: 3, why: "Nach der Beratung die Entscheidung einholen." },
-  gewonnen: { days: 30, why: "Nach einem Monat nach Zufriedenheit und Empfehlungen fragen." },
-  nein: { days: 90, why: "Kein Interesse: frühestens in drei Monaten neu versuchen." },
-};
-
-export interface FollowUpSuggestion {
-  date: DateStr;
-  days: number;
-  why: string;
-}
-
-/**
- * Vorschlag für die nächste Wiedervorlage aus Status und Priorität: hohe
- * Priorität halbiert den Abstand, niedrige verdoppelt ihn. Kein Vorschlag bei
- * Kontaktstopp.
- */
-export function suggestFollowUp(c: Contact, today: DateStr): FollowUpSuggestion | null {
-  if (c.stop) return null;
-  const base = FOLLOW_DAYS[c.status];
-  if (!base) return null;
-  const factor = c.priority === "hoch" ? 0.5 : c.priority === "niedrig" ? 2 : 1;
-  const days = Math.max(1, Math.round(base.days * factor));
-  const prio = factor === 1 ? "" : c.priority === "hoch" ? " Hohe Priorität: halber Abstand." : " Niedrige Priorität: doppelter Abstand.";
-  return { date: addDays(today, days), days, why: base.why + prio };
-}
 
 /** Namensliste als Tabelle für CSV: die sieben Spalten der Liste plus Verlauf-Angaben. */
 export function contactsCsvRows(all: readonly Contact[]): string[][] {
@@ -316,106 +154,32 @@ export function contactsCsvRows(all: readonly Contact[]): string[][] {
   ])];
 }
 
-/**
- * Wen heute kontaktieren: Priorität, fällige Wiedervorlage, Stillstand.
- * „Kein Interesse“ und Gewonnene fallen immer raus.
- */
-export function todayList(all: readonly Contact[], today: DateStr, limit = 12): Contact[] {
-  return liveContacts(all)
-    .filter((c) => c.status !== "gewonnen")
-    .map((c) => ({ c, sc: contactScore(c, today).points }))
-    .sort((a, b) => b.sc - a.sc)
-    .slice(0, limit)
-    .map((o) => o.c);
-}
-
-// ---------- Namensliste: Filter, Reihenfolge, Spalten ----------
-
-export type QuickFilter = "" | "fu" | "od" | "topvp" | "topmd" | "dup" | "stop";
-
-export interface ContactFilter {
-  q: string;
-  potential: PotentialId | "";
-  priority: PriorityId | "";
-  status: StatusId | "";
-  only: QuickFilter;
-  /** Stufe der Pipeline (mehrere Status), z. B. „Im Gespräch“ */
-  stage: PipeId | "";
-}
-
-export const NO_FILTER: ContactFilter = { q: "", potential: "", priority: "", status: "", only: "", stage: "" };
-
-export const QUICK_FILTERS: { id: QuickFilter; name: string }[] = [
-  { id: "", name: "Alle anzeigen" },
-  { id: "fu", name: "Follow-up fällig" },
-  { id: "od", name: "Überfällig" },
-  { id: "topvp", name: "Top 25 Vertriebspartner" },
-  { id: "topmd", name: "Top 50 Mandanten" },
-  { id: "dup", name: "Mögliche Doppelte" },
-  { id: "stop", name: "Kontaktstopp" },
-];
-
-export const isFiltered = (f: ContactFilter): boolean =>
-  Boolean(f.q.trim() || f.potential || f.priority || f.status || f.only || f.stage);
-
-const PRIO_ORDER: Record<PriorityId, number> = { hoch: 0, mittel: 1, niedrig: 2 };
+/** Stufe eines Statusnamens aus dem Verlauf, z. B. „Im Gespräch“ → 2. */
+const STAGE_BY_NAME = new Map(STATUSES.map((st) => [st.name, st.stage]));
+const STATUS_LINE = /^Status: (.+) → (.+)$/;
 
 /**
- * Filter und Reihenfolge der Namensliste wie im Prototyp: zuerst Priorität,
- * dann die früheste Wiedervorlage, dann die Reihenfolge der Erfassung.
+ * Tag der ersten Rückmeldung eines Kontakts laut Verlauf: der erste Wechsel
+ * von unter „Im Gespräch“ auf „Im Gespräch“ oder weiter. null, wenn der
+ * Verlauf keinen solchen Wechsel enthält.
  */
-export function filterContacts(all: readonly Contact[], f: ContactFilter, today: DateStr): Contact[] {
-  const q = f.q.trim().toLowerCase();
-  const dups = f.only === "dup" ? duplicateIds(all) : null;
-  return all
-    .filter((c) => {
-      if (q && !`${c.name} ${c.reach} ${c.nextStep} ${c.note} ${c.job}`.toLowerCase().includes(q)) return false;
-      if (f.potential && c.potential !== f.potential) return false;
-      if (f.priority && c.priority !== f.priority) return false;
-      if (f.status && c.status !== f.status) return false;
-      if (f.stage && (c.stop || !PIPE.find((p) => p.id === f.stage)?.statuses.includes(c.status))) return false;
-      switch (f.only) {
-        case "fu":
-          return Boolean(c.followUp) && c.followUp <= today && c.status !== "nein" && !c.stop;
-        case "od":
-          return Boolean(c.followUp) && c.followUp < today && c.status !== "nein" && !c.stop;
-        case "dup":
-          return dups!.has(c.id);
-        case "stop":
-          return c.stop;
-        case "topvp":
-          return c.topPartner;
-        case "topmd":
-          return c.topClient;
-        default:
-          return true;
-      }
-    })
-    .sort((x, y) => {
-      const d = PRIO_ORDER[x.priority] - PRIO_ORDER[y.priority];
-      if (d) return d;
-      const fx = x.followUp || "9999";
-      const fy = y.followUp || "9999";
-      if (fx !== fy) return fx < fy ? -1 : 1;
-      return x.createdAt - y.createdAt;
-    });
+export function firstResponse(c: Contact): DateStr | null {
+  for (const e of [...c.history].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const m = STATUS_LINE.exec(e.text);
+    if (!m) continue;
+    const from = STAGE_BY_NAME.get(m[1].trim());
+    const to = STAGE_BY_NAME.get(m[2].trim());
+    if (from != null && to != null && from < 2 && to >= 2) return e.date;
+  }
+  return null;
 }
 
-/** Spalten der Kanban-Ansicht. Jeder Status gehört zu genau einer Spalte. */
-export const KANBAN: { name: string; statuses: StatusId[] }[] = [
-  { name: "Neu", statuses: ["neu", "offen"] },
-  { name: "Kontaktiert", statuses: ["kontaktiert"] },
-  { name: "Im Gespräch", statuses: ["gespraech", "interesse", "followup"] },
-  { name: "Termin", statuses: ["termin"] },
-  { name: "Beratung", statuses: ["beratung"] },
-  { name: "Gewonnen", statuses: ["gewonnen"] },
-  { name: "Kein Interesse", statuses: ["nein"] },
-];
-
-/** Warum ein Kontakt in „Heute kontaktieren“ steht, in wenigen Worten. */
-export function todayReason(c: Contact, today: DateStr): "überfällig" | "heute fällig" | "hohe Priorität" | "" {
-  if (c.followUp && c.followUp < today) return "überfällig";
-  if (c.followUp === today) return "heute fällig";
-  if (c.priority === "hoch") return "hohe Priorität";
-  return "";
+/** Rückmeldungen der Namensliste je Tag: so viele Kontakte hatten an dem Tag ihre erste Rückmeldung. */
+export function responsesByDay(contacts: readonly Contact[]): Record<DateStr, number> {
+  const out: Record<DateStr, number> = {};
+  for (const c of contacts) {
+    const d = firstResponse(c);
+    if (d) out[d] = (out[d] ?? 0) + 1;
+  }
+  return out;
 }

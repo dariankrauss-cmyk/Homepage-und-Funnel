@@ -15,6 +15,7 @@ import { TEST_SECTION, TestModeCard } from "@/components/plan/TestTools";
 import { useAccess } from "@/lib/plans/client";
 import { PLANS } from "@/lib/plans/config";
 import { DashboardSettings, ProfileSettings, ExtrasSettings } from "@/components/settings/sections";
+import { ClosingTerms } from "@/components/closing/ClosingTerms";
 import { scrollToSection } from "@/lib/url";
 import { setView, useExpert } from "@/lib/store/prefs";
 
@@ -247,6 +248,7 @@ function Branding() {
 const SECTIONS = [
   { id: "darstellung", name: "Darstellung" },
   { id: "dashboard", name: "Dashboard" },
+  { id: "begriffe", name: "Begriffe" },
   { id: "profil", name: "Profil und Vorlage" },
   { id: "branding", name: "Branding" },
   { id: "extras", name: "Erfolge und Tastatur" },
@@ -267,6 +269,11 @@ export default function SettingsPage() {
       </nav>
       <Section id="darstellung"><Appearance /></Section>
       <Section id="dashboard"><DashboardSettings /></Section>
+      <Section id="begriffe">
+        <Card title="Begriffe für Abschlüsse" sub="Deine Felder unter „Abschluss“ in der Tagesplanung">
+          <div className="cb"><ClosingTerms /></div>
+        </Card>
+      </Section>
       <Section id="profil"><ProfileSettings /></Section>
       <Section id="branding"><Branding /></Section>
       <Section id="extras"><ExtrasSettings /></Section>

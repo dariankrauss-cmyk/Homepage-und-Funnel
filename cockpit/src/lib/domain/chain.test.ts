@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activityTarget, baseWindow, chain, firstResponse, monthNeed, responsesIn, workdaysLeft } from "./chain";
-import { normalizeContact, type Contact } from "./contacts";
-import { addDays, range, type DateStr } from "./dates";
+import { activityTarget, baseWindow, chain, monthNeed, workdaysLeft } from "./chain";
+import { addDays } from "./dates";
 import type { Days, Ledger } from "./performance";
 import { spanDates } from "./periods";
 import { initialVersions, type Task } from "./tasks";
@@ -14,7 +13,7 @@ const versions = initialVersions([
   task("calls", { kind: "count", target: 4, weight: 2 }),
   task("sport", { area: "personal", category: "gesundheit" }),
 ]);
-const L = (days: Days): Ledger => ({ versions, days });
+const L = (days: Days, closing?: Ledger["closing"]): Ledger => ({ versions, days, closing });
 const TODAY = "2026-12-06"; // Sonntag
 const WEEK = spanDates("week", TODAY); // 30. Nov – 6. Dez
 
@@ -38,34 +37,16 @@ function weekDays(): Days {
   return out;
 }
 
-const contact = (id: string, history: { date: DateStr; text: string }[]): Contact =>
-  normalizeContact({ id, name: id, status: "gespraech", maxStage: 2, history });
-
-describe("Rückmeldungen aus dem Verlauf", () => {
-  it("zählen den ersten Wechsel auf „Im Gespräch“ oder weiter, nicht spätere", () => {
-    const c = contact("a", [
-      { date: "2026-11-01", text: "Status: Neu → Kontaktiert" },
-      { date: "2026-12-01", text: "Status: Kontaktiert → Im Gespräch" },
-      { date: "2026-12-03", text: "Status: Im Gespräch → Termin vereinbart" },
-    ]);
-    expect(firstResponse(c)).toBe("2026-12-01");
-    expect(responsesIn([c], WEEK)).toBe(1);
-    expect(responsesIn([c], range("2026-11-01", "2026-11-30"))).toBe(0);
-  });
-
-  it("zählen auch den direkten Sprung zum Termin und ignorieren fremde Einträge", () => {
-    const c = contact("b", [
-      { date: "2026-12-02", text: "Wiedervorlage auf 5. Dez" },
-      { date: "2026-12-02", text: "Status: Kontaktiert → Termin vereinbart" },
-    ]);
-    expect(firstResponse(c)).toBe("2026-12-02");
-    expect(firstResponse(contact("c", [{ date: "2026-12-02", text: "Kontaktiert" }]))).toBeNull();
-  });
-});
+/** Rückmeldungen in die Tage schreiben, ohne die übrigen Werte zu verlieren. */
+function withResponses(days: Days, perDay: Record<string, number>): Days {
+  const out: Days = { ...days };
+  for (const [d, n] of Object.entries(perDay)) out[d] = { ...(out[d] ?? { counts: {} }), responses: n };
+  return out;
+}
 
 describe("Leistungskette", () => {
   it("sagt ohne Daten „nicht erfasst“ statt 0 und nennt keinen Engpass", () => {
-    const c = chain(L({}), [], WEEK, TODAY);
+    const c = chain(L({}), WEEK, TODAY);
     expect(c.steps.map((s) => s.label)).toEqual(["Kontaktversuche", "Rückmeldungen", "Termine", "Abschlüsse", "Umsatz"]);
     expect(c.steps[1].value).toBeNull();
     expect(c.steps[1].rateBasis).toBe("nicht erfasst");
@@ -75,7 +56,7 @@ describe("Leistungskette", () => {
   });
 
   it("rechnet Lücken gegen die eigene Quote der 90 Tage davor und findet die größte in Euro", () => {
-    const c = chain(L({ ...baseDays(), ...weekDays() }), [], WEEK, TODAY);
+    const c = chain(L({ ...baseDays(), ...weekDays() }), WEEK, TODAY);
     const by = Object.fromEntries(c.steps.map((s) => [s.key, s]));
     // Vergleich: 900 Versuche, 90 Termine (10 %), 23 Abschlüsse (25,6 %), 46.000 € (2.000 € je Abschluss)
     const close = 23 / 90;
@@ -100,16 +81,17 @@ describe("Leistungskette", () => {
 
   it("rechnet über Rückmeldungen, wenn sie in der Woche und davor zu den Terminen passen", () => {
     const base = baseWindow(WEEK);
-    const contacts: Contact[] = [];
     // 120 Rückmeldungen im Vergleichszeitraum (mehr als die 90 Termine), 6 in der Woche
-    for (let i = 0; i < 120; i++) contacts.push(contact(`v${i}`, [{ date: base[i % base.length], text: "Status: Kontaktiert → Im Gespräch" }]));
-    for (let i = 0; i < 6; i++) contacts.push(contact(`w${i}`, [{ date: WEEK[i], text: "Status: Neu → Interesse vorhanden" }]));
-    const c = chain(L({ ...baseDays(), ...weekDays() }), contacts, WEEK, TODAY);
+    const perDay: Record<string, number> = {};
+    base.forEach((d, i) => (perDay[d] = i < 30 ? 2 : 1));
+    WEEK.slice(0, 6).forEach((d) => (perDay[d] = 1));
+    const c = chain(L(withResponses({ ...baseDays(), ...weekDays() }, perDay)), WEEK, TODAY);
     expect(c.viaResponses).toBe(true);
     expect(c.note).toBeNull();
     const r = c.steps[1];
     expect(r.value).toBe(6);
     expect(r.base).toBeCloseTo(120 / 900);
+    expect(r.rateBasis).toBe("6 aus 84 Kontaktversuchen");
     expect(r.gap).toBeCloseTo(84 * (120 / 900) - 6);
     const t = c.steps[2];
     expect(t.rateLabel).toBe("Terminquote je Rückmeldung");
@@ -118,20 +100,26 @@ describe("Leistungskette", () => {
   });
 
   it("rechnet Termine direkt aus Versuchen, wenn weniger Rückmeldungen als Termine erfasst sind", () => {
-    const contacts = [contact("x", [{ date: WEEK[1], text: "Status: Kontaktiert → Im Gespräch" }])];
-    const c = chain(L({ ...baseDays(), ...weekDays() }), contacts, WEEK, TODAY);
+    const c = chain(L(withResponses({ ...baseDays(), ...weekDays() }, { [WEEK[1]]: 1 })), WEEK, TODAY);
     expect(c.viaResponses).toBe(false);
-    expect(c.note).toMatch(/weniger Rückmeldungen erfasst \(1\) als Termine \(3\)/);
+    expect(c.note).toMatch(/weniger Rückmeldungen \(1\) als Termine \(3\)/);
     expect(c.steps[1].value).toBe(1);
     expect(c.steps[1].rate).toBeNull();
     expect(c.steps[2].rateLabel).toBe("Terminquote");
+  });
+
+  it("ohne genug Rückmeldungen davor: Wert zeigen, aber nicht über sie rechnen", () => {
+    const c = chain(L(withResponses({ ...baseDays(), ...weekDays() }, { [WEEK[0]]: 3, [WEEK[1]]: 2 })), WEEK, TODAY);
+    expect(c.steps[1].value).toBe(5);
+    expect(c.viaResponses).toBe(false);
+    expect(c.note).toMatch(/Vergleichszeitraum/);
   });
 
   it("zählt nur bis heute und das Soll nur an gezählten Tagen", () => {
     const days = weekDays();
     days[WEEK[3]] = { counts: {}, rest: true };
     expect(activityTarget(L(days), WEEK, TODAY)).toBe(6 * 14);
-    const c = chain(L(days), [], [...WEEK, addDays(TODAY, 1)], TODAY);
+    const c = chain(L(days), [...WEEK, addDays(TODAY, 1)], TODAY);
     expect(c.steps[0].value).toBe(70);
   });
 });
@@ -140,7 +128,7 @@ describe("Bedarf bis zum Monatsziel", () => {
   const g = { appointments: 0, clients: 0, partners: 0, revenue: 12000 };
 
   it("rechnet rückwärts mit den eigenen Quoten und nennt jeden Schritt", () => {
-    const n = monthNeed(L({ ...baseDays(), ...weekDays() }), [], g, TODAY);
+    const n = monthNeed(L({ ...baseDays(), ...weekDays() }), g, TODAY);
     // Quoten der letzten 90 Tage bis heute: Umsatz je Abschluss, Abschluss- und Terminquote
     expect(n.missing).toBeNull();
     expect(n.clients).toBeGreaterThan(0);
@@ -151,13 +139,19 @@ describe("Bedarf bis zum Monatsziel", () => {
   });
 
   it("nimmt das strengere Ziel und schätzt ohne Daten nichts", () => {
-    const strict = monthNeed(L({ ...baseDays(), ...weekDays() }), [], { ...g, revenue: 0, clients: 30 }, TODAY);
+    const strict = monthNeed(L({ ...baseDays(), ...weekDays() }), { ...g, revenue: 0, clients: 30 }, TODAY);
     expect(strict.clients).toBe(29);
-    expect(strict.steps[0]).toBe("Mandantenziel: noch 29 Abschlüsse");
-    const none = monthNeed(L({}), [], g, TODAY);
+    expect(strict.steps[0]).toBe("Ziel Mandanten: noch 29 Abschlüsse");
+    const none = monthNeed(L({}), g, TODAY);
     expect(none.missing).toMatch(/Umsatz je Abschluss fehlen Daten/);
     expect(none.attemptsPerDay).toBeNull();
-    expect(monthNeed(L({}), [], undefined, TODAY).missing).toMatch(/Kein Monatsziel/);
+    expect(monthNeed(L({}), undefined, TODAY).missing).toMatch(/Kein Monatsziel/);
+  });
+
+  it("nennt das Ziel mit deinem Begriff fürs erste Abschlussfeld", () => {
+    const own = L({ ...baseDays(), ...weekDays() }, { names: { clients: "Kunden" }, extra: [], removed: [] });
+    expect(monthNeed(own, { ...g, revenue: 0, clients: 30 }, TODAY).steps[0]).toBe("Ziel Kunden: noch 29 Abschlüsse");
+    expect(monthNeed(L({}, { names: { clients: "Kunden" }, extra: [], removed: [] }), undefined, TODAY).missing).toBe("Kein Monatsziel für Umsatz, Kunden oder Termine gesetzt.");
   });
 
   it("zählt verbleibende Arbeitstage ohne Wochenende und markierte Ruhetage", () => {

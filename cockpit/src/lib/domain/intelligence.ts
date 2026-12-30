@@ -11,13 +11,13 @@ import { CHANNELS, type ChannelId } from "./catalog";
 import { addDays, daysBetween, daysInMonth, monthKey, parseDate, range, ymd, type DateStr } from "./dates";
 import { eur, num, num1, pct, pct1 } from "./format";
 import {
-  countsFrom, dayPerf, isRest, outcomeOf, appointmentTotal, perfOver, STREAK_THRESHOLD, sumActivity, sumOutcome,
+  countsFrom, dayPerf, isRest, outcomeOf, appointmentTotal, perfOver, STREAK_THRESHOLD, sumActivity, sumOutcome, tracksResponses,
   type Days, type Ledger,
 } from "./performance";
 import { comparableDates, monthDates, spanDates } from "./periods";
 import { EMPTY_GOAL, outputPerf, type Goal, type Goals } from "./quotas";
 import { BASE_DAYS, BASE_MIN, baseRates } from "./chain";
-import type { Contact } from "./contacts";
+import { closingName, type ClosingSetup } from "./closing";
 
 /** Rückblick für Scores und Indizes. */
 export const SCORE_WINDOW = 28;
@@ -63,7 +63,7 @@ export function businessScore(L: Ledger, goals: Goals, today: DateStr): Score {
   const parts: Part[] = [
     { label: "Aktivität", value: input?.pct ?? null, weight: output == null ? 1 : 0.5, def: "Erfüllung deiner Business-Aufgaben in den letzten 28 Tagen." },
   ];
-  if (output != null) parts.push({ label: "Ergebnis", value: output, weight: 0.5, def: "Stand deiner Monatsziele (Termine, Mandanten, Partner, Umsatz), je Ziel höchstens 100 %." });
+  if (output != null) parts.push({ label: "Ergebnis", value: output, weight: 0.5, def: `Stand deiner Monatsziele (Termine, ${closingName(L.closing, "clients")}, ${closingName(L.closing, "partners")}, Umsatz), je Ziel höchstens 100 %.` });
   if (days.length < MIN_DAYS || input == null) return { value: null, days: days.length, def: "Business-Score", why: tooFew(days.length), parts };
   return {
     value: round(parts.reduce((s, p) => s + (p.value ?? 0) * p.weight, 0)),
@@ -248,9 +248,11 @@ export function compare(L: Ledger, span: "week" | "month", today: DateStr): { ro
   const rows = [
     row("Tagesleistung im Schnitt", pc ?? 0, pp ?? 0, "pct"),
     row("Kontaktversuche", ac.total, ap.total, "num"),
+    ...(tracksResponses(L.days) ? [row("Rückmeldungen", oc.responses, op.responses, "num")] : []),
     row("Termine", oc.appointments, op.appointments, "num"),
-    row("Mandanten", oc.clients, op.clients, "num"),
-    row("Vertriebspartner", oc.partners, op.partners, "num"),
+    row(closingName(L.closing, "clients"), oc.clients, op.clients, "num"),
+    row(closingName(L.closing, "partners"), oc.partners, op.partners, "num"),
+    ...(L.closing?.extra ?? []).map((f) => row(f.name, oc.extra[f.id] ?? 0, op.extra[f.id] ?? 0, "num")),
     row("Umsatz", oc.revenue, op.revenue, "eur"),
   ];
   if (pc == null || pp == null) rows[0] = { ...rows[0], change: null };
@@ -326,9 +328,12 @@ export function channelSuccess(L: Ledger, today: DateStr, window = 90): ChannelS
 // ---------- Prognose ----------
 
 export type GoalKey = keyof Goal;
+/** Ab Werk; goalLabel nennt die eigenen Begriffe der Abschlussfelder. */
 export const GOAL_LABELS: Record<GoalKey, string> = {
   appointments: "Termine", clients: "Mandanten", partners: "Vertriebspartner", revenue: "Umsatz",
 };
+export const goalLabel = (k: GoalKey, c?: ClosingSetup): string =>
+  k === "clients" || k === "partners" ? closingName(c, k) : GOAL_LABELS[k];
 
 export interface Forecast {
   key: GoalKey;
@@ -347,7 +352,7 @@ export interface Forecast {
 
 /**
  * Tempo pro Tag als Text: Umsatz in vollen Euro, Stückzahlen mit einer Stelle.
- * `up` rundet auf, wo ein Bedarf genannt wird; 0,16 Mandanten wären sonst „0“.
+ * `up` rundet auf, wo ein Bedarf genannt wird; 0,16 Abschlüsse wären sonst „0“.
  */
 export function fmtPerDay(key: GoalKey, v: number, up = false): string {
   if (key === "revenue") return eur(up ? Math.ceil(v) : v);
@@ -377,7 +382,7 @@ export function forecastMonth(L: Ledger, goals: Goals, today: DateStr): Forecast
     }
     const fmt = k === "revenue" ? eur : num;
     return {
-      key: k, label: GOAL_LABELS[k], goal: goal[k], actual: actual[k], projected,
+      key: k, label: goalLabel(k, L.closing), goal: goal[k], actual: actual[k], projected,
       perDayNeeded: left > 0 ? missing / left : missing,
       onTrack: projected >= goal[k] || actual[k] >= goal[k],
       reachDate,
@@ -399,7 +404,7 @@ export interface Assumption {
 
 /**
  * Eingaben des Zielrechners. Die Kette ist dieselbe wie in der Leistungskette:
- * Kontaktversuche → Rückmeldungen → Termine → Mandanten → Umsatz. Sind
+ * Kontaktversuche → Rückmeldungen → Termine → Abschlüsse → Umsatz. Sind
  * Rückmeldungen nicht erfasst, geht die Rechnung direkt von den Terminen zu
  * den Kontaktversuchen (viaResponses false).
  */
@@ -411,7 +416,7 @@ export interface SimInput {
   /** true: über Rückmeldequote und Terminquote je Rückmeldung; false: über die Terminquote je Kontaktversuch */
   viaResponses: boolean;
   revenuePerClient: Assumption;
-  /** Termin → Mandant */
+  /** Termin → Abschluss */
   closeRate: Assumption;
   /** Rückmeldung → Termin */
   apptPerTalk: Assumption;
@@ -452,25 +457,26 @@ export const activeKeys = (viaResponses: boolean): AssumptionKey[] =>
  * Schlägt Annahmen aus den eigenen Daten vor, mit denselben Quoten wie die
  * Leistungskette und die Monatsrechnung: Abschluss-, Termin- und
  * Rückmeldequote aus den letzten 90 Tagen (ab den Mindestmengen der
- * Leistungskette), Umsatz je Mandant aus 12 Monaten. Bei zu wenig Daten
+ * Leistungskette), Umsatz je Abschluss aus 12 Monaten. Bei zu wenig Daten
  * neutrale Startwerte, als solche gekennzeichnet.
  */
-export function suggestAssumptions(L: Ledger, contacts: readonly Contact[], today: DateStr): Suggestion {
+export function suggestAssumptions(L: Ledger, today: DateStr): Suggestion {
   const oy = sumOutcome(L.days, range(addDays(today, -364), today));
-  const b = baseRates(L, contacts, range(addDays(today, -(BASE_DAYS - 1)), today));
+  const b = baseRates(L, range(addDays(today, -(BASE_DAYS - 1)), today));
+  const clientsName = closingName(L.closing, "clients");
   const t = b.totals;
   const span = `(${BASE_DAYS} Tage)`;
   const noResponses = t.responses
     ? `Startwert: Für eine eigene Quote braucht es mindestens ${num(BASE_MIN.responses)} Rückmeldungen und ${num(BASE_MIN.attempts)} Kontaktversuche in ${BASE_DAYS} Tagen, und nicht weniger Rückmeldungen als Termine.`
-    : "Startwert: Rückmeldungen sind nicht erfasst. Sie entstehen, wenn du in der Namensliste den Status auf „Im Gespräch“ oder weiter setzt.";
+    : "Startwert: Rückmeldungen sind nicht erfasst. Zähl sie in der Tagesplanung unter „Ergebnisse des Tages“.";
   return {
     viaResponses: b.response != null && b.apptPerResponse != null,
     revenuePerClient: oy.clients >= 3
-      ? { value: Math.round(oy.revenue / oy.clients), source: "data", basis: `${eur(oy.revenue)} Umsatz aus ${num(oy.clients)} Mandanten (12 Monate)` }
+      ? { value: Math.round(oy.revenue / oy.clients), source: "data", basis: `${eur(oy.revenue)} Umsatz, ${clientsName}: ${num(oy.clients)} (12 Monate)` }
       : { value: 2500, source: "default", basis: "Startwert ohne Daten. Trag deinen Durchschnitt ein." },
-    // Mandanten ohne erfassten Termin könnten die Quote über 100 % heben; baseRates deckelt bei 100 %.
+    // Abschlüsse ohne erfassten Termin könnten die Quote über 100 % heben; baseRates deckelt bei 100 %.
     closeRate: b.close != null
-      ? { value: b.close, source: "data", basis: `${num(t.clients)} Mandanten aus ${num(t.appointments)} Terminen ${span}` }
+      ? { value: b.close, source: "data", basis: `${clientsName}: ${num(t.clients)} aus ${num(t.appointments)} Terminen ${span}` }
       : { value: 0.25, source: "default", basis: `Startwert: Für eine eigene Quote braucht es mindestens ${num(BASE_MIN.appointments)} Termine in ${BASE_DAYS} Tagen.` },
     apptPerTalk: b.apptPerResponse != null
       ? { value: b.apptPerResponse, source: "data", basis: `${num(t.appointments)} Termine aus ${num(t.responses)} Rückmeldungen ${span}` }
@@ -487,7 +493,7 @@ export function suggestAssumptions(L: Ledger, contacts: readonly Contact[], toda
 /** Aufrunden mit Toleranz: 21 ÷ 0,7 ergibt im Rechner 30,000…04 und wäre sonst 31. */
 const ceilSafe = (x: number) => Math.ceil(x - 1e-9);
 
-/** Rechnet ein Umsatzziel rückwärts in Mandanten, Termine, Rückmeldungen und Kontaktversuche. */
+/** Rechnet ein Umsatzziel rückwärts in Abschlüsse, Termine, Rückmeldungen und Kontaktversuche. */
 export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult {
   const r = input.revenuePerClient.value;
   const c = input.closeRate.value;
@@ -518,16 +524,16 @@ export function simulate(input: SimInput, L: Ledger, today: DateStr): SimResult 
 }
 
 export const ASSUMPTION_INFO: Record<AssumptionKey, { label: string; unit: "eur" | "pct"; hint: string }> = {
-  revenuePerClient: { label: "Umsatz je Mandant", unit: "eur", hint: "Was ein neuer Mandant im Schnitt an Umsatz bringt." },
-  closeRate: { label: "Abschlussquote", unit: "pct", hint: "Anteil der Termine, aus denen ein Mandant wird." },
+  revenuePerClient: { label: "Umsatz je Abschluss", unit: "eur", hint: "Was ein Abschluss im Schnitt an Umsatz bringt." },
+  closeRate: { label: "Abschlussquote", unit: "pct", hint: "Anteil der Termine, aus denen ein Abschluss wird." },
   apptPerTalk: { label: "Terminquote je Rückmeldung", unit: "pct", hint: "Anteil der Rückmeldungen, die zu einem Termin führen." },
-  talkRate: { label: "Rückmeldequote", unit: "pct", hint: "Anteil der Kontaktversuche, auf die eine Rückmeldung (ein Gespräch) folgt." },
+  talkRate: { label: "Rückmeldequote", unit: "pct", hint: "Anteil der Kontaktversuche, auf die eine Rückmeldung folgt." },
   apptRate: { label: "Terminquote", unit: "pct", hint: "Anteil der Kontaktversuche, aus denen ein Termin wird." },
 };
 
 export const fmtAssumption = (k: AssumptionKey, v: number): string => (ASSUMPTION_INFO[k].unit === "eur" ? eur(v) : pct1(v));
 
-/** Höchster eigener Umsatz je Mandant; schützt vor Tippfehlern mit vielen Nullen. */
+/** Höchster eigener Umsatz je Abschluss; schützt vor Tippfehlern mit vielen Nullen. */
 const MAX_REVENUE_PER_CLIENT = 10_000_000;
 
 /** Nur gültige eigene Werte: Beträge über 0, Quoten über 0 bis 100 %. Alles andere fällt weg. */
@@ -587,8 +593,8 @@ export function simSteps(input: SimInput, r: SimResult): SimStep[] {
   const rpc = input.revenuePerClient.value;
   const close = input.closeRate.value;
   const steps: SimStep[] = [
-    { key: "clients", label: "Mandanten", value: r.clients, formula: `${eur(input.revenue)} ÷ ${eur(rpc)} je Mandant = ${up(div(input.revenue, rpc), r.clients)}` },
-    { key: "appointments", label: "Termine", value: r.appointments, formula: `${num(r.clients)} Mandanten ÷ ${pct1(close)} Abschlussquote = ${up(div(r.clients, close), r.appointments)}` },
+    { key: "clients", label: "Abschlüsse", value: r.clients, formula: `${eur(input.revenue)} ÷ ${eur(rpc)} je Abschluss = ${up(div(input.revenue, rpc), r.clients)}` },
+    { key: "appointments", label: "Termine", value: r.appointments, formula: `${num(r.clients)} Abschlüsse ÷ ${pct1(close)} Abschlussquote = ${up(div(r.clients, close), r.appointments)}` },
   ];
   if (input.viaResponses) {
     const appt = input.apptPerTalk.value;

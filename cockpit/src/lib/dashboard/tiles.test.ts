@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "../domain/templates";
 import {
-  added, DEFAULT_ORDER, inView, moveNextTo, normalizeTiles, removed, resized, sizeOf, TILE_IDS, TILES, widgetSpans,
+  added, DEFAULT_ORDER, inView, KPI_IDS, kpiLabel, moveNextTo, normalizeTiles, removed, resized, sizeOf, TILE_IDS, TILES, widgetSpans,
   type GridCols, type TileState, type WidgetSize,
 } from "./tiles";
 
@@ -96,26 +96,29 @@ describe("Widget-Anordnung", () => {
     expect(sizeOf(t.find((x) => x.id === "scores")!)).toBe("m");
   });
 
-  it("setzt das neue Widget „Sonstiges“ in eine gespeicherte Anordnung hinter die Disziplin", () => {
+  it("verwirft das frühere Widget „Wiedervorlagen“ und setzt neue Widgets an ihren Platz", () => {
     const old = ["lage", "chain", "insights", "followups", "trend", "heatmap", "briefing", "kpis"].map((id) => ({ id, hidden: false }));
     const ids = normalizeTiles(old).map((x) => x.id);
-    expect(ids.slice(0, 8)).toEqual(["lage", "chain", "insights", "followups", "trend", "heatmap", "misc", "briefing"]);
+    expect(ids).not.toContain("followups");
+    expect(ids.slice(0, 9)).toEqual(["lage", "results", "chain", "insights", "trend", "heatmap", "misc", "briefing", "scores"]);
+    expect([...ids].sort()).toEqual([...TILE_IDS].sort());
   });
 
   it("verschiebt vor oder hinter ein anderes Widget und lässt den Rest stehen", () => {
     const t = base();
     const ids = (l: TileState[]) => l.map((x) => x.id).slice(0, 5);
-    expect(ids(moveNextTo(t, "chain", "lage", false))).toEqual(["chain", "lage", "followups", "trend", "insights"]);
-    expect(ids(moveNextTo(t, "lage", "trend", true))).toEqual(["followups", "trend", "lage", "chain", "insights"]);
+    expect(ids(t)).toEqual(["lage", "results", "trend", "chain", "insights"]);
+    expect(ids(moveNextTo(t, "chain", "lage", false))).toEqual(["chain", "lage", "results", "trend", "insights"]);
+    expect(ids(moveNextTo(t, "lage", "trend", true))).toEqual(["results", "trend", "lage", "chain", "insights"]);
     expect(moveNextTo(t, "lage", "lage", true)).toEqual(t);
   });
 
   it("ändert die Größe stufenweise und bleibt an den Grenzen", () => {
     const t = base();
     const size = (l: TileState[], id: string) => sizeOf(l.find((x) => x.id === id)!);
-    expect(size(resized(t, "followups", 1), "followups")).toBe("m");
-    expect(size(resized(resized(t, "followups", 1), "followups", 1), "followups")).toBe("l");
-    expect(resized(t, "followups", -1)).toEqual(t);
+    expect(size(resized(t, "results", 1), "results")).toBe("m");
+    expect(size(resized(resized(t, "results", 1), "results", 1), "results")).toBe("l");
+    expect(resized(t, "results", -1)).toEqual(t);
     expect(resized(t, "chain", 1)).toEqual(t);
   });
 
@@ -135,5 +138,14 @@ describe("Widget-Anordnung", () => {
     expect(inView({ id: "scores", hidden: false }, false)).toBe(false);
     expect(inView({ id: "scores", hidden: false, pinned: true }, false)).toBe(true);
     expect(inView({ id: "scores", hidden: false }, true)).toBe(true);
+  });
+});
+
+describe("Kennzahlen", () => {
+  it("nennen die beiden Abschlussfelder mit deinen Begriffen", () => {
+    expect(kpiLabel("clients")).toBe("Mandanten");
+    expect(kpiLabel("partners", { names: { partners: "Partner" }, extra: [], removed: [] })).toBe("Partner");
+    expect(kpiLabel("appointments", { names: { clients: "Kunden" }, extra: [], removed: [] })).toBe("Vereinbarte Termine");
+    expect(KPI_IDS).not.toContain("followups");
   });
 });

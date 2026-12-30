@@ -92,11 +92,11 @@ test("Einstellungen: Widgets ordnen und ausblenden, Kennzahlen abwählen; nach D
   await page.goto("/cockpit/einstellungen#dashboard");
   const set = page.locator("#dashboard");
   await set.getByRole("button", { name: "Leistung nach oben" }).click();
-  await expect(set.getByRole("button", { name: /^Leistung verschieben, Position 7 von 18\./ })).toBeVisible();
+  await expect(set.getByRole("button", { name: /^Leistung verschieben, Position 7 von 17\./ })).toBeVisible();
   if (!isMobile) {
     // Ohne Ziehen: Pfeiltaste am Griff
-    await set.getByRole("button", { name: /^Ergebnisse verschieben, Position 12 von 18\./ }).press("ArrowUp");
-    await expect(set.getByRole("button", { name: /^Ergebnisse verschieben, Position 11 von 18\./ })).toBeFocused();
+    await set.getByRole("button", { name: /^Tageszielerreichung verschieben, Position 12 von 17\./ }).press("ArrowUp");
+    await expect(set.getByRole("button", { name: /^Tageszielerreichung verschieben, Position 11 von 17\./ })).toBeFocused();
   }
   await set.getByRole("checkbox", { name: /^Tagesbriefing/ }).uncheck();
   await set.getByRole("checkbox", { name: "Woche", exact: true }).uncheck();
@@ -114,7 +114,7 @@ test("Einstellungen: Widgets ordnen und ausblenden, Kennzahlen abwählen; nach D
     await expect(page.locator('[data-tile="kpis"] .kpi .lb')).toHaveText(["Tagesperformance", "Monat", "Erfolgsserie", "Bestleistung"]);
   };
   await check();
-  if (!isMobile) await expect(tiles.nth(9)).toHaveAttribute("data-tile", "results");
+  if (!isMobile) await expect(tiles.nth(9)).toHaveAttribute("data-tile", "today");
   await page.reload();
   await check();
 
@@ -142,7 +142,7 @@ test("Einrichtung: Vorlage mit Vorschau, Farbwelt, fertig; Aufgaben, Ziele und K
   await onb.getByRole("group", { name: "Vorlagen" }).getByRole("button", { name: /^Vertriebler/ }).click();
   const pv = onb.getByRole("group", { name: "Vorschau: Vertriebler" });
   await expect(pv.getByRole("listitem")).toHaveText(["Calls · 25 pro Tag", "Online-Akquise · 10 pro Tag", "CRM gepflegt", "Sport", "Tagesabschluss & Reflexion"]);
-  await expect(pv.getByRole("checkbox", { name: "Monatsziele vorschlagen: 20 Termine, 6 Mandanten, 12.000 €" })).toBeChecked();
+  await expect(pv.getByRole("checkbox", { name: "Monatsziele vorschlagen: 20 Termine, 6 Abschlüsse, 12.000 €" })).toBeChecked();
   await expect(pv.getByRole("checkbox", { name: /^Dashboard passend anordnen/ })).toBeChecked();
   await pv.getByRole("button", { name: "Vorlage übernehmen" }).click();
 
@@ -159,12 +159,12 @@ test("Einrichtung: Vorlage mit Vorschau, Farbwelt, fertig; Aufgaben, Ziele und K
   // Widgets der Vorlage: kompakt erst Lage und Zusammenhänge, ohne Hinweis auf Gesperrtes.
   const tiles = page.locator(".tiles > .slot");
   await expect(tiles).toHaveCount(6);
-  for (const [i, id] of ["lage", "followups", "trend", "chain", "insights", "misc"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
+  for (const [i, id] of ["lage", "results", "trend", "chain", "insights", "misc"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
   await expect(page.locator(".upsell-line")).toHaveCount(0);
   // In der Expertenansicht kommen die Detail-Widgets dazu; was der Tarif nicht enthält, steht ruhig darunter.
   await page.getByRole("switch", { name: "Expertenansicht" }).click();
-  await expect(tiles).toHaveCount(10);
-  for (const [i, id] of ["lage", "followups", "trend", "chain", "insights", "misc", "kpis", "activity", "results", "targets"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
+  await expect(tiles).toHaveCount(9);
+  for (const [i, id] of ["lage", "results", "trend", "chain", "insights", "misc", "kpis", "activity", "targets"].entries()) await expect(tiles.nth(i)).toHaveAttribute("data-tile", id);
   await expect(page.locator(".upsell-line")).toContainText("Tagesbriefing, Scores, Zielprognose sind in PLUS und PREMIUM enthalten.");
   await page.reload();
   await expect(onb).toHaveCount(0);
@@ -173,7 +173,7 @@ test("Einrichtung: Vorlage mit Vorschau, Farbwelt, fertig; Aufgaben, Ziele und K
   await expect(plus(page, "Calls")).toBeVisible();
   await expect(page.locator(".trow", { hasText: "CRM gepflegt" })).toBeVisible();
   await page.goto("/cockpit/ziele");
-  await expect(page.locator("details.gedit summary")).toContainText("20 Termine · 6 Mandanten · 12.000 € Umsatz");
+  await expect(page.locator("details.gedit summary")).toContainText("Termine 20 · Mandanten 6 · Umsatz 12.000 €");
   await page.locator("details.gedit").getByText("Ziele bearbeiten").click();
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Termine" })).toHaveValue("20");
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Umsatz (€)" })).toHaveValue("12000");
@@ -189,13 +189,14 @@ test("Einrichtung lässt sich überspringen und kommt nicht wieder", async ({ pa
   await expect(onb).toHaveCount(0);
 });
 
-test("Tastenkürzel: Hilfe, Springen, neuer Kontakt; nicht beim Tippen und nicht ausgeschaltet", async ({ page, isMobile }) => {
+test("Tastenkürzel: Hilfe und Springen; nicht beim Tippen und nicht ausgeschaltet", async ({ page, isMobile }) => {
   test.skip(isMobile, "Tastatur nur am Rechner");
   await page.goto("/cockpit");
   await expect(page.locator(".tiles > .slot").first()).toBeVisible();
   const help = page.getByRole("dialog", { name: "Tastenkürzel" });
   await page.keyboard.press("?");
-  await expect(help).toContainText("Gehe zu: Namensliste");
+  await expect(help).toContainText("Gehe zu: Tagesplanung");
+  await expect(help).not.toContainText("Namensliste");
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
 
@@ -206,16 +207,20 @@ test("Tastenkürzel: Hilfe, Springen, neuer Kontakt; nicht beim Tippen und nicht
   await page.keyboard.press("a");
   await expect(page).toHaveURL(/\/cockpit\/auswertung$/);
 
+  // „n“ legte früher einen Kontakt an; jetzt passiert nichts.
   await page.keyboard.press("n");
-  await expect(page).toHaveURL(/\/cockpit\/npl$/);
-  const name = page.getByRole("textbox", { name: "Name", exact: true });
-  await expect(name).toBeFocused();
+  await expect(page).toHaveURL(/\/cockpit\/auswertung$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  await expect(page).toHaveURL(/\/cockpit\/tag$/);
+  const note = page.getByRole("textbox", { name: "Tagesnotiz" });
+  await note.click();
   // Im Feld ist „g“ ein Buchstabe, kein Kürzel
   await page.keyboard.type("gz");
-  await expect(name).toHaveValue("gz");
-  await expect(page).toHaveURL(/\/cockpit\/npl$/);
-  await name.fill("");
-  await name.blur();
+  await expect(note).toHaveValue("gz");
+  await expect(page).toHaveURL(/\/cockpit\/tag$/);
+  await note.fill("");
+  await note.blur();
 
   await page.emulateMedia({ colorScheme: "light" });
   await page.keyboard.press("Shift+D");
@@ -267,10 +272,10 @@ test("Berichte: Briefing, Woche und Monat, CSV-Export und Druck als PDF", async 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "CSV exportieren" }).click()]);
   expect(dl.suggestedFilename()).toBe("cockpit-woche-2026-11-30.csv");
   const csv = (await (await import("node:fs/promises")).readFile(await dl.path())).toString("utf8").replace(/^﻿/, "").split("\r\n").filter(Boolean);
-  expect(csv[0]).toBe("Datum;Tagesleistung %;Online;Offline;TTV;Calls;Termine;Mandanten;Vertriebspartner;Umsatz €;Ruhetag");
+  expect(csv[0]).toBe("Datum;Tagesleistung %;Online;Offline;TTV;Calls;Rückmeldungen;Termine;Mandanten;Vertriebspartner;Umsatz €;Ruhetag");
   expect(csv).toHaveLength(8);
-  expect(csv[2]).toMatch(/^2026-12-01;\d*;10;0;0;5;2;0;0;0;$/);
-  expect(csv[4]).toMatch(/^2026-12-03;\d*;0;4;0;0;0;1;0;2500;$/);
+  expect(csv[2]).toMatch(/^2026-12-01;\d*;10;0;0;5;0;2;0;0;0;$/);
+  expect(csv[4]).toMatch(/^2026-12-03;\d*;0;4;0;0;0;0;1;0;2500;$/);
   await expect(page.getByRole("status").filter({ hasText: "CSV gespeichert." })).toBeVisible();
 
   await page.getByRole("button", { name: "Als PDF speichern" }).click();
@@ -308,7 +313,7 @@ test("Tarifseite: Preise inklusive Umsatzsteuer, gewünschter Tarif vorn, Wechse
   await page.goto("/cockpit/tarif?plan=premium&f=goal.simulator");
   const plan = (name: string) => region(page, name);
   await expect(page.getByRole("status").filter({ hasText: "Zielrechner ist in PREMIUM enthalten" }))
-    .toContainText("Zielrechner ist in PREMIUM enthalten: Rechnet dein Umsatzziel in Kontakte, Gespräche und Termine pro Tag um.");
+    .toContainText("Zielrechner ist in PREMIUM enthalten: Rechnet dein Umsatzziel in Kontaktversuche, Termine und Abschlüsse pro Tag um.");
   await expect(plan("PREMIUM")).toContainText("Passt zu deiner Auswahl");
   await expect(plan("PLUS")).not.toContainText("Beliebt");
   await expect(plan("FREE")).toContainText("Dein Tarif");
@@ -316,8 +321,8 @@ test("Tarifseite: Preise inklusive Umsatzsteuer, gewünschter Tarif vorn, Wechse
   await expect(plan("FREE").locator(".plan-price")).toContainText("0 €für immer");
   await expect(plan("PLUS").locator(".plan-price")).toContainText("14,90 €pro Monat");
   await expect(plan("PREMIUM").locator(".plan-price")).toContainText("29,90 €pro Monat");
-  await expect(plan("FREE").locator(".plan-l li")).toHaveText(["10 Aufgaben", "30 Kontakte", "30 Tage Verlauf", "2 Farbwelten"]);
-  await expect(plan("PREMIUM").locator(".plan-l li")).toHaveText(["Aufgaben: unbegrenzt", "Kontakte: unbegrenzt", "Tage Verlauf: unbegrenzt", "Alle Farbwelten plus eigene"]);
+  await expect(plan("FREE").locator(".plan-l li")).toHaveText(["10 Aufgaben", "30 Tage Verlauf", "2 Farbwelten"]);
+  await expect(plan("PREMIUM").locator(".plan-l li")).toHaveText(["Aufgaben: unbegrenzt", "Tage Verlauf: unbegrenzt", "Alle Farbwelten plus eigene"]);
 
   await page.getByRole("group", { name: "Abrechnung" }).getByRole("button", { name: /^Jährlich/ }).click();
   await expect(plan("PLUS").locator(".plan-price")).toContainText("149 €pro Jahr");
@@ -335,7 +340,7 @@ test("Tarifseite: Preise inklusive Umsatzsteuer, gewünschter Tarif vorn, Wechse
   await expect(page.getByText("Testmodus: PLUS wird jetzt simuliert. Es wurde nichts bezahlt.")).toBeVisible();
   await expect(plan("PLUS")).toContainText("Dein Tarif");
   await expect(plan("FREE")).toContainText(
-    "Danach nicht mehr enthalten: Erweitertes Dashboard, Erweiterte Analyse, Kanban-Ansicht, Kontakte importieren und 3 weitere. Deine Daten bleiben erhalten.",
+    "Danach nicht mehr enthalten: Erweitertes Dashboard, Erweiterte Analyse, Berichte als PDF, Hinweise. Deine Daten bleiben erhalten.",
   );
   // Noch nicht gebaut: angekündigt, nicht als enthalten verkauft
   await expect(plan("PLUS").locator(".plan-f li.soon")).toHaveText("Geräteabgleich · in Vorbereitung");

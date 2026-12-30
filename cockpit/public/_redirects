@@ -1,3 +1,6 @@
 # Cloudflare liest diese Datei beim Ausliefern (siehe wrangler.jsonc).
 # Bis die Produkt-Homepage steht (M5), führt die Startadresse ins Cockpit.
 / /cockpit 302
+# Die Namensliste (NPL) gibt es nicht mehr; alte Lesezeichen führen zum Dashboard.
+/cockpit/npl /cockpit 301
+/cockpit/npl/ /cockpit 301

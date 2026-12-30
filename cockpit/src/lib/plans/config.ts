@@ -15,25 +15,20 @@ export const FEATURES = {
   // FREE
   "dashboard.basic": { name: "Dashboard", value: "Tagesleistung, Woche, Monat und Erfolgsserie auf einen Blick." },
   "planner.basic": { name: "Tagesplanung", value: "Aufgaben zählen und abhaken, jeden Tag in Sekunden." },
-  "crm.basic": { name: "Namensliste", value: "Kontakte mit Status, Priorität und nächstem Schritt." },
-  "followups.basic": { name: "Wiedervorlagen", value: "Fällige Kontakte erscheinen von selbst." },
   "data.export": { name: "Datenexport", value: "Alle deine Daten jederzeit als Datei." },
   // PLUS
   "dashboard.advanced": { name: "Erweitertes Dashboard", value: "Scores, Rekorde und Vergleiche zur Vorperiode." },
   "dashboard.customize": { name: "Dashboard anpassen", value: "Widgets wählen, anordnen, vergrößern und eigene Felder unter „Sonstiges“ anlegen." },
-  "analytics.advanced": { name: "Erweiterte Analyse", value: "Umsatzentwicklung, Drill-down bis zum Tag, Kanalvergleich, Trichter und eigener Zeitraum." },
-  "crm.kanban": { name: "Kanban-Ansicht", value: "Kontakte nach Status als Spalten, ideal für die Wochenplanung." },
-  "crm.import": { name: "Kontakte importieren", value: "Telefonbuch oder Tabelle übernehmen statt abtippen." },
-  "followups.advanced": { name: "Intelligente Wiedervorlagen", value: "Vorschläge für den nächsten Kontakt, nach Potenzial und Fälligkeit sortiert." },
+  "analytics.advanced": { name: "Erweiterte Analyse", value: "Umsatzentwicklung, Drill-down bis zum Tag, Kanalvergleich und eigener Zeitraum." },
   "reports.pdf": { name: "Berichte als PDF", value: "Wochen- und Monatsbericht zum Ausdrucken oder Weitergeben." },
   "insights.basic": { name: "Hinweise", value: "Tagesbriefing mit drei Prioritäten und erkannten Trends." },
   // Noch nicht gebaut (Abgleich, M3): auf der Tarifseite als „in Vorbereitung“ markiert, nie als enthalten.
   "cloud.sync": { name: "Geräteabgleich", value: "Dieselben Daten auf Handy und Rechner.", soon: true },
   // PREMIUM
-  "analytics.premium": { name: "Premium-Analyse", value: "Jahres-Heatmaps, Kanal-Erfolg und Konversionsraten über alle Stufen." },
+  "analytics.premium": { name: "Premium-Analyse", value: "Jahresaktivität als Heatmap und Kanal-Erfolg über 90 Tage." },
   "insights.advanced": { name: "Tiefe Analysen", value: "Stärken, Schwächen und Potenziale in Wochen- und Monatsberichten." },
   forecasting: { name: "Prognosen", value: "Wann du dein Ziel erreichst, wenn du so weitermachst." },
-  "goal.simulator": { name: "Zielrechner", value: "Rechnet dein Umsatzziel in Kontakte, Gespräche und Termine pro Tag um." },
+  "goal.simulator": { name: "Zielrechner", value: "Rechnet dein Umsatzziel in Kontaktversuche, Termine und Abschlüsse pro Tag um." },
   "branding.custom": { name: "Eigenes Branding", value: "Dein Firmenname und Logo im Cockpit und in Berichten." },
   "themes.custom": { name: "Eigene Farbwelt", value: "Eigene Akzentfarben, abgestimmt auf deine Marke." },
   "reports.advanced": { name: "Erweiterte Berichte", value: "Berichte mit Prognose, Rekorden und Empfehlungen." },
@@ -51,7 +46,9 @@ export const FEATURE_IDS = Object.keys(FEATURES) as Feature[];
 
 export const RESOURCES = {
   tasks: { name: "Aufgaben", one: "Aufgabe", hint: "aktive Aufgaben in der Tagesplanung" },
-  contacts: { name: "Kontakte", one: "Kontakt", hint: "Kontakte in der Namensliste" },
+  // Gilt für gespeicherte Kontakte der früheren Namensliste beim Abgleich (M3).
+  // Im Cockpit nicht mehr angezeigt, weil sich keine neuen Kontakte anlegen lassen.
+  contacts: { name: "Kontakte", one: "Kontakt", hint: "gespeicherte Kontakte der früheren Namensliste" },
   historyDays: { name: "Tage Verlauf", one: "Tag Verlauf", hint: "Tage, die Auswertungen zurückreichen" },
   themes: { name: "Farbwelten", one: "Farbwelt", hint: "wählbare Farbwelten" },
 } as const;
@@ -83,17 +80,14 @@ export const PLANS: Record<PlanId, PlanDef> = {
     id: "free", name: "FREE", rank: 0, inherits: null, sellable: true,
     price: { monthly: 0, yearly: 0 },
     limits: { tasks: 10, contacts: 30, historyDays: 30, themes: 2 },
-    features: ["dashboard.basic", "dashboard.customize", "planner.basic", "crm.basic", "followups.basic", "data.export"],
-    tagline: "Für den Einstieg: täglich planen, zählen und nachfassen.",
+    features: ["dashboard.basic", "dashboard.customize", "planner.basic", "data.export"],
+    tagline: "Für den Einstieg: täglich planen, zählen und Abschlüsse festhalten.",
   },
   plus: {
     id: "plus", name: "PLUS", rank: 1, inherits: "free", sellable: true,
     price: { monthly: 1490, yearly: 14900 },
     limits: { tasks: 25, contacts: 500, historyDays: 365, themes: 9 },
-    features: [
-      "dashboard.advanced", "analytics.advanced", "crm.kanban", "crm.import",
-      "followups.advanced", "reports.pdf", "insights.basic", "cloud.sync",
-    ],
+    features: ["dashboard.advanced", "analytics.advanced", "reports.pdf", "insights.basic", "cloud.sync"],
     tagline: "Für alle, die ihre Akquise messen und steuern.",
   },
   premium: {

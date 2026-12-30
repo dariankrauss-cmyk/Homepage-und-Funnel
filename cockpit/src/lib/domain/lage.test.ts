@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { baseWindow } from "./chain";
-import { normalizeContact, type Contact } from "./contacts";
 import type { Days, Ledger } from "./performance";
 import { insights } from "./insights";
 import { gapIn, kurs, stand, withHints } from "./lage";
@@ -76,6 +75,12 @@ describe("Lagebild: Kurs", () => {
     expect(k.rows[0].due).toBeCloseTo(240 / 31, 6);
   });
 
+  it("nennt die Abschlussfelder mit deinen Begriffen", () => {
+    const own: Ledger = { ...L(rich()), closing: { names: { clients: "Kunden", partners: "Partner" }, extra: [], removed: [] } };
+    const k = kurs(own, { "2026-12": { appointments: 40, clients: 2, partners: 1, revenue: 0 } }, TODAY);
+    expect(k.rows.map((r) => r.label)).toEqual(["Termine", "Kunden", "Partner"]);
+  });
+
   it("hat ohne Monatsziel keine Zeilen", () => {
     expect(kurs(L(rich()), {}, TODAY).rows).toEqual([]);
     expect(kurs(L(rich()), { "2026-11": { appointments: 5, clients: 0, partners: 0, revenue: 0 } }, TODAY).rows).toEqual([]);
@@ -116,10 +121,11 @@ describe("Erkenntnisse mit einfachen Hinweisen", () => {
   });
 
   it("kennzeichnet die alten Hinweise als Aufgabe oder Beobachtung mit Ziel", () => {
-    const c: Contact[] = [normalizeContact({ id: "a", name: "A", status: "followup", maxStage: 2, followUp: "2026-12-01" })];
-    const list = insights(L(rich()), c, TODAY);
-    expect(list.find((h) => h.topic === "followup")).toMatchObject({ type: "action", href: "/cockpit/npl" });
+    const list = insights(L(rich()), TODAY);
     expect(list.find((h) => h.topic === "streak")).toMatchObject({ type: "fact", text: "Du hast 6 Tage in Folge deine Ziele erreicht." });
-    for (const h of list) expect(h.href).toMatch(/^\/cockpit\//);
+    for (const h of list) {
+      expect(h.href).toMatch(/^\/cockpit\//);
+      expect(h.href).not.toContain("/npl");
+    }
   });
 });

@@ -3,6 +3,7 @@
  * Die Anordnung gehört zu den Einstellungen (lib/store/prefs.ts); im
  * Bearbeitungsmodus wird jede Änderung sofort gespeichert.
  */
+import { closingName, type ClosingSetup } from "../domain/closing";
 import type { Feature } from "../plans/config";
 
 /** Größe eines Widgets: klein und mittel zeigen das Wichtigste, groß die ganze Karte. */
@@ -12,22 +13,21 @@ export const SIZE_NAMES: Record<WidgetSize, string> = { s: "klein", m: "mittel",
 
 /** Symbole der Widgets (components/dashboard/icons.tsx). */
 export type WidgetIcon =
-  | "compass" | "bell" | "trend" | "chain" | "bulb" | "calendar" | "spark" | "gauge" | "sun" | "target"
+  | "compass" | "trend" | "chain" | "bulb" | "calendar" | "spark" | "gauge" | "sun" | "target"
   | "pulse" | "trophy" | "ring" | "flag" | "medal" | "bars" | "radar" | "star";
 
 export const TILES = {
   lage: { name: "Lagebild", desc: "Stand, Kurs, größtes Potenzial und die nächsten drei Schritte.", feature: "dashboard.basic", level: 1, size: "m", icon: "compass" },
-  followups: { name: "Wiedervorlagen", desc: "Fällige und überfällige Kontakte mit Schnellaktionen.", feature: "followups.basic", level: 2, size: "s", icon: "bell" },
   trend: { name: "Performance-Entwicklung", desc: "Tagesleistung im Zeitraum als Linie.", feature: "dashboard.basic", level: 2, size: "s", icon: "trend" },
   chain: { name: "Leistungskette", desc: "Kontaktversuche bis Umsatz: Werte, Quoten und wo Potenzial verloren geht.", feature: "dashboard.basic", level: 1, size: "l", icon: "chain" },
-  insights: { name: "Erkenntnisse", desc: "Zielabweichungen, Engpässe, Stärken, Schwächen und Entwicklungen, als Beleg oder Vermutung gekennzeichnet.", feature: "dashboard.basic", level: 2, size: "m", icon: "bulb" },
+  insights: { name: "Erkenntnisse", desc: "Potenzial, Zielabweichungen, Stärken, Schwächen und Entwicklungen, als Beleg oder Vermutung gekennzeichnet.", feature: "dashboard.basic", level: 2, size: "m", icon: "bulb" },
   heatmap: { name: "Disziplin", desc: "Erfolgsserie und Jahresübersicht, ein Feld je Tag.", feature: "dashboard.basic", level: 2, size: "s", icon: "calendar" },
   misc: { name: "Sonstiges", desc: "Eigene Felder: Lebensbereiche, Notizen und Überschriften.", feature: "dashboard.basic", level: 2, size: "s", icon: "spark" },
   kpis: { name: "Leistung", desc: "Tag, Woche, Monat, Erfolgsserie und Bestleistung.", feature: "dashboard.basic", level: 3, size: "l", icon: "gauge" },
-  briefing: { name: "Tagesbriefing", desc: "Drei Prioritäten, fällige Wiedervorlagen, wichtige Kontakte.", feature: "insights.basic", level: 3, size: "m", icon: "sun" },
+  briefing: { name: "Tagesbriefing", desc: "Drei Prioritäten, Stand von Tag und Woche, eine Empfehlung.", feature: "insights.basic", level: 3, size: "m", icon: "sun" },
   scores: { name: "Scores", desc: "Performance-, Business- und Personal-Score, Disziplin und Konsistenz.", feature: "dashboard.advanced", level: 3, size: "m", icon: "target" },
   activity: { name: "Aktivität", desc: "Kontaktversuche je Kanal im gewählten Zeitraum.", feature: "dashboard.basic", level: 3, size: "l", icon: "pulse" },
-  results: { name: "Ergebnisse", desc: "Termine, Mandanten, Partner, Umsatz und Follow-ups.", feature: "dashboard.basic", level: 3, size: "l", icon: "trophy" },
+  results: { name: "Ergebnisse", desc: "Umsatz, Termine und deine Abschlüsse, mit deinen eigenen Begriffen.", feature: "dashboard.basic", level: 2, size: "s", icon: "trophy" },
   today: { name: "Tageszielerreichung", desc: "Ring mit Input, Personal und Output.", feature: "dashboard.basic", level: 3, size: "s", icon: "ring" },
   forecast: { name: "Zielprognose", desc: "Wann du deine Monatsziele beim jetzigen Tempo erreichst.", feature: "forecasting", level: 3, size: "m", icon: "flag" },
   records: { name: "Rekorde und Vergleiche", desc: "Persönliche Bestwerte, Woche und Monat im Vergleich, Trends.", feature: "dashboard.advanced", level: 3, size: "s", icon: "medal" },
@@ -61,13 +61,13 @@ export const sizeOf = (t: TileState): WidgetSize => t.size ?? TILES[t.id].size;
 export const inView = (t: TileState, expert: boolean): boolean => expert || tileLevel(t.id) < 3 || Boolean(t.pinned);
 
 /**
- * Standard: oben die Lage mit Wiedervorlagen und Verlauf, dann die Kette,
+ * Standard: oben die Lage mit Ergebnissen und Verlauf, dann die Kette,
  * dann Zusammenhänge; dahinter die Widgets der Expertenansicht. Mit den
  * Standardgrößen ergibt das in beiden Ansichten volle Zeilen.
  */
 export const DEFAULT_ORDER: TileId[] = [
-  "lage", "followups", "trend", "chain", "insights", "heatmap", "misc",
-  "kpis", "briefing", "scores", "activity", "results", "today", "forecast", "records", "targets", "radar", "achievements",
+  "lage", "results", "trend", "chain", "insights", "heatmap", "misc",
+  "kpis", "briefing", "scores", "activity", "today", "forecast", "records", "targets", "radar", "achievements",
 ];
 
 /** Spalten des Rasters: vier am Rechner, zwei auf Tablet und Handy. */
@@ -108,13 +108,16 @@ export const KPIS = {
   ttv: "TTV",
   calls: "Calls",
   appointments: "Vereinbarte Termine",
-  clients: "Gewonnene Mandanten",
-  partners: "Gewonnene Vertriebspartner",
+  clients: "Mandanten",
+  partners: "Vertriebspartner",
   revenue: "Umsatz",
-  followups: "Follow-ups",
 } as const;
 export type KpiId = keyof typeof KPIS;
 export const KPI_IDS = Object.keys(KPIS) as KpiId[];
+
+/** Name einer Kennzahl, die beiden Abschlussfelder mit den eigenen Begriffen. */
+export const kpiLabel = (id: KpiId, closing?: ClosingSetup): string =>
+  id === "clients" || id === "partners" ? closingName(closing, id) : KPIS[id];
 
 const isSize = (v: unknown): v is WidgetSize => v === "s" || v === "m" || v === "l";
 

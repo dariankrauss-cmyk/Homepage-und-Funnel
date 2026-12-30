@@ -34,7 +34,7 @@ export const NAV: NavItem[] = [
     </>),
   },
   {
-    href: "/cockpit/tag", name: "Tagesplanung", short: "Planung", title: "Tagesplanung", group: "work", bar: true, terms: "heute aufgaben zählen tag",
+    href: "/cockpit/tag", name: "Tagesplanung", short: "Planung", title: "Tagesplanung", group: "work", bar: true, terms: "heute aufgaben zählen tag ergebnisse termine rückmeldungen abschluss umsatz",
     icon: I(<>
       <rect x="2.4" y="3.4" width="13.2" height="12.2" rx="2.2" {...S} />
       <path d="M2.4 7.2h13.2M6 2.2v2.4M12 2.2v2.4" {...S} />
@@ -42,18 +42,18 @@ export const NAV: NavItem[] = [
     </>),
   },
   {
-    href: "/cockpit/npl", name: "NPL", title: "Namensliste (NPL)", group: "work", bar: true, terms: "kontakte namensliste crm wiedervorlage",
-    icon: I(<>
-      <circle cx="6.8" cy="6.2" r="2.7" {...S} />
-      <path d="M2.2 15.2c0-2.4 2-4 4.6-4s4.6 1.6 4.6 4" {...S} />
-      <path d="M13.2 6.2h3M13.2 9.4h3" {...S} />
-    </>),
-  },
-  {
-    href: "/cockpit/auswertung", name: "Analyse", title: "Analyse", group: "review", bar: true, terms: "auswertung analytics statistik quoten trichter kanäle diagramme umsatz soll ist",
+    href: "/cockpit/auswertung", name: "Analyse", title: "Analyse", group: "review", bar: true, terms: "auswertung analytics statistik quoten kanäle diagramme umsatz soll ist abschlüsse rückmeldungen",
     icon: I(<>
       <path d="M2.6 15.2V2.8M2.6 15.2h12.8" {...S} />
       <path d="M5.6 12.2V9M9 12.2V5.6M12.4 12.2V7.4" {...S} strokeWidth={2} />
+    </>),
+  },
+  {
+    href: "/cockpit/ziele", name: "Ziele", title: "Ziele und Reflexion", group: "review", bar: true, terms: "ziele zielrechner prognose reflexion monat",
+    icon: I(<>
+      <circle cx="9" cy="9" r="6.6" {...S} />
+      <circle cx="9" cy="9" r="3.3" {...S} />
+      <circle cx="9" cy="9" r="1" fill="currentColor" />
     </>),
   },
   {
@@ -61,14 +61,6 @@ export const NAV: NavItem[] = [
     icon: I(<>
       <path d="M4 2.4h7l3 3v10.2H4z" {...S} />
       <path d="M11 2.4v3h3M6.4 9h5.2M6.4 12h3.6" {...S} />
-    </>),
-  },
-  {
-    href: "/cockpit/ziele", name: "Ziele", title: "Ziele und Reflexion", group: "review", terms: "ziele zielrechner prognose reflexion monat",
-    icon: I(<>
-      <circle cx="9" cy="9" r="6.6" {...S} />
-      <circle cx="9" cy="9" r="3.3" {...S} />
-      <circle cx="9" cy="9" r="1" fill="currentColor" />
     </>),
   },
   {

@@ -60,6 +60,11 @@ export interface Milestone {
   detail: string;
 }
 
+/**
+ * Meilensteine aus den Tageswerten. Gewonnene Kontakte der früheren
+ * Namensliste zählen weiter als Abschlüsse, damit erreichte Meilensteine
+ * erreicht bleiben.
+ */
 export function milestones(L: Ledger, contacts: readonly Contact[], today: DateStr): Milestone[] {
   const all = Object.keys(L.days).filter((d) => d <= today);
   const total = sumOutcome(L.days, all);
@@ -73,7 +78,6 @@ export function milestones(L: Ledger, contacts: readonly Contact[], today: DateS
     m("days7", "Erste Woche", all.length, 7, "Tagen mit Einträgen"),
     m("streak7", "Sieben Tage in Folge", ls, 7, "Tagen Serie"),
     m("streak30", "Dreißig Tage in Folge", ls, 30, "Tagen Serie"),
-    m("npl100", "100 Namen in der Liste", contacts.length, 100, "Kontakten"),
     m("act1000", "1.000 Kontaktversuche", act.total, 1000, "Versuchen"),
     m("appt50", "50 Termine", total.appointments, 50, "Terminen"),
     m("won1", "Erster Abschluss", Math.max(won, total.clients + total.partners), 1, "Abschlüssen"),

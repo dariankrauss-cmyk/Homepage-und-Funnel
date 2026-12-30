@@ -10,16 +10,15 @@
  */
 import { CATEGORIES, CATEGORY_ORDER } from "./catalog";
 import { chain, monthNeed, STEP_LABELS, type Chain, type StepKey } from "./chain";
-import { overdueFollowUps, type Contact } from "./contacts";
 import { addDays, monthKey, parseDate, range, type DateStr } from "./dates";
 import { eur, num, num1, pct, pct1 } from "./format";
 import { briefing } from "./briefing";
 import { channelSuccess, countedDays, fmtPerDay, forecastMonth, negativeTrends, SCORE_WINDOW } from "./intelligence";
 import { countsFrom, perfOver, sumActivity, sumOutcome, type Ledger } from "./performance";
-import { stageConversion, type Goals } from "./quotas";
+import type { Goals } from "./quotas";
 import { CHANNELS } from "./catalog";
 
-export type InsightKind = "potential" | "goal" | "bottleneck" | "weakness" | "strength" | "trend" | "action" | "hint";
+export type InsightKind = "potential" | "goal" | "weakness" | "strength" | "trend" | "action" | "hint";
 export type Evidence = "beleg" | "vermutung";
 
 export interface SmartInsight {
@@ -55,7 +54,7 @@ export interface Smart {
 }
 
 export const KIND_LABEL: Record<InsightKind, string> = {
-  potential: "Größtes Potenzial", goal: "Zielabweichung", bottleneck: "Engpass", weakness: "Schwäche",
+  potential: "Größtes Potenzial", goal: "Zielabweichung", weakness: "Schwäche",
   strength: "Stärke", trend: "Entwicklung", action: "Nächster Schritt", hint: "Hinweis",
 };
 
@@ -65,12 +64,13 @@ const n1 = (v: number) => {
   return Number.isInteger(r) ? num(r) : num1(r);
 };
 
+/** Zählen geht in der Tagesplanung, Quoten und Umsatz stehen in der Analyse. */
 const STEP_HREF: Record<StepKey, string> = {
-  attempts: "/cockpit/tag", responses: "/cockpit/npl", appointments: "/cockpit/npl", clients: "/cockpit/npl", revenue: "/cockpit/auswertung",
+  attempts: "/cockpit/tag", responses: "/cockpit/tag", appointments: "/cockpit/auswertung", clients: "/cockpit/auswertung", revenue: "/cockpit/auswertung",
 };
 
-/** Größtes Potenzial aus der Leistungskette; sonst warme Kontakte oder der stärkste Kanal. */
-function potentialOf(c: Chain, contacts: readonly Contact[], L: Ledger, today: DateStr): SmartInsight | null {
+/** Größtes Potenzial aus der Leistungskette; sonst der stärkste Kanal. */
+function potentialOf(c: Chain, L: Ledger, today: DateStr): SmartInsight | null {
   const s = c.steps.find((x) => x.key === c.leak);
   if (s && s.gap != null && s.gapEur != null) {
     const money = `Das entspricht rund ${eur(s.gapEur)} Umsatz.`;
@@ -94,16 +94,6 @@ function potentialOf(c: Chain, contacts: readonly Contact[], L: Ledger, today: D
       figure: { value: `≈ ${eur(s.gapEur)}`, label: "Umsatz-Potenzial im Zeitraum" },
     };
   }
-  const od = overdueFollowUps(contacts, today).length;
-  if (od) {
-    return {
-      id: "potential-followups", kind: "potential", tone: "warn", title: "Warme Kontakte warten",
-      text: `${num(od)} Wiedervorlage${od === 1 ? " ist" : "n sind"} überfällig. Diese Kontakte kennen dich schon.`,
-      evidence: "beleg", basis: "Kontakte mit Wiedervorlage vor heute, ohne „Kein Interesse“ und Kontaktstopp.",
-      href: "/cockpit/npl", weight: 0,
-      figure: { value: num(od), label: od === 1 ? "überfällige Wiedervorlage" : "überfällige Wiedervorlagen" },
-    };
-  }
   const ch = channelSuccess(L, today).filter((x) => x.per100 != null);
   if (ch.length >= 2) {
     const best = ch[0];
@@ -119,22 +109,6 @@ function potentialOf(c: Chain, contacts: readonly Contact[], L: Ledger, today: D
     }
   }
   return null;
-}
-
-/** Engpass im Gesamtbestand der Namensliste, sofern er nicht schon das Potenzial ist. */
-function bottleneckOf(contacts: readonly Contact[], leak: StepKey | null): SmartInsight | null {
-  const { steps, bottleneck } = stageConversion(contacts);
-  if (bottleneck == null) return null;
-  const st = steps[bottleneck];
-  const prev = steps[bottleneck - 1];
-  const same: Partial<Record<StepKey, string>> = { responses: "Gespräche", appointments: "Termine", clients: "Abschlüsse" };
-  if (leak && same[leak] === st.label) return null;
-  return {
-    id: `bottleneck-${bottleneck}`, kind: "bottleneck", tone: "warn", title: `Engpass: ${prev.label} → ${st.label}`,
-    text: `Nur ${pct(st.fromPrev)} kommen weiter (${num(st.value)} von ${num(prev.value)}). Hier verlierst du anteilig die meisten Kontakte.`,
-    evidence: "beleg", basis: "Gesamtbestand der Namensliste: höchste je erreichte Stufe je Kontakt.",
-    href: "/cockpit/auswertung", weight: 1 - (st.fromPrev ?? 0),
-  };
 }
 
 /** Abweichung von den Monatszielen beim jetzigen Tempo. */
@@ -239,10 +213,10 @@ function trendsOf(L: Ledger, today: DateStr): SmartInsight[] {
 }
 
 /** Die drei nächsten Schritte: Prioritäten des Briefings, ergänzt um das nötige Tempo fürs Monatsziel. */
-function actionsOf(L: Ledger, contacts: readonly Contact[], goals: Goals, today: DateStr, allow: Allow): SmartInsight[] {
-  const b = briefing(L, contacts, goals, today);
+function actionsOf(L: Ledger, goals: Goals, today: DateStr, allow: Allow): SmartInsight[] {
+  const b = briefing(L, goals, today);
   const dt = parseDate(today);
-  const need = monthNeed(L, contacts, goals[monthKey(dt.getFullYear(), dt.getMonth())], today);
+  const need = monthNeed(L, goals[monthKey(dt.getFullYear(), dt.getMonth())], today);
   const cand: SmartInsight[] = [];
   const pace = need.pacePerDay;
   const perDay = need.attemptsPerDay;
@@ -274,17 +248,16 @@ const ALL: Allow = () => true;
  * Ziele, Trends und Stärken beziehen sich auf Monat, 14 bzw. 28 und 90 Tage;
  * jede Erkenntnis nennt ihre Grundlage.
  */
-export function smart(L: Ledger, contacts: readonly Contact[], goals: Goals, today: DateStr, dates: readonly DateStr[], allow: Allow = ALL): Smart {
-  const c = chain(L, contacts, dates, today);
+export function smart(L: Ledger, goals: Goals, today: DateStr, dates: readonly DateStr[], allow: Allow = ALL): Smart {
+  const c = chain(L, dates, today);
   const ok = (x: SmartInsight | null) => (x && allow(x) ? x : null);
-  const potential = ok(potentialOf(c, contacts, L, today));
+  const potential = ok(potentialOf(c, L, today));
   const goal = goalOf(L, goals, today);
-  const bottleneck = bottleneckOf(contacts, c.leak);
   const sw = strengthsOf(L, today);
   const trends = trendsOf(L, today);
-  const insights = [potential, goal, bottleneck, ...sw.filter((x) => x.kind === "weakness"), ...trends.filter((x) => x.tone === "bad"), ...sw.filter((x) => x.kind === "strength"), ...trends.filter((x) => x.tone === "good")]
+  const insights = [potential, goal, ...sw.filter((x) => x.kind === "weakness"), ...trends.filter((x) => x.tone === "bad"), ...sw.filter((x) => x.kind === "strength"), ...trends.filter((x) => x.tone === "good")]
     .filter((x): x is SmartInsight => x != null && allow(x));
-  return { potential, insights, actions: actionsOf(L, contacts, goals, today, allow), chain: c };
+  return { potential, insights, actions: actionsOf(L, goals, today, allow), chain: c };
 }
 
 /** Name der Stufe für Texte außerhalb dieser Datei. */

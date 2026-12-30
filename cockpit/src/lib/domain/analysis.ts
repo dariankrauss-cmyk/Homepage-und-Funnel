@@ -5,9 +5,10 @@
  * Grundlage mit, und wo nichts erfasst ist, steht null statt einer Null.
  */
 import { CATEGORIES, CATEGORY_ORDER, CHANNELS, type CategoryId } from "./catalog";
+import { closingName, type ClosingSetup } from "./closing";
 import { daysInMonth, MON3, MONTHS, monthKey, parseDate, range, ymd, type DateStr } from "./dates";
 import {
-  appointmentTotal, countOf, countsFrom, firstDay, isRest, outcomeOf, perfOver, shownDayPerf, sumOutcome,
+  appointmentTotal, countOf, countsFrom, firstDay, isRest, outcomeOf, perfOver, shownDayPerf, sumOutcome, tracksResponses,
   type Days, type Ledger,
 } from "./performance";
 import type { Goals } from "./quotas";
@@ -15,17 +16,56 @@ import { currentTaskList, targetOf, tasksOn } from "./tasks";
 
 // ---------- Verlauf ----------
 
-export type SeriesMetric = "activity" | "appointments" | "clients" | "partners" | "revenue" | "performance";
+type FixedMetric = "activity" | "responses" | "appointments" | "clients" | "partners" | "revenue" | "performance";
+/** Feste Kennzahlen und eigene Abschlussfelder ("extra:" und ihre Kennung). */
+export type SeriesMetric = FixedMetric | `extra:${string}`;
 
-export const SERIES_METRICS: Record<SeriesMetric, { label: string; def: string }> = {
+/** Ab Werk; clients und partners tragen in seriesOptions die eigenen Namen. */
+export const SERIES_METRICS: Record<FixedMetric, { label: string; def: string }> = {
   activity: { label: "Kontaktversuche", def: "Zähler deiner Akquise-Kanäle (Online, Offline, TTV, Calls), Summe je Tag." },
+  responses: { label: "Rückmeldungen", def: "Rückmeldungen je Tag, wie du sie in der Tagesplanung zählst." },
   appointments: { label: "Termine", def: "Vereinbarte Termine je Tag, über alle Kanäle." },
-  clients: { label: "Mandanten", def: "Neue Mandanten je Tag laut Tageseintrag." },
-  partners: { label: "Vertriebspartner", def: "Neue Vertriebspartner je Tag laut Tageseintrag." },
+  clients: { label: "Mandanten", def: "Abschlüsse im ersten Feld des Bereichs „Abschluss“, je Tag laut Tageseintrag." },
+  partners: { label: "Vertriebspartner", def: "Abschlüsse im zweiten Feld des Bereichs „Abschluss“, je Tag laut Tageseintrag." },
   revenue: { label: "Umsatz", def: "Umsatz je Tag laut Tageseintrag." },
   performance: { label: "Tagesleistung", def: "Gewichteter Erfüllungsgrad deiner Tagesziele je Tag. Ruhetage haben keinen Wert." },
 };
-export const SERIES_IDS = Object.keys(SERIES_METRICS) as SeriesMetric[];
+
+export interface SeriesOption {
+  id: SeriesMetric;
+  label: string;
+  def: string;
+  /** Felder aus dem Bereich „Abschluss“: Werte ohne Zählwort, der Name steht daneben */
+  closing: boolean;
+}
+
+/**
+ * Wählbare Kennzahlen für den Verlauf, mit den eigenen Namen der
+ * Abschlussfelder und den eigenen Feldern. Rückmeldungen erst, wenn welche
+ * gezählt sind: sonst stünde eine Linie bei 0, wo nur nicht gezählt wurde.
+ */
+export function seriesOptions(L: Ledger): SeriesOption[] {
+  const fixed = (id: FixedMetric, closing = false): SeriesOption => ({ id, ...SERIES_METRICS[id], closing });
+  const named = (id: "clients" | "partners"): SeriesOption => ({ ...fixed(id, true), label: closingName(L.closing, id) });
+  return [
+    fixed("activity"),
+    ...(tracksResponses(L.days) ? [fixed("responses")] : []),
+    fixed("appointments"),
+    named("clients"),
+    named("partners"),
+    ...(L.closing?.extra ?? []).map((f): SeriesOption => ({
+      id: `extra:${f.id}`, label: f.name, closing: true, def: `Dein eigenes Feld im Bereich „Abschluss“, je Tag laut Tageseintrag.`,
+    })),
+    fixed("revenue"),
+    fixed("performance"),
+  ];
+}
+
+/** Name und Rechnung einer Kennzahl; unbekannte (etwa ein entferntes eigenes Feld) fallen auf Termine zurück. */
+export function seriesOption(L: Ledger, id: SeriesMetric): SeriesOption {
+  const all = seriesOptions(L);
+  return all.find((o) => o.id === id) ?? all.find((o) => o.id === "appointments")!;
+}
 
 /**
  * Wert einer Kennzahl an einem Tag. null heißt „keine Daten“: künftige Tage,
@@ -37,7 +77,9 @@ export function metricOn(L: Ledger, d: DateStr, metric: SeriesMetric, today: Dat
   if (metric === "performance") return shownDayPerf(L, d, today);
   if (metric === "activity") return CHANNELS.reduce((s, c) => s + countOf(L.days, d, c.id), 0);
   const o = outcomeOf(L.days, d);
-  return metric === "appointments" ? appointmentTotal(o) : o[metric];
+  if (metric.startsWith("extra:")) return o.extra[metric.slice(6)] ?? 0;
+  if (metric === "appointments") return appointmentTotal(o);
+  return o[metric as "responses" | "clients" | "partners" | "revenue"];
 }
 
 export interface SeriesPoint {
@@ -142,7 +184,7 @@ const GOAL_KEYS: GoalKey[] = ["appointments", "clients", "partners", "revenue"];
 /**
  * Ergebnis gegen das anteilige Monatsziel. Jeder Tag im Zeitraum bringt den
  * Tagesanteil des Ziels seines Monats mit (Ziel ÷ Tage im Monat). Je Ziel
- * (Termine, Mandanten, Vertriebspartner, Umsatz): Ist ÷ anteiliges Soll,
+ * (Termine, die beiden festen Abschlussfelder, Umsatz): Ist ÷ anteiliges Soll,
  * höchstens 100 %, dann der Durchschnitt. null ohne Monatsziel im Zeitraum.
  * So misst eine Woche nicht gegen das ganze Monatsziel.
  */
@@ -169,8 +211,9 @@ export interface ProfileAxis {
   basis: string;
 }
 
-export const OUTPUT_DEF =
-  "Output: Ergebnis gegen das anteilige Monatsziel. Je gesetztem Ziel (Termine, Mandanten, Vertriebspartner, Umsatz) Ist geteilt durch den Anteil des Monatsziels für die Tage im Zeitraum ab deinem ersten Eintrag, höchstens 100 %, dann gemittelt.";
+/** Rechenweg des Outputs, mit den eigenen Namen der Abschlussfelder. */
+export const outputDef = (c?: ClosingSetup): string =>
+  `Output: Ergebnis gegen das anteilige Monatsziel. Je gesetztem Ziel (Termine, ${closingName(c, "clients")}, ${closingName(c, "partners")}, Umsatz) Ist geteilt durch den Anteil des Monatsziels für die Tage im Zeitraum ab deinem ersten Eintrag, höchstens 100 %, dann gemittelt.`;
 
 /**
  * Leistungsprofil: je Kategorie der Erfüllungsgrad ihrer Aufgaben (wie die
@@ -243,7 +286,7 @@ export interface RevenueTrend {
   yearGoal: { goal: number; months: number } | null;
   /** Durchschnitt der vollen Monate mit Daten (ohne laufenden und angeschnittene Monate) */
   avgMonth: { v: number | null; months: number };
-  /** Umsatz je neuem Mandanten über die gezeigten Monate */
+  /** Umsatz je Abschluss (erstes Abschlussfeld) über die gezeigten Monate */
   perClient: { v: number | null; revenue: number; clients: number };
   best: RevenueMonth | null;
 }
@@ -263,7 +306,7 @@ function sumRange(days: Days, from: DateStr, to: DateStr): { revenue: number; cl
 /**
  * Umsatz je Monat über die letzten `count` Monate (mit dem laufenden), dazu
  * seit Jahresbeginn gegen das Vorjahr, Jahresziel aus den Monatszielen,
- * Monatsdurchschnitt, Umsatz je Mandant und bester Monat. `from` ist die
+ * Monatsdurchschnitt, Umsatz je Abschluss und bester Monat. `from` ist die
  * Verlaufsgrenze des Tarifs (null: unbegrenzt).
  */
 export function revenueTrend(L: Ledger, goals: Goals, today: DateStr, from: DateStr | null, count = 12): RevenueTrend {

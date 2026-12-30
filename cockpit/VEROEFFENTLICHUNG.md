@@ -42,7 +42,7 @@ Grundregeln für alle Schritte:
 | **Steuerstatus** | Mit Umsatzsteuer: Preise inklusive USt, Stripe Tax an (Abschnitt 5.6). Als Kleinunternehmer (§ 19 UStG): keine USt; dann auf der Tarifseite (`src/components/pages/PlanPage.tsx`) „Preise inklusive gesetzlicher Umsatzsteuer“ ersetzen durch „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet“ und `STRIPE_AUTOMATIC_TAX` leer lassen. Mit Steuerberatung klären, auch OSS für Kunden im EU-Ausland. |
 | **Preise** | `src/lib/plans/config.ts` (in Cent) und die Stripe-Preise müssen gleich sein: PLUS 14,90 € im Monat und 149 € im Jahr, PREMIUM 29,90 € und 299 €. Wer Preise ändert, ändert beide Stellen. |
 | **Probezeit** | `TRIAL_DAYS`, etwa `14`. Gilt nur für das erste Abo eines Kontos. |
-| **Grenzen** | FREE 10 Aufgaben, 30 Kontakte, 30 Tage Verlauf, 2 Farbwelten; PLUS 25, 500, 365, 9; PREMIUM unbegrenzt. Stehen in `config.ts` und in `supabase/migrations/0002_saas.sql`; `sql-limits.test.ts` prüft, dass beide gleich sind. |
+| **Grenzen** | FREE 10 Aufgaben, 30 Kontakte, 30 Tage Verlauf, 2 Farbwelten; PLUS 25, 500, 365, 9; PREMIUM unbegrenzt. Stehen in `config.ts` und in `supabase/migrations/0002_saas.sql`; `sql-limits.test.ts` prüft, dass beide gleich sind. Die Kontaktgrenze stammt aus der früheren Namensliste und steht nicht mehr auf der Tarifseite; vor dem Geräteabgleich entscheiden, ob sie wegfällt (ARCHITEKTUR.md, „Konfiguration“). |
 
 ## 2. Produkt: offen vor dem Verkauf
 
@@ -54,7 +54,9 @@ Grundregeln für alle Schritte:
   `mergeRemote`, Kontakte, Notizen und Rückblicke Ende-zu-Ende verschlüsselt
   (Tresor in `src/lib/crypto`, Schema in `0001_init.sql`), dazu die
   Tresor-Oberfläche (Tresor-Passwort, Wiederherstellungsschlüssel, je Gerät
-  entsperren). Danach `soon: true` entfernen.
+  entsperren). Neu dazu: Spalten für Rückmeldungen und eigene Abschlussfelder
+  in `days` und ein Datensatz für die Begriffe (`closing`). Danach
+  `soon: true` entfernen.
 - **Kündigungsweg nach § 312k BGB:** Das Cockpit verlinkt „Verträge hier
   kündigen“ auf `<NEXT_PUBLIC_LEGAL_BASE>/kuendigen`. Diese Seite fehlt noch auf
   der Homepage. Sie braucht: ein Formular ohne Anmeldung (Name, E-Mail des

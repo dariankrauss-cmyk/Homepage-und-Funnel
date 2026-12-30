@@ -13,7 +13,6 @@ import Dashboard from "@/components/pages/Dashboard";
 import DataPage from "@/components/pages/DataPage";
 import DayPlanner from "@/components/pages/DayPlanner";
 import GoalsPage from "@/components/pages/GoalsPage";
-import NplPage from "@/components/pages/NplPage";
 import ReportsPage from "@/components/pages/ReportsPage";
 import SettingsPage from "@/components/pages/SettingsPage";
 import PlanPage from "@/components/pages/PlanPage";
@@ -25,8 +24,7 @@ import WebsitePage from "@/components/pages/WebsitePage";
 const PAGES: Record<string, { title: string; Page: () => React.ReactNode }> = {
   "/cockpit": { title: "Dashboard", Page: Dashboard },
   "/cockpit/tag": { title: "Tagesplanung", Page: DayPlanner },
-  "/cockpit/npl": { title: "Namensliste", Page: NplPage },
-  "/cockpit/auswertung": { title: "Auswertung", Page: Analytics },
+  "/cockpit/auswertung": { title: "Analyse", Page: Analytics },
   "/cockpit/ziele": { title: "Ziele und Reflexion", Page: GoalsPage },
   "/cockpit/daten": { title: "Daten", Page: DataPage },
   "/cockpit/berichte": { title: "Briefing und Berichte", Page: ReportsPage },

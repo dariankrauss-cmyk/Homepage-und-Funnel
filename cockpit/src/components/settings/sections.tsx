@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Card, Modal } from "@/components/ui";
 import { Sortable } from "@/components/Sortable";
 import { Locked, PlanBadge, PlanTag, useFeature } from "@/components/plan/Gate";
-import { KPIS, KPI_IDS, TILES, moveTile, normalizeTiles, tilesFromTemplate, type KpiId, type TileId } from "@/lib/dashboard/tiles";
+import { KPI_IDS, TILES, kpiLabel, moveTile, normalizeTiles, tilesFromTemplate, type KpiId, type TileId } from "@/lib/dashboard/tiles";
 import { monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num } from "@/lib/domain/format";
 import { EMPTY_GOAL } from "@/lib/domain/quotas";
@@ -22,6 +22,7 @@ import { prefs, usePrefs } from "@/lib/store/prefs";
 /** Widgets als Liste anordnen, ein- und ausblenden; einzelne Kennzahlen ausblenden. Größe und Anordnung auch direkt auf dem Dashboard. */
 export function DashboardCustomizer() {
   const p = usePrefs();
+  const s = useStore();
   const access = useAccess();
   const can = useFeature("dashboard.customize");
   const setTiles = (fn: (t: typeof p.tiles) => typeof p.tiles) => prefs.set((cur) => ({ ...cur, tiles: fn(cur.tiles) }));
@@ -71,7 +72,7 @@ export function DashboardCustomizer() {
             {KPI_IDS.map((k) => (
               <label key={k} className="ck">
                 <input type="checkbox" checked={!p.hiddenKpis.includes(k)} onChange={() => toggleKpi(k)} />
-                {KPIS[k]}
+                {kpiLabel(k, s?.state.data.closing)}
               </label>
             ))}
           </div>
@@ -139,7 +140,7 @@ export function TemplatePicker({ onDone }: { onDone?: (id: TemplateId) => void }
           </button>
         ))}
       </div>
-      {done && <p className="npl-msg" role="status" style={{ marginTop: 12, borderRadius: 10 }}>{done}</p>}
+      {done && <p className="msg-ok" role="status" style={{ marginTop: 12, borderRadius: 10 }}>{done}</p>}
       {tpl && plan && (
         <div className="tpl-pv" aria-label={`Vorschau: ${tpl.name}`} role="group">
           {tpl.tasks.length ? (
@@ -165,7 +166,7 @@ export function TemplatePicker({ onDone }: { onDone?: (id: TemplateId) => void }
               <input type="checkbox" checked={withGoals && !hasGoal} disabled={hasGoal} onChange={(e) => setWithGoals(e.target.checked)} />
               {hasGoal
                 ? "Monatsziele: du hast schon eigene, die bleiben."
-                : `Monatsziele vorschlagen: ${num(tpl.goal.appointments)} Termine, ${num(tpl.goal.clients)} Mandanten, ${eur(tpl.goal.revenue)}`}
+                : `Monatsziele vorschlagen: ${num(tpl.goal.appointments)} Termine, ${num(tpl.goal.clients)} Abschlüsse, ${eur(tpl.goal.revenue)}`}
             </label>
           )}
           {tpl.tiles.length > 0 && (

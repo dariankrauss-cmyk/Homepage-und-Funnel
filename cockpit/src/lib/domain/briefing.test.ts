@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { awards, level, milestones, weeklyChallenge } from "./achievements";
 import { briefing, daysCsv, report, toCsv } from "./briefing";
 import { normalizeContact } from "./contacts";
+import type { ClosingSetup } from "./closing";
 import { addDays, range } from "./dates";
 import type { Days, Ledger } from "./performance";
 import { initialVersions, type Task } from "./tasks";
@@ -14,27 +15,21 @@ const versions = initialVersions([
   task("calls", { name: "Calls", kind: "count", target: 4, weight: 2 }),
   task("sport", { name: "Sport", area: "personal", category: "gesundheit" }),
 ]);
-const L = (days: Days): Ledger => ({ versions, days });
+const L = (days: Days, closing?: ClosingSetup): Ledger => ({ versions, days, closing });
 const TODAY = "2026-12-06";
 
 describe("Tagesbriefing", () => {
-  it("setzt überfällige Wiedervorlagen und die größte Lücke nach vorn", () => {
-    const contacts = [
-      normalizeContact({ id: "a", name: "Anna Alt", followUp: "2026-12-01", status: "followup", priority: "hoch", potential: "mandant" }),
-      normalizeContact({ id: "b", name: "Ben Bald", followUp: TODAY, status: "kontaktiert" }),
-    ];
-    const b = briefing(L({ [TODAY]: { counts: { online: 2 } } }), contacts, {}, TODAY);
-    expect(b.priorities).toHaveLength(3);
-    expect(b.priorities[0].title).toBe("1 überfällige Wiedervorlage erledigen");
-    expect(b.priorities[0].why).toBe("Anna Alt");
-    expect(b.priorities[1].title).toBe("8 × Online-Akquise");
+  it("setzt die größte Lücke im Tagesziel nach vorn", () => {
+    const b = briefing(L({ [TODAY]: { counts: { online: 2 } } }), {}, TODAY);
+    expect(b.priorities[0]).toMatchObject({ title: "8 × Online-Akquise", why: "bis zum Tagesziel von 10", href: "/cockpit/tag" });
+    expect(b.priorities.map((p) => p.id)).toEqual(["task-online", "personal"]);
+    expect(b.priorities[1]).toMatchObject({ title: "1 persönliche Aufgabe", why: "Sport" });
     expect(b.openTasks.map((t) => t.name)).toEqual(["Online-Akquise", "Calls", "Sport"]);
-    expect(b.followUps.map((c) => c.name)).toEqual(["Anna Alt", "Ben Bald"]);
     expect(b.recommendations).toContain("Setze Monatsziele, dann rechnet das Cockpit Prognose und nötiges Tempo für dich.");
   });
 
   it("zeigt an Ruhetagen keine offenen Aufgaben", () => {
-    const b = briefing(L({ [TODAY]: { counts: {}, rest: true } }), [], {}, TODAY);
+    const b = briefing(L({ [TODAY]: { counts: {}, rest: true } }), {}, TODAY);
     expect(b.openTasks).toEqual([]);
     expect(b.perfToday).toBeNull();
   });
@@ -45,7 +40,7 @@ describe("Berichte", () => {
     const days: Days = {};
     for (const d of range("2026-11-23", "2026-11-29")) days[d] = { counts: { online: 4, calls: 4, sport: 0 } };
     for (const d of range("2026-11-30", TODAY)) days[d] = { counts: { online: 10, calls: 4, sport: 0 }, appointments: { online: 1 } };
-    const r = report(L(days), [], {}, "week", "2026-11-30", TODAY);
+    const r = report(L(days), {}, "week", "2026-11-30", TODAY);
     expect(r.title).toBe("Wochenbericht KW 49");
     const online = r.lines.find((l) => l.label === "Online")!;
     expect(online).toMatchObject({ cur: "70", prev: "28" });
@@ -59,10 +54,27 @@ describe("Berichte", () => {
 
   it("prüft Monatsziele erst am Monatsende als verfehlt", () => {
     const goals = { "2026-12": { appointments: 30, clients: 0, partners: 0, revenue: 0 } };
-    const r = report(L({ [TODAY]: { counts: {}, appointments: { online: 2 } } }), [], goals, "month", TODAY, TODAY);
+    const r = report(L({ [TODAY]: { counts: {}, appointments: { online: 2 } } }), goals, "month", TODAY, TODAY);
     expect(r.weaknesses.join(" ")).not.toContain("verfehlt");
-    const done = report(L({ "2026-11-10": { counts: {}, appointments: { online: 2 } } }), [], { "2026-11": goals["2026-12"] }, "month", "2026-11-01", TODAY);
+    const done = report(L({ "2026-11-10": { counts: {}, appointments: { online: 2 } } }), { "2026-11": goals["2026-12"] }, "month", "2026-11-01", TODAY);
     expect(done.weaknesses).toContain("Ziel Termine verfehlt: 2 von 30.");
+  });
+
+  it("zeigt Rückmeldungen nur, wenn welche gezählt sind, und deine Begriffe für Abschlüsse", () => {
+    const closing: ClosingSetup = { names: { clients: "Kunden" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] };
+    const days: Days = {
+      "2026-11-30": { counts: { online: 10 }, responses: 4, clients: 1, extra: { xpolicen0001: 2 } },
+      "2026-11-24": { counts: { online: 10 }, responses: 2, extra: { xpolicen0001: 1 } },
+    };
+    const r = report(L(days, closing), {}, "week", "2026-11-30", TODAY);
+    const by = Object.fromEntries(r.lines.map((l) => [l.label, l]));
+    expect(by["Rückmeldungen"]).toMatchObject({ cur: "4", prev: "2" });
+    expect(by["Kunden"]).toMatchObject({ cur: "1", prev: "0" });
+    expect(by["Policen"]).toMatchObject({ cur: "2", prev: "1" });
+    expect(by["Mandanten"]).toBeUndefined();
+    const plain = report(L({ "2026-11-30": { counts: { online: 10 } } }), {}, "week", "2026-11-30", TODAY);
+    expect(plain.lines.map((l) => l.label)).not.toContain("Rückmeldungen");
+    expect(plain.lines.map((l) => l.label)).toContain("Mandanten");
   });
 
   it("schreibt CSV, das Excel richtig liest und nichts ausführt", () => {
@@ -72,7 +84,15 @@ describe("Berichte", () => {
     expect(csv).toContain('"Er sagt ""ja""; gut";1');
     // Tagesleistung: Online halb (Gewicht 2), Calls und Sport offen: 1 / 5 = 20 %
     const rows = daysCsv(L({ [TODAY]: { counts: { online: 5 }, revenue: 900 } }), [TODAY]);
-    expect(rows[1]).toEqual([TODAY, 20, 5, 0, 0, 0, 0, 0, 0, 900, ""]);
+    expect(rows[0]).toEqual(["Datum", "Tagesleistung %", "Online", "Offline", "TTV", "Calls", "Rückmeldungen", "Termine", "Mandanten", "Vertriebspartner", "Umsatz €", "Ruhetag"]);
+    expect(rows[1]).toEqual([TODAY, 20, 5, 0, 0, 0, 0, 0, 0, 0, 900, ""]);
+  });
+
+  it("CSV der Tage mit eigenen Feldern unter deinen Namen", () => {
+    const closing: ClosingSetup = { names: { partners: "Partner" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] };
+    const rows = daysCsv(L({ [TODAY]: { counts: {}, responses: 3, extra: { xpolicen0001: 2 }, rest: true } }, closing), [TODAY]);
+    expect(rows[0].slice(6)).toEqual(["Rückmeldungen", "Termine", "Mandanten", "Partner", "Policen", "Umsatz €", "Ruhetag"]);
+    expect(rows[1]).toEqual([TODAY, "", 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, "ja"]);
   });
 });
 
@@ -86,7 +106,11 @@ describe("Erfolge", () => {
     expect(lv.next?.name).toBe("Etabliert");
     const ms = milestones(L(days), [], TODAY);
     expect(ms.find((m) => m.id === "streak30")?.done).toBe(true);
-    expect(ms.find((m) => m.id === "npl100")?.detail).toBe("0 von 100 Kontakten");
+    expect(ms.map((m) => m.id)).not.toContain("npl100");
+    expect(ms.find((m) => m.id === "won1")?.done).toBe(false);
+    // Gewonnene Kontakte der früheren Namensliste zählen weiter, damit Erreichtes erreicht bleibt.
+    const won = milestones(L(days), [normalizeContact({ name: "Mara Beispiel", status: "gewonnen" })], TODAY);
+    expect(won.find((m) => m.id === "won1")).toMatchObject({ done: true, detail: "1 von 1 Abschlüssen" });
     expect(awards(L(days), TODAY).map((a) => a.id)).toEqual(["perfect-week", "streak14"]);
   });
 

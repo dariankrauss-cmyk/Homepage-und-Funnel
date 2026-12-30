@@ -12,7 +12,6 @@ export const INSIGHT_FEATURE: Record<InsightKind, Feature> = {
   trend: "insights.basic",
   // Tiefe Analysen: Stärken, Schwächen und Potenziale
   potential: "insights.advanced",
-  bottleneck: "insights.advanced",
   strength: "insights.advanced",
   weakness: "insights.advanced",
   // Prognosen: Hochrechnung aufs Monatsende

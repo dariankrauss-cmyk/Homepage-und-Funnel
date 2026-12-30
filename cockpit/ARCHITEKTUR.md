@@ -22,7 +22,7 @@ zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
 
 | Schicht | Ordner | Inhalt |
 | --- | --- | --- |
-| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Kontakte, Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
+| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Leistungskette, eigene Begriffe für Abschlüsse (`closing.ts`), Kontakte der früheren Namensliste (nur Aufbewahrung und CSV), Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
 | Dashboard | `src/lib/dashboard` | Widget-Katalog, Größen, Anordnung und lückenloses Raster (`tiles.ts`), Kurzansichten der Widgets (`glance.ts`) |
 | Tarife | `src/lib/plans` | `config.ts` (Tarife, Funktionen, Grenzen, Preise), `entitlements.ts` (`getEntitlements`, `hasFeature`, `getPlanLimit`, `canCreateResource`, `getUpgradePlan`, `limitState`), `history.ts` (Verlaufsgrenze), `client.ts` (Freischaltung im Browser), `token.ts` (Signatur) |
 | Speicher | `src/lib/store` | Gerätespeicher `cockpit-v1`, Zeitstempel je Datensatz, Warteschlange, Einstellungen (`prefs`, `look`, `brand`) |
@@ -145,6 +145,12 @@ Funktionen erben vom kleineren Tarif. Dieselben Grenzen stehen in der Tabelle
 `plan_limits` (Migration `0002_saas.sql`); ein Test prüft, dass beide
 übereinstimmen.
 
+Die Kontaktgrenze stammt aus der früheren Namensliste. Die Oberfläche legt
+keine Kontakte mehr an und zeigt die Grenze nicht mehr an; in der Datenbank
+gilt sie weiter für neue Zeilen in `contacts`. Vor dem Geräteabgleich (M3) ist
+zu entscheiden, ob sie wegfällt: Sonst ließe sich ein Bestand über der Grenze
+nicht hochladen.
+
 - `RECOMMENDED_PLAN` legt fest, welcher Tarif auf der Tarifseite
   hervorgehoben ist; `SELLABLE` sind die buchbaren Tarife in Reihenfolge.
 - Funktionen mit `soon: true` (`isSoon`, derzeit nur `cloud.sync`) sind
@@ -232,16 +238,18 @@ Alle Formeln stehen auch in der Oberfläche bei der jeweiligen Zahl.
 | Performance-Score | Business 40 %, Personal 25 %, Disziplin 20 %, Konsistenz 15 %; fehlende Teile werden ausgelassen und die übrigen Gewichte hochgerechnet | wie Business |
 | Prognose | bisheriges Monatsergebnis ÷ vergangene Tage × Tage im Monat; Zieltag = Ziel ÷ Tagesrate | nur für gesetzte Monatsziele |
 | Nötig pro Tag | offener Rest ÷ restliche Tage des Monats nach heute (am Monatsletzten der ganze Rest); angezeigt auf eine Nachkommastelle **aufgerundet** (Umsatz auf ganze Euro), damit das angezeigte Tempo wirklich reicht (`fmtPerDay`) | nur für gesetzte Monatsziele |
-| Zielrechner | Umsatzziel ÷ Umsatz je Mandant = Mandanten; ÷ Abschlussquote = Termine; ÷ Terminquote = Gespräche; ÷ Gesprächsquote = Kontaktversuche; je Schritt aufgerundet; ÷ Arbeitstage | Startwerte, als solche markiert |
+| Leistungskette | Kontaktversuche → Rückmeldungen → Termine → Abschlüsse (erstes festes Feld unter „Abschluss“) → Umsatz; über Rückmeldungen nur, wenn im Zeitraum nicht weniger Rückmeldungen als Termine gezählt sind und in den 90 Tagen davor mindestens 5 (auch dort nicht weniger als Termine), sonst Termine direkt aus den Kontaktversuchen, mit Hinweis | ungezählte Rückmeldungen: „–“ und „nicht erfasst“ |
+| Rückmeldequote | gezählte Rückmeldungen ÷ Kontaktversuche im Zeitraum | „–“, solange keine Rückmeldungen gezählt sind |
+| Abschlussquote | erstes festes Abschlussfeld ÷ Termine im Zeitraum, höchstens 100 % | „–“ ohne Termine |
+| Zielrechner | Umsatzziel ÷ Umsatz je Abschluss = Abschlüsse; ÷ Abschlussquote = Termine; ÷ Terminquote = Kontaktversuche, oder über Rückmeldungen: ÷ Terminquote je Rückmeldung = Rückmeldungen, ÷ Rückmeldequote = Kontaktversuche; je Schritt aufgerundet; ÷ Arbeitstage | Startwerte, als solche markiert |
 | Verlauf | Kennzahl je Tag; gestrichelt der Vorzeitraum Tag für Tag an gleicher Stelle (3. Tag gegen 3. Tag); oben die Summe bis heute gegen den Vorzeitraum bis zum gleichen Tag, bei der Tagesleistung der Durchschnitt der Arbeitstage | leer für künftige Tage und vor dem ersten Eintrag |
 | Soll und Ist | Ist = Summe der Zähler bis heute; Soll = Tagessoll der am Tag gültigen Fassung über vergangene Arbeitstage ab dem ersten Eintrag; Ruhetage zählen nicht | Hinweis ohne Aufgaben |
 | Leistungsprofil | je Kategorie die Erfüllung wie die Tagesleistung, nur mit ihren Aufgaben; Output = je Monatsziel Ist ÷ anteiliges Soll (Ziel ÷ Tage im Monat je Tag ab dem ersten Eintrag), höchstens 100 %, gemittelt | Bereich fehlt ohne Aufgaben oder Ziele; Netz ab 3 Bereichen |
-| Umsatzentwicklung | Umsatz je Kalendermonat, 12 Monate, laufender Monat bis heute; seit Jahresbeginn gegen das Vorjahr bis zum gleichen Tag; Jahresziel = Summe der Umsatz-Monatsziele des Jahres; Durchschnitt nur aus vollen Monaten; Umsatz je Mandant = Umsatz ÷ neue Mandanten | Monate vor dem ersten Eintrag oder der Verlaufsgrenze leer; fehlendes Vorjahr mit Grund |
+| Umsatzentwicklung | Umsatz je Kalendermonat, 12 Monate, laufender Monat bis heute; seit Jahresbeginn gegen das Vorjahr bis zum gleichen Tag; Jahresziel = Summe der Umsatz-Monatsziele des Jahres; Durchschnitt nur aus vollen Monaten; Umsatz je Abschluss = Umsatz ÷ Abschlüsse im ersten festen Feld | Monate vor dem ersten Eintrag oder der Verlaufsgrenze leer; fehlendes Vorjahr mit Grund |
 | Kanal-Erfolg | Termine ÷ Kontaktversuche × 100 je Kanal, letzte 90 Tage | ab 10 Versuchen je Kanal |
-| Konversion | Anteil an der Stufe davor und am Start; Engpass = kleinste Quote mit mindestens 5 Kontakten auf der Stufe davor | „–“ ohne Kontakte |
 
 **Annahmen im Zielrechner** haben eine Herkunft: „aus deinen Daten“ (mit
-Grundlage, etwa „12 Mandanten aus 24 Terminen (90 Tage)“), „Startwert“ ohne
+Grundlage, etwa „Mandanten: 12 aus 24 Terminen (90 Tage)“), „Startwert“ ohne
 Daten oder „eigene Annahme“. Eigene Annahmen liegen in den Einstellungen
 (`prefs.sim`) und damit in der Sicherung; der Vorschlag bleibt sichtbar und
 lässt sich mit einem Klick zurückholen.
@@ -336,7 +344,26 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
 - Neue Felder kommen mit Standardwerten dazu (etwa `stop` und `stopSince` bei
   Kontakten, `sim` in den Einstellungen); unbekannte Werte werden verworfen,
   nicht übernommen.
-- Die Sicherung enthält Daten und Einstellungen (`SETTING_KEYS`).
+- Die Sicherung enthält Daten und Einstellungen (`SETTING_KEYS`), seit
+  Version 2 auch Rückmeldungen je Tag, eigene Abschlussfelder und Begriffe.
+- Ein Tag (`DayRecord`) zählt neben Aktivität, Terminen, `clients`,
+  `partners` und Umsatz die Rückmeldungen (`responses`) und die Werte der
+  eigenen Abschlussfelder (`extra`, Kennung → Zahl). Fehlt ein Wert, ist er 0;
+  ungültige Kennungen fallen beim Laden weg.
+- Die Begriffe sind ein Datensatz `closing` (`src/lib/domain/closing.ts`):
+  `names` für die zwei festen Felder (leer heißt Name ab Werk: Mandanten,
+  Vertriebspartner), `extra` für bis zu vier eigene Felder mit fester
+  Kennung, `removed` für entfernte Felder mit Werten (bis zu zwölf). Namen
+  höchstens 32 Zeichen, Leerraum wird zu einem Leerzeichen, eindeutig ohne
+  Rücksicht auf Groß- und Kleinschreibung. Ein neues Feld mit dem Namen eines
+  entfernten holt dessen Kennung und Werte zurück. Beim Einlesen einer
+  Sicherung kommen fremde Felder dazu; was nicht mehr passt, landet unter
+  `removed`.
+- Einmalige Umstellungen stehen in `migrated`. „npl-responses“ übernimmt
+  Rückmeldungen aus dem Verlauf der Kontakte (erster Wechsel auf „Im
+  Gespräch“ oder weiter) in die Tage, die noch keine gezählt haben; dasselbe
+  geschieht beim Einlesen von Sicherungen unter Version 2. Neue Geräte
+  starten mit erledigter Umstellung.
 - Das persönliche Profil auf der Seite „Konto“ ist ein Datensatz `profile`
   (`src/lib/domain/profile.ts`): nur bekannte Felder, Längengrenzen, gültige
   Daten, Erlaubnisse aus einer festen Liste. Links entstehen nur für
@@ -358,6 +385,9 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
 - Beim Geräteabgleich (M3) gehört das Profil wie Kontakte nur verschlüsselt
   auf den Server. Eine Tabelle dafür gibt es noch nicht; `profiles` in der
   Datenbank hält nur den Anzeigenamen des Kontos.
+- Ebenfalls für M3: `days` braucht Spalten für `responses` (Zahl) und `extra`
+  (Kennung → Zahl, wie `counts`), die Begriffe (`closing`) einen eigenen
+  Datensatz. Bis dahin liegen sie nur auf dem Gerät und in der Sicherung.
 
 ## Tests
 

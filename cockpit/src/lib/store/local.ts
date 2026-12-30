@@ -15,11 +15,13 @@
  *   sich nicht gegenseitig Eingaben überschreiben (Fehler 1 im Kleinen).
  */
 import type { ChannelId } from "../domain/catalog";
-import { emptyDataset, mergeBackup, readBackup, writeBackup, type Dataset } from "../domain/backup";
-import { createContact, nameKey, normalizeContact, type Contact } from "../domain/contacts";
+import { emptyDataset, mergeBackup, readBackup, withLegacyResponses, writeBackup, type Dataset } from "../domain/backup";
+import {
+  isClosingId, newClosingId, normalizeClosing, renamedExtra, revivable, withClosingName, withExtraField, withoutExtra,
+  type ClosingField, type ClosingKey,
+} from "../domain/closing";
 import type { DateStr } from "../domain/dates";
 import type { DayRecord } from "../domain/performance";
-import type { ParsedContact } from "../domain/phonebook";
 import { normalizeProfile, withField, withPermits, type ProfileFieldId } from "../domain/profile";
 import { normalizeMisc, withMiscField, withMiscTitle, withoutMiscField, type MiscField } from "../domain/misc";
 import { EMPTY_GOAL, type Goal } from "../domain/quotas";
@@ -40,7 +42,15 @@ export interface LocalState {
   stamps: Record<string, SyncStamp>;
   /** Noch nicht mit dem Server abgeglichene Datensätze. */
   outbox: string[];
+  /** Erledigte einmalige Umstellungen der gespeicherten Daten (siehe MIGRATIONS). */
+  migrated?: string[];
 }
+
+/**
+ * Einmalige Umstellungen. "npl-responses": Rückmeldungen aus dem Verlauf der
+ * früheren Namensliste gehen in die Tageswerte über (backup.ts).
+ */
+const MIGRATIONS = ["npl-responses"] as const;
 
 export interface StoreSnapshot {
   state: LocalState;
@@ -56,7 +66,28 @@ let snapshot: StoreSnapshot | null = null;
 function freshState(): LocalState {
   const data = emptyDataset();
   data.versions = initialVersions(DEFAULT_TASKS);
-  return { schema: 1, deviceId: globalThis.crypto.randomUUID(), data, stamps: {}, outbox: [] };
+  return { schema: 1, deviceId: globalThis.crypto.randomUUID(), data, stamps: {}, outbox: [], migrated: [...MIGRATIONS] };
+}
+
+/**
+ * Führt ausstehende Umstellungen aus. Geänderte Tage werden gestempelt und
+ * für den Abgleich vorgemerkt, wie jede andere Änderung auch.
+ */
+function migrate(state: LocalState): { state: LocalState; changed: boolean } {
+  const done = new Set(state.migrated ?? []);
+  if (MIGRATIONS.every((m) => done.has(m))) return { state, changed: false };
+  const days = withLegacyResponses(state.data.days, state.data.contacts);
+  const touched = Object.keys(days).filter((d) => days[d] !== state.data.days[d]).map((d) => `day:${d}`);
+  const now = Date.now();
+  const stamps = { ...state.stamps };
+  for (const k of touched) stamps[k] = { updatedAt: now, deviceId: state.deviceId };
+  return {
+    state: {
+      ...state, data: { ...state.data, days }, stamps,
+      outbox: [...new Set([...state.outbox, ...touched])], migrated: [...MIGRATIONS],
+    },
+    changed: true,
+  };
 }
 
 function readStorage(): LocalState | null {
@@ -65,13 +96,20 @@ function readStorage(): LocalState | null {
     if (!raw) return null;
     const o = JSON.parse(raw) as LocalState;
     if (o?.schema !== 1 || !o.data) return null;
-    return {
+    const read: LocalState = {
       schema: 1,
       deviceId: o.deviceId || globalThis.crypto.randomUUID(),
-      data: { ...emptyDataset(), ...o.data, profile: normalizeProfile(o.data.profile), misc: normalizeMisc(o.data.misc) },
+      data: {
+        ...emptyDataset(), ...o.data,
+        profile: normalizeProfile(o.data.profile), misc: normalizeMisc(o.data.misc), closing: normalizeClosing(o.data.closing),
+      },
       stamps: o.stamps ?? {},
       outbox: Array.isArray(o.outbox) ? o.outbox : [],
+      migrated: Array.isArray(o.migrated) ? o.migrated.filter((m): m is string => typeof m === "string") : [],
     };
+    const m = migrate(read);
+    if (m.changed) writeStorage(m.state);
+    return m.state;
   } catch {
     return null;
   }
@@ -183,10 +221,35 @@ export function setAppointments(date: DateStr, channel: ChannelId, value: number
   updateDay(date, (d) => ({ ...d, appointments: { ...d.appointments, [channel]: Math.max(0, Math.round(value) || 0) } }));
 }
 
-/** Mandanten und Vertriebspartner sind ganze Zahlen, der Umsatz hat Cent. */
+/** Die festen Abschlussfelder sind ganze Zahlen, der Umsatz hat Cent. */
 export function setOutcome(date: DateStr, field: "clients" | "partners" | "revenue", value: number) {
   const v = Math.max(0, Number(value) || 0);
   updateDay(date, (d) => ({ ...d, [field]: field === "revenue" ? Math.round(v * 100) / 100 : Math.round(v) }));
+}
+
+/** Rückmeldungen des Tages; 0 entfernt den Eintrag. */
+export function setResponses(date: DateStr, value: number) {
+  const v = Math.max(0, Math.round(Number(value) || 0));
+  updateDay(date, (d) => {
+    const next = { ...d };
+    if (v) next.responses = v;
+    else delete next.responses;
+    return next;
+  });
+}
+
+/** Wert eines eigenen Abschlussfelds an einem Tag; 0 entfernt ihn. */
+export function setExtra(date: DateStr, id: string, value: number) {
+  if (!isClosingId(id)) return;
+  const v = Math.max(0, Math.round(Number(value) || 0));
+  updateDay(date, (d) => {
+    const extra = { ...d.extra };
+    if (v) extra[id] = v;
+    else delete extra[id];
+    const next: DayRecord = { ...d, extra };
+    if (!Object.keys(extra).length) delete next.extra;
+    return next;
+  });
 }
 
 export function setRest(date: DateStr, rest: boolean) {
@@ -207,69 +270,58 @@ export function saveTasks(list: Task[], today: DateStr) {
   update(["tasks"], (data) => ({ ...data, versions: reviseTasks(data.versions, list, today) }));
 }
 
-// ---------- Kontakte (NPL) ----------
-// Jeder Kontakt ist ein eigener Datensatz "contact:<id>". Gelöscht wird, indem
-// der Kontakt verschwindet und sein Schlüssel in der Warteschlange bleibt: Der
-// Abgleich (M3) schickt daraus einen Grabstein an den Server.
+// ---------- Abschluss: eigene Begriffe und Felder ----------
+// Ein Datensatz "closing". Die Werte je Tag hängen an der Kennung des Felds,
+// ein neuer Name ändert also nichts an den gezählten Zahlen.
 
-/** Neuer Kontakt aus der Schnellerfassung. Gibt seine Kennung zurück. */
-export function addContact(name: string, reach: string): string {
-  const c = createContact(name.trim(), reach.trim());
-  update([`contact:${c.id}`], (data) => ({ ...data, contacts: [...data.contacts, c] }));
-  return c.id;
+/** Eigener Name für ein festes Abschlussfeld; leer heißt: Name ab Werk. */
+export function setClosingName(key: ClosingKey, name: string) {
+  update(["closing"], (data) => ({ ...data, closing: withClosingName(data.closing, key, name) }));
 }
 
 /**
- * Ändert einen Kontakt auf dem neuesten gespeicherten Stand. Gibt fn den
- * Kontakt unverändert zurück oder ist er inzwischen gelöscht, wird nichts
- * gestempelt.
+ * Legt ein eigenes Abschlussfeld an. Gab es schon einmal ein Feld mit diesem
+ * Namen, kommt es samt seiner Werte zurück (revived). null bei leerem oder
+ * doppeltem Namen oder voller Liste.
  */
-export function updateContact(id: string, fn: (c: Contact) => Contact) {
-  let changed = false;
+export function addClosingField(name: string): { id: string; revived: boolean } | null {
+  let out: { id: string; revived: boolean } | null = null;
   update(
-    () => (changed ? [`contact:${id}`] : []),
+    () => (out ? ["closing"] : []),
     (data) => {
-      const contacts = data.contacts.map((c) => {
-        if (c.id !== id) return c;
-        const next = fn(c);
-        if (next === c) return c;
-        changed = true;
-        return normalizeContact({ ...next, id });
-      });
-      return changed ? { ...data, contacts } : data;
+      const old = revivable(data.closing, name);
+      const id = old?.id ?? newClosingId();
+      const closing = withExtraField(data.closing, { id, name });
+      if (closing === data.closing) return data;
+      out = { id, revived: !!old };
+      return { ...data, closing };
     },
   );
+  return out;
 }
 
-export function deleteContact(id: string) {
-  update([`contact:${id}`], (data) => ({ ...data, contacts: data.contacts.filter((c) => c.id !== id) }));
+export function renameClosingField(id: string, name: string) {
+  update(["closing"], (data) => ({ ...data, closing: renamedExtra(data.closing, id, name) }));
 }
 
-/**
- * Übernimmt gelesene Namen. Schon vorhandene Namen werden übersprungen.
- * max begrenzt die Zahl neuer Kontakte (Tarifgrenze). Gibt die Zahl neuer
- * Kontakte zurück.
- */
-export function importContacts(rows: readonly ParsedContact[], max = Infinity): number {
-  let added: Contact[] = [];
+/** Entfernt ein eigenes Feld; die gezählten Werte bleiben. Gibt Feld und Platz für „Rückgängig“ zurück. */
+export function removeClosingField(id: string): { field: ClosingField; at: number } | null {
+  let out: { field: ClosingField; at: number } | null = null;
   update(
-    () => added.map((c) => `contact:${c.id}`),
+    () => (out ? ["closing"] : []),
     (data) => {
-      const have = new Set(data.contacts.map((c) => nameKey(c.name)));
-      const now = Date.now();
-      added = [];
-      for (const r of rows) {
-        if (added.length >= max) break;
-        const key = nameKey(r.name);
-        if (!key || have.has(key)) continue;
-        have.add(key);
-        // Fortlaufende Zeitstempel halten die Reihenfolge der Datei.
-        added.push(createContact(r.name.trim(), r.reach.trim(), now + added.length));
-      }
-      return added.length ? { ...data, contacts: [...data.contacts, ...added] } : data;
+      const at = data.closing.extra.findIndex((f) => f.id === id);
+      if (at < 0) return data;
+      out = { field: data.closing.extra[at], at };
+      return { ...data, closing: withoutExtra(data.closing, id) };
     },
   );
-  return added.length;
+  return out;
+}
+
+/** Holt ein entferntes Feld an seinen Platz zurück, samt seiner Werte. */
+export function restoreClosingField(field: ClosingField, at: number) {
+  update(["closing"], (data) => ({ ...data, closing: withExtraField(data.closing, field, at) }));
 }
 
 // ---------- Ziele und Reflexionen ----------
@@ -326,6 +378,8 @@ export interface ImportSummary {
   profile: number;
   /** Angaben aus „Sonstiges“ in der Sicherung */
   misc: number;
+  /** Eigene Abschlussbegriffe und -felder in der Sicherung */
+  closing: number;
 }
 
 /** Liest eine Sicherung ein. Wirft BackupError bei fremden Dateien. */
@@ -341,6 +395,7 @@ export function importBackup(raw: unknown): ImportSummary {
     ...next.contacts.filter((c) => !before.has(c.id)).map((c) => `contact:${c.id}`),
     ...(stats.profile ? ["profile"] : []),
     ...(stats.misc ? ["misc"] : []),
+    ...(stats.closing ? ["closing"] : []),
   ];
   update(keys, (data) => {
     before = new Set(data.contacts.map((c) => c.id));
@@ -348,7 +403,7 @@ export function importBackup(raw: unknown): ImportSummary {
     newContacts = merged.newContacts;
     return merged.data;
   });
-  return { days: stats.days, newContacts, tasks: stats.tasks, profile: stats.profile, misc: stats.misc };
+  return { days: stats.days, newContacts, tasks: stats.tasks, profile: stats.profile, misc: stats.misc, closing: stats.closing };
 }
 
 /** Einstellungen, die mit in die Sicherung gehören (Darstellung, Dashboard, Branding). */

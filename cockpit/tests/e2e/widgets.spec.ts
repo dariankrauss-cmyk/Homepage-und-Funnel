@@ -10,7 +10,7 @@ import { seed } from "./seed";
  * Jede Änderung ist sofort gespeichert.
  */
 
-const DEFAULT = ["lage", "followups", "trend", "chain", "insights", "heatmap", "misc"];
+const DEFAULT = ["lage", "results", "trend", "chain", "insights", "heatmap", "misc"];
 const slots = (page: Page) => page.locator(".tiles > .slot");
 const ids = (page: Page) => slots(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.tile));
 const editSwitch = (page: Page) => page.getByRole("switch", { name: "Bearbeiten" });
@@ -77,10 +77,10 @@ test("Langes Drücken startet den Modus; liegen lassen und ziehen verschiebt", a
   await open(page);
   if (isMobile) {
     // Finger: halten, dann zum Ziel ziehen; die Seite scrollt dabei nicht.
-    await touchHold(page, await center(page, "trend"), 700, await center(page, "followups"));
+    await touchHold(page, await center(page, "trend"), 700, await center(page, "results"));
   } else {
     const from = await center(page, "trend");
-    const to = await center(page, "followups");
+    const to = await center(page, "results");
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.waitForTimeout(700);
@@ -90,15 +90,15 @@ test("Langes Drücken startet den Modus; liegen lassen und ziehen verschiebt", a
   await expect(editSwitch(page)).toHaveAttribute("aria-checked", "true");
   // Das lange Drücken öffnet keine Details.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => ids(page)).toEqual(["lage", "trend", "followups", "chain", "insights", "heatmap", "misc"]);
+  await expect.poll(() => ids(page)).toEqual(["lage", "trend", "results", "chain", "insights", "heatmap", "misc"]);
   await page.reload();
-  await expect.poll(() => ids(page)).toEqual(["lage", "trend", "followups", "chain", "insights", "heatmap", "misc"]);
+  await expect.poll(() => ids(page)).toEqual(["lage", "trend", "results", "chain", "insights", "heatmap", "misc"]);
 
   // Nur kurz gedrückt: nichts passiert außer dem Öffnen der Details.
   if (!isMobile) {
-    const c = await center(page, "followups");
+    const c = await center(page, "results");
     await page.mouse.click(c.x, c.y);
-    await expect(page.getByRole("dialog", { name: "Wiedervorlagen" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Ergebnisse" })).toBeVisible();
     await expect(editSwitch(page)).toHaveAttribute("aria-checked", "false");
   }
 });
@@ -107,29 +107,29 @@ test("Tastatur: Griff mit Pfeiltasten, Pos1 und Ende; gespeichert nach Neuladen"
   test.skip(isMobile, "Tastatur nur am Rechner");
   await open(page);
   await editSwitch(page).click();
-  await grip(page, "Wiedervorlagen", 2, 7).focus();
+  await grip(page, "Ergebnisse", 2, 7).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(grip(page, "Wiedervorlagen", 3, 7)).toBeFocused();
-  expect(await ids(page)).toEqual(["lage", "trend", "followups", "chain", "insights", "heatmap", "misc"]);
+  await expect(grip(page, "Ergebnisse", 3, 7)).toBeFocused();
+  expect(await ids(page)).toEqual(["lage", "trend", "results", "chain", "insights", "heatmap", "misc"]);
   await page.keyboard.press("End");
-  await expect(grip(page, "Wiedervorlagen", 7, 7)).toBeFocused();
+  await expect(grip(page, "Ergebnisse", 7, 7)).toBeFocused();
   await page.keyboard.press("Home");
-  await expect(grip(page, "Wiedervorlagen", 1, 7)).toBeFocused();
-  await expect(page.getByRole("status").filter({ hasText: "Wiedervorlagen: Position 1 von 7" })).toBeAttached();
+  await expect(grip(page, "Ergebnisse", 1, 7)).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Ergebnisse: Position 1 von 7" })).toBeAttached();
   await page.reload();
-  expect(await ids(page)).toEqual(["followups", "lage", "trend", "chain", "insights", "heatmap", "misc"]);
+  expect(await ids(page)).toEqual(["results", "lage", "trend", "chain", "insights", "heatmap", "misc"]);
 });
 
 test("Größe: klein, mittel, groß; groß zeigt die ganze Karte an ihrem Platz", async ({ page, isMobile }) => {
   await open(page);
   await editSwitch(page).click();
-  const slot = page.locator('.slot[data-tile="followups"]');
-  await expect(page.getByRole("group", { name: "Größe von Wiedervorlagen: klein" })).toBeVisible();
-  const shrink = page.getByRole("button", { name: "Wiedervorlagen verkleinern" });
-  const grow = page.getByRole("button", { name: "Wiedervorlagen vergrößern" });
+  const slot = page.locator('.slot[data-tile="trend"]');
+  await expect(page.getByRole("group", { name: "Größe von Performance-Entwicklung: klein" })).toBeVisible();
+  const shrink = page.getByRole("button", { name: "Performance-Entwicklung verkleinern" });
+  const grow = page.getByRole("button", { name: "Performance-Entwicklung vergrößern" });
   await expect(shrink).toBeDisabled();
   await grow.click();
-  await expect(page.getByRole("group", { name: "Größe von Wiedervorlagen: mittel" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Größe von Performance-Entwicklung: mittel" })).toBeVisible();
   await expect(slot).toHaveAttribute("data-size", "m");
   await grow.click();
   await expect(slot).toHaveAttribute("data-size", "l");
@@ -140,7 +140,7 @@ test("Größe: klein, mittel, groß; groß zeigt die ganze Karte an ihrem Platz"
   await expect(slot).toHaveAttribute(isMobile ? "data-w2" : "data-w4", isMobile ? "2" : "4");
   await page.keyboard.press("Escape");
   await expect(slot.locator(".card").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Wiedervorlagen öffnen" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Performance-Entwicklung öffnen" })).toHaveCount(0);
   await page.reload();
   await expect(slot).toHaveAttribute("data-size", "l");
   // Reihen bleiben lückenlos: jede Reihe füllt die ganze Breite.
@@ -177,7 +177,7 @@ test("Entfernen mit Rückgängig, Hinzufügen aus der Galerie; FREE sieht gesper
   await expect(gal.getByRole("button", { name: /^Scores/ })).toHaveCount(0);
   await gal.getByRole("button", { name: /^Performance-Entwicklung/ }).click();
   await expect(gal).toHaveCount(0);
-  expect(await ids(page)).toEqual(["lage", "followups", "chain", "insights", "heatmap", "misc", "trend"]);
+  expect(await ids(page)).toEqual(["lage", "results", "chain", "insights", "heatmap", "misc", "trend"]);
   await expect(grip(page, "Performance-Entwicklung", 7, 7)).toBeFocused();
 
   // Ein Widget der Expertenansicht hinzufügen: es bleibt auch in der Kompaktansicht stehen.
@@ -187,7 +187,7 @@ test("Entfernen mit Rückgängig, Hinzufügen aus der Galerie; FREE sieht gesper
   await expect(page.getByRole("switch", { name: "Expertenansicht" })).toHaveAttribute("aria-checked", "false");
   await expect(page.locator('.slot[data-tile="kpis"]')).toBeVisible();
   await page.reload();
-  expect(await ids(page)).toEqual(["lage", "followups", "chain", "insights", "heatmap", "misc", "trend", "kpis"]);
+  expect(await ids(page)).toEqual(["lage", "results", "chain", "insights", "heatmap", "misc", "trend", "kpis"]);
 });
 
 test("Downgrade: Anordnung und Größen bleiben, Gesperrtes ruht und kommt mit dem Tarif zurück", async ({ page }) => {

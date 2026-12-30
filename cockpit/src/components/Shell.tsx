@@ -245,7 +245,6 @@ export default function Shell({ children }: { children: ReactNode }) {
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "?") { e.preventDefault(); setHelp(true); }
       else if (k === "D" && e.shiftKey) { e.preventDefault(); toggleMode(); }
-      else if (k === "n" || k === "N") { e.preventDefault(); router.push("/cockpit/npl?neu=1"); }
       else if (k === "e" || k === "E") { e.preventDefault(); toggleView(); }
     };
     window.addEventListener("keydown", onKey);

@@ -1,12 +1,13 @@
 /**
  * Leistungskette: Kontaktversuche → Rückmeldungen → Termine → Abschlüsse → Umsatz.
  *
- * Grundlagen:
- * - Kontaktversuche (Zähler der Kanal-Aufgaben), Termine, Abschlüsse
- *   (gewonnene Mandanten) und Umsatz stammen aus dem Tagesprotokoll.
- * - Rückmeldungen stammen aus der Namensliste: Kontakte, die im Zeitraum zum
- *   ersten Mal mindestens „Im Gespräch“ erreicht haben (laut Verlauf). Wer die
- *   Namensliste nicht führt, sieht „nicht erfasst“ statt einer 0.
+ * Grundlagen, alle aus dem Tagesprotokoll:
+ * - Kontaktversuche: Zähler der Kanal-Aufgaben.
+ * - Rückmeldungen: in der Tagesplanung gezählt (früher aus der Namensliste,
+ *   deren Rückmeldungen beim Umstieg in die Tageswerte übergegangen sind).
+ *   Wer keine zählt, sieht „nicht erfasst“ statt einer 0.
+ * - Termine, Abschlüsse (das erste feste Abschlussfeld, ab Werk „Mandanten“)
+ *   und Umsatz.
  *
  * Vergleich: Jede Quote steht neben deiner eigenen Quote aus den 90 Tagen vor
  * dem Zeitraum. Lücke einer Stufe = was bei deiner üblichen Quote aus der
@@ -15,8 +16,7 @@
  * wird über deine übrigen üblichen Quoten in Euro umgerechnet; die größte ist
  * das größte Potenzial. Fehlt eine Grundlage, steht null statt einer Schätzung.
  */
-import { STATUSES } from "./catalog";
-import type { Contact } from "./contacts";
+import { closingName } from "./closing";
 import { addDays, daysInMonth, parseDate, range, ymd, type DateStr } from "./dates";
 import { eur, num, num1, pct1 } from "./format";
 import { countsFrom, isRest, sumActivity, sumOutcome, type Ledger } from "./performance";
@@ -57,7 +57,6 @@ export interface ChainStep {
   gapEur: number | null;
   /** Rechenweg der Lücke mit eingesetzten Zahlen */
   gapWhy: string;
-  source: "tag" | "npl";
 }
 
 export interface Chain {
@@ -70,39 +69,6 @@ export interface Chain {
   note: string | null;
   /** Soll der Kontaktversuche im Zeitraum (Tagesziele der Kanal-Aufgaben), null ohne Kanal-Aufgaben */
   activityTarget: number | null;
-}
-
-/** Stufe eines Statusnamens aus dem Verlauf, z. B. „Im Gespräch“ → 2. */
-const STAGE_BY_NAME = new Map(STATUSES.map((s) => [s.name, s.stage]));
-const STATUS_LINE = /^Status: (.+) → (.+)$/;
-
-/**
- * Tag der ersten Rückmeldung eines Kontakts laut Verlauf: der erste Wechsel
- * von unter „Im Gespräch“ auf „Im Gespräch“ oder weiter. null, wenn der
- * Verlauf keinen solchen Wechsel enthält.
- */
-export function firstResponse(c: Contact): DateStr | null {
-  for (const e of [...c.history].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
-    const m = STATUS_LINE.exec(e.text);
-    if (!m) continue;
-    const from = STAGE_BY_NAME.get(m[1].trim());
-    const to = STAGE_BY_NAME.get(m[2].trim());
-    if (from != null && to != null && from < 2 && to >= 2) return e.date;
-  }
-  return null;
-}
-
-/** Rückmeldungen im Zeitraum: Kontakte mit erster Rückmeldung an einem dieser Tage. */
-export function responsesIn(contacts: readonly Contact[], dates: readonly DateStr[]): number {
-  if (!dates.length) return 0;
-  const from = dates[0];
-  const to = dates[dates.length - 1];
-  let n = 0;
-  for (const c of contacts) {
-    const d = firstResponse(c);
-    if (d && d >= from && d <= to) n++;
-  }
-  return n;
 }
 
 /** Soll der Kontaktversuche: Tagesziele der Kanal-Aufgaben an gezählten Tagen bis heute. */
@@ -129,10 +95,10 @@ interface Totals {
   revenue: number;
 }
 
-function totals(L: Ledger, contacts: readonly Contact[], dates: readonly DateStr[]): Totals {
+function totals(L: Ledger, dates: readonly DateStr[]): Totals {
   const a = sumActivity(L.days, dates);
   const o = sumOutcome(L.days, dates);
-  return { attempts: a.total, responses: responsesIn(contacts, dates), appointments: o.appointments, clients: o.clients, revenue: o.revenue };
+  return { attempts: a.total, responses: o.responses, appointments: o.appointments, clients: o.clients, revenue: o.revenue };
 }
 
 const ratio = (a: number, b: number): number | null => (b > 0 ? a / b : null);
@@ -154,8 +120,8 @@ export interface BaseRates {
   responsesOk: boolean;
 }
 
-export function baseRates(L: Ledger, contacts: readonly Contact[], dates: readonly DateStr[]): BaseRates {
-  const t = totals(L, contacts, dates);
+export function baseRates(L: Ledger, dates: readonly DateStr[]): BaseRates {
+  const t = totals(L, dates);
   const responsesOk = t.responses >= BASE_MIN.responses && t.responses >= t.appointments;
   return {
     response: responsesOk && t.attempts >= BASE_MIN.attempts ? ratio(t.responses, t.attempts) : null,
@@ -189,10 +155,10 @@ const unitFor = (k: StepKey, n: number): string => {
  * Die Leistungskette eines Zeitraums. dates darf künftige Tage enthalten,
  * gezählt wird bis heute.
  */
-export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly DateStr[], today: DateStr): Chain {
+export function chain(L: Ledger, dates: readonly DateStr[], today: DateStr): Chain {
   const cur = dates.filter((d) => d <= today);
-  const t = totals(L, contacts, cur);
-  const b = baseRates(L, contacts, baseWindow(cur));
+  const t = totals(L, cur);
+  const b = baseRates(L, baseWindow(cur));
   const soll = activityTarget(L, cur, today);
 
   // Rückmeldungen rechnen nur mit, wenn sie im Zeitraum und davor zu den Terminen passen.
@@ -200,8 +166,8 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
   const anyResponses = t.responses > 0 || b.totals.responses > 0;
   const viaResponses = curResponsesOk && b.responsesOk;
   let note: string | null = null;
-  if (!anyResponses) note = "Rückmeldungen sind nicht erfasst. Sie entstehen, wenn du in der Namensliste den Status auf „Im Gespräch“ oder weiter setzt.";
-  else if (!curResponsesOk && t.responses < t.appointments) note = `In der Namensliste sind weniger Rückmeldungen erfasst (${num(t.responses)}) als Termine (${num(t.appointments)}). Termine werden deshalb direkt aus den Kontaktversuchen gerechnet.`;
+  if (!anyResponses) note = "Rückmeldungen sind nicht erfasst. Zähl sie in der Tagesplanung unter „Ergebnisse des Tages“, dann rechnet die Kette über sie.";
+  else if (!curResponsesOk && t.responses < t.appointments) note = `Erfasst sind weniger Rückmeldungen (${num(t.responses)}) als Termine (${num(t.appointments)}). Termine werden deshalb direkt aus den Kontaktversuchen gerechnet.`;
   else if (!viaResponses) note = "Für eine eigene Rückmeldequote fehlen im Vergleichszeitraum genug erfasste Rückmeldungen. Termine werden deshalb direkt aus den Kontaktversuchen gerechnet.";
 
   // Euro je Einheit einer Stufe, über die üblichen Quoten der Stufen danach.
@@ -238,7 +204,6 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
       rateLabel: "", rateBasis: soll != null ? `${num(t.attempts)} von ${num(soll)} Soll` : `${num(t.attempts)} im Zeitraum`, baseBasis: "",
       gap, gapEur: gap != null && perEur.attempts != null ? gap * perEur.attempts : null,
       gapWhy: soll != null ? `Soll aus den Tageszielen deiner Kanal-Aufgaben: ${num(soll)}, erreicht ${num(t.attempts)}.` : "",
-      source: "tag",
     });
   }
   // 2. Rückmeldungen
@@ -250,7 +215,7 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
       rateLabel: "Rückmeldequote",
       rateBasis: anyResponses ? `${num(t.responses)} aus ${num(t.attempts)} ${unitFor("attempts", t.attempts)}` : "nicht erfasst",
       baseBasis: viaResponses ? `${num(b.totals.responses)} aus ${num(b.totals.attempts)} in den ${BASE_DAYS} Tagen davor` : "",
-      ...g, source: "npl",
+      ...g,
     });
   }
   // 3. Termine
@@ -265,7 +230,7 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
       rate: ratio(t.appointments, input), base, rateLabel: label,
       rateBasis: `${num(t.appointments)} aus ${num(input)} ${unitFor(from, input)}`,
       baseBasis: base != null ? `${num(b.totals.appointments)} aus ${num(baseN)} in den ${BASE_DAYS} Tagen davor` : "",
-      ...gapOf("appointments", input, base, t.appointments, label), source: "tag",
+      ...gapOf("appointments", input, base, t.appointments, label),
     });
   }
   // 4. Abschlüsse
@@ -274,7 +239,7 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
     rate: t.appointments > 0 ? Math.min(1, t.clients / t.appointments) : null, base: b.close, rateLabel: "Abschlussquote",
     rateBasis: `${num(t.clients)} aus ${num(t.appointments)} ${unitFor("appointments", t.appointments)}`,
     baseBasis: b.close != null ? `${num(b.totals.clients)} aus ${num(b.totals.appointments)} in den ${BASE_DAYS} Tagen davor` : "",
-    ...gapOf("clients", t.appointments, b.close, t.clients, "Abschlussquote"), source: "tag",
+    ...gapOf("clients", t.appointments, b.close, t.clients, "Abschlussquote"),
   });
   // 5. Umsatz
   steps.push({
@@ -282,7 +247,7 @@ export function chain(L: Ledger, contacts: readonly Contact[], dates: readonly D
     rate: ratio(t.revenue, t.clients), base: b.revenuePerClient, rateLabel: "Umsatz je Abschluss",
     rateBasis: t.clients > 0 ? `${eur(t.revenue)} aus ${num(t.clients)} ${unitFor("clients", t.clients)}` : "noch kein Abschluss",
     baseBasis: b.revenuePerClient != null ? `${eur(b.totals.revenue)} aus ${num(b.totals.clients)} in den ${BASE_DAYS} Tagen davor` : "",
-    ...gapOf("revenue", t.clients, b.revenuePerClient, t.revenue, "Umsatz je Abschluss"), source: "tag",
+    ...gapOf("revenue", t.clients, b.revenuePerClient, t.revenue, "Umsatz je Abschluss"),
   });
 
   let leak: StepKey | null = null;
@@ -330,23 +295,24 @@ export function workdaysLeft(L: Ledger, today: DateStr): number {
 
 /**
  * Rückwärts vom Monatsziel: Was fehlt noch an Abschlüssen, Terminen und
- * Kontaktversuchen, mit deinen Quoten der letzten 90 Tage. Umsatz- und
- * Mandantenziel: es gilt das, was mehr Abschlüsse verlangt; ebenso beim
- * Terminziel. Ohne eigene Quoten wird nichts geschätzt.
+ * Kontaktversuchen, mit deinen Quoten der letzten 90 Tage. Umsatzziel und
+ * Ziel für das erste Abschlussfeld: es gilt das, was mehr Abschlüsse
+ * verlangt; ebenso beim Terminziel. Ohne eigene Quoten wird nichts geschätzt.
  */
-export function monthNeed(L: Ledger, contacts: readonly Contact[], goal: Goal | undefined, today: DateStr): MonthNeed {
+export function monthNeed(L: Ledger, goal: Goal | undefined, today: DateStr): MonthNeed {
   const dt = parseDate(today);
   const y = dt.getFullYear();
   const m = dt.getMonth();
   const monthSoFar = range(ymd(y, m, 1), today);
   const o = sumOutcome(L.days, monthSoFar);
-  const r = baseRates(L, contacts, range(addDays(today, -(BASE_DAYS - 1)), today));
+  const r = baseRates(L, range(addDays(today, -(BASE_DAYS - 1)), today));
   const workdays = workdaysLeft(L, today);
   const counted = monthSoFar.filter((d) => d >= countsFrom(L.days, today) && !isRest(L.days, d) && d < today);
   const pacePerDay = counted.length ? sumActivity(L.days, counted).total / counted.length : null;
   const empty = (missing: string): MonthNeed => ({ clients: 0, appointments: 0, attempts: 0, workdays, attemptsPerDay: null, pacePerDay, steps: [], missing });
   const g = goal;
-  if (!g || (g.revenue <= 0 && g.clients <= 0 && g.appointments <= 0)) return empty("Kein Monatsziel für Umsatz, Mandanten oder Termine gesetzt.");
+  const clientsName = closingName(L.closing, "clients");
+  if (!g || (g.revenue <= 0 && g.clients <= 0 && g.appointments <= 0)) return empty(`Kein Monatsziel für Umsatz, ${clientsName} oder Termine gesetzt.`);
   const ceil = (x: number) => Math.max(0, Math.ceil(x - 1e-9));
   const steps: string[] = [];
   let clients = 0;
@@ -360,7 +326,7 @@ export function monthNeed(L: Ledger, contacts: readonly Contact[], goal: Goal | 
     const left = ceil(g.clients - o.clients);
     if (left > clients) {
       clients = left;
-      steps.push(`Mandantenziel: noch ${num(left)} Abschlüsse`);
+      steps.push(`Ziel ${clientsName}: noch ${num(left)} Abschlüsse`);
     }
   }
   let appointments = 0;

@@ -23,8 +23,8 @@ test("Ziele setzen: der Fortschritt rechnet dagegen, die Woche hat kein Ziel", a
   await page.reload();
   // Sind Ziele gesetzt, stehen sie in einer Zeile; die Felder sind eingeklappt.
   const editor = page.locator("details.gedit");
-  await expect(editor.locator("summary")).toContainText("Monat10 Termine");
-  await expect(editor.locator("summary")).toContainText("Jahr120.000 € Umsatz");
+  await expect(editor.locator("summary")).toContainText("MonatTermine 10");
+  await expect(editor.locator("summary")).toContainText("JahrUmsatz 120.000 €");
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Termine" })).toBeHidden();
   await editor.getByText("Ziele bearbeiten").click();
   await expect(page.getByRole("spinbutton", { name: "Monatsziel Termine" })).toHaveValue("10");
@@ -35,11 +35,11 @@ test("Kompaktansicht: Wochen-Box, Monatstabelle und Rechenwege nur in der Expert
   await seed(page, "/cockpit/ziele", { goals: { "2026-12": { appointments: 0, clients: 0, partners: 0, revenue: 10000 } } });
   await expect(page.getByRole("region", { name: "Monate 2026" })).toBeHidden();
   await expect(page.getByText("Diese Woche", { exact: true })).toBeHidden();
-  await expect(sim(page).getByText("10.000 € ÷ 2.500 € je Mandant = 4")).toBeHidden();
+  await expect(sim(page).getByText("10.000 € ÷ 2.500 € je Abschluss = 4")).toBeHidden();
   await page.getByRole("button", { name: "Expertenansicht einschalten" }).click();
   await expect(page.getByRole("region", { name: "Monate 2026" })).toBeVisible();
   await expect(page.getByText("Diese Woche", { exact: true })).toBeVisible();
-  await expect(sim(page).getByText("10.000 € ÷ 2.500 € je Mandant = 4")).toBeVisible();
+  await expect(sim(page).getByText("10.000 € ÷ 2.500 € je Abschluss = 4")).toBeVisible();
 });
 
 test("Reflexion bleibt gespeichert und steht nächste Woche unter Frühere Rückblicke", async ({ page }) => {
@@ -115,14 +115,14 @@ test("Zielrechner: Startwerte sind gekennzeichnet, jeder Schritt zeigt seine Rec
   await expect(field(page, /^Arbeitstage im Monat Kalender$/)).toHaveValue("23");
   // Ohne eigene Daten: neutrale Startwerte, deutlich als solche markiert. Ohne erfasste
   // Rückmeldungen rechnet der Rechner direkt mit der Terminquote je Kontaktversuch.
-  await expect(field(page, /^Umsatz je Mandant \(€\) Startwert$/)).toHaveValue("2500");
+  await expect(field(page, /^Umsatz je Abschluss \(€\) Startwert$/)).toHaveValue("2500");
   await expect(field(page, /^Abschlussquote \(%\) Startwert$/)).toHaveValue("25");
   await expect(field(page, /^Terminquote \(%\) Startwert$/)).toHaveValue("6");
   await expect(sim(page).getByRole("checkbox", { name: "Über Rückmeldungen rechnen" })).not.toBeChecked();
   await expect(sim(page).locator(".sim-unsure")).toContainText("Alle Annahmen sind Startwerte ohne eigene Daten");
 
-  await expect(step(page, "Mandanten")).toContainText("10.000 € ÷ 2.500 € je Mandant = 4");
-  await expect(step(page, "Termine")).toContainText("4 Mandanten ÷ 25 % Abschlussquote = 16");
+  await expect(step(page, "Abschlüsse")).toContainText("10.000 € ÷ 2.500 € je Abschluss = 4");
+  await expect(step(page, "Termine")).toContainText("4 Abschlüsse ÷ 25 % Abschlussquote = 16");
   await expect(step(page, "Kontaktversuche")).toContainText("16 Termine ÷ 6 % Terminquote = 266,7, aufgerundet 267");
   await expect(step(page, "Kontaktversuche pro Arbeitstag").locator("b")).toHaveText("11,6");
   await expect(step(page, "Kontaktversuche pro Arbeitstag")).toContainText("267 ÷ 23 Arbeitstage");
@@ -149,7 +149,7 @@ test("Zielrechner: Eigene Annahmen sind markiert, bleiben gespeichert und lassen
   await expect(sim(page).locator("[data-field=closeRate]")).toContainText("Von dir eingegeben. Der Startwert ist 25 %.");
   await page.reload();
   await expect(field(page, /^Abschlussquote \(%\) eigene Annahme$/)).toHaveValue("50");
-  await expect(step(page, "Termine")).toContainText("4 Mandanten ÷ 50 % Abschlussquote = 8");
+  await expect(step(page, "Termine")).toContainText("4 Abschlüsse ÷ 50 % Abschlussquote = 8");
 
   await sim(page).locator("[data-field=closeRate]").getByRole("button", { name: "Startwert nehmen" }).click();
   await expect(field(page, /^Abschlussquote \(%\) Startwert$/)).toHaveValue("25");
@@ -165,10 +165,10 @@ test("Zielrechner: Eigene Annahmen sind markiert, bleiben gespeichert und lassen
   await field(page, /^Umsatzziel/).fill("20000");
   await field(page, /^Umsatzziel/).press("Tab");
   await expect(field(page, /^Umsatzziel im Monat \(€\) eigene Angabe$/)).toHaveValue("20000");
-  await expect(step(page, "Mandanten").locator("b")).toHaveText("8");
+  await expect(step(page, "Abschlüsse").locator("b")).toHaveText("8");
   await sim(page).getByRole("button", { name: "Monatsziel übernehmen" }).click();
   await expect(field(page, /^Umsatzziel im Monat \(€\) Monatsziel$/)).toHaveValue("10000");
-  await expect(page.locator("details.gedit summary")).toContainText("10.000 € Umsatz");
+  await expect(page.locator("details.gedit summary")).toContainText("Umsatz 10.000 €");
 });
 
 test("Zielrechner nimmt Quoten aus deinen Daten, vergleicht mit deinem Tempo und nennt Hebel", async ({ page }) => {
@@ -176,16 +176,16 @@ test("Zielrechner nimmt Quoten aus deinen Daten, vergleicht mit deinem Tempo und
   for (let d = 7; d <= 30; d++) days[`2026-11-${String(d).padStart(2, "0")}`] = { counts: { online: 20 }, appointments: { online: 1 }, clients: d % 2, revenue: d % 2 ? 3000 : 0 };
   for (let d = 1; d <= 6; d++) days[`2026-12-0${d}`] = { counts: { online: 20 } };
   await seed(page, "/cockpit/ziele", { days, goals: { "2026-12": { appointments: 0, clients: 0, partners: 0, revenue: 24000 } } });
-  await expect(field(page, /^Umsatz je Mandant \(€\) aus deinen Daten$/)).toHaveValue("3000");
-  await expect(sim(page).locator("[data-field=revenuePerClient]")).toContainText("36.000 € Umsatz aus 12 Mandanten (12 Monate)");
+  await expect(field(page, /^Umsatz je Abschluss \(€\) aus deinen Daten$/)).toHaveValue("3000");
+  await expect(sim(page).locator("[data-field=revenuePerClient]")).toContainText("36.000 € Umsatz, Mandanten: 12 (12 Monate)");
   await expect(field(page, /^Abschlussquote \(%\) aus deinen Daten$/)).toHaveValue("50");
-  await expect(sim(page).locator("[data-field=closeRate]")).toContainText("12 Mandanten aus 24 Terminen (90 Tage)");
+  await expect(sim(page).locator("[data-field=closeRate]")).toContainText("Mandanten: 12 aus 24 Terminen (90 Tage)");
   // Dieselbe Terminquote wie in der Leistungskette: Termine je Kontaktversuch aus dem Tagesprotokoll.
   await expect(field(page, /^Terminquote \(%\) aus deinen Daten$/)).toHaveValue("4");
   await expect(sim(page).locator("[data-field=apptRate]")).toContainText("24 Termine aus 600 Kontaktversuchen (90 Tage)");
   await expect(sim(page).locator(".sim-unsure")).toHaveCount(0);
 
-  // 8 Mandanten, 16 Termine, 400 Kontaktversuche in 23 Arbeitstagen: 17,4 pro Tag bei Tempo 20.
+  // 8 Abschlüsse, 16 Termine, 400 Kontaktversuche in 23 Arbeitstagen: 17,4 pro Tag bei Tempo 20.
   const kpi = sim(page).getByRole("group", { name: "Ergebnis des Zielrechners" });
   await expect(kpi).toContainText("Nötig pro Arbeitstag17,4");
   await expect(kpi).toContainText("Dein Tempo20");
@@ -194,14 +194,14 @@ test("Zielrechner nimmt Quoten aus deinen Daten, vergleicht mit deinem Tempo und
   await expect(kpi).toContainText("Das reicht für das Monatsziel.");
   await expect(sim(page).locator(".sim-lev")).toHaveCount(0);
 
-  // Mehr Umsatz: 20 Mandanten, 40 Termine, 1.000 Kontaktversuche, 43,5 pro Tag. Faktor 2,17.
+  // Mehr Umsatz: 20 Abschlüsse, 40 Termine, 1.000 Kontaktversuche, 43,5 pro Tag. Faktor 2,17.
   await field(page, /^Umsatzziel/).fill("60000");
   await field(page, /^Umsatzziel/).press("Tab");
   await expect(kpi).toContainText("Für das Monatsziel reicht es nicht.");
   const lev = sim(page).locator(".sim-lev");
   await expect(lev).toContainText("eine dieser Änderungen reicht");
   await expect(lev.locator("li").nth(0)).toContainText(/^Kontaktversuche pro Arbeitstag.*20.*43,5$/);
-  await expect(lev.locator("li").nth(1)).toContainText(/^Umsatz je Mandant.*3\.000 €.*6\.522 €$/);
+  await expect(lev.locator("li").nth(1)).toContainText(/^Umsatz je Abschluss.*3\.000 €.*6\.522 €$/);
   await expect(lev.locator("li").nth(2)).toContainText(/^Terminquote.*4 %.*8,7 %$/);
   // Eine Abschlussquote über 100 % ist kein Hebel.
   await expect(lev.locator("li")).toHaveCount(3);
@@ -235,4 +235,19 @@ test("Schnellzugriff „Zielrechner öffnen“ springt direkt zum Rechner", asyn
   await palette.getByRole("option", { name: /Zielrechner öffnen/ }).click();
   await expect(page).toHaveURL(/\/cockpit\/ziele#zielrechner$/);
   await expect(sim(page)).toBeInViewport();
+});
+
+test("Eigene Begriffe: Ziele, Zielzeile und Prognose nennen deine Felder", async ({ page }) => {
+  await seed(page, "/cockpit/ziele", {
+    days: { "2026-12-02": { counts: {}, appointments: { online: 3 }, clients: 1 } },
+    goals: { "2026-12": { appointments: 20, clients: 4, partners: 1, revenue: 0 } },
+    closing: { names: { clients: "Kunden", partners: "Empfehlungsgeber" }, extra: [], removed: [] },
+  });
+  await expect(page.locator("details.gedit summary")).toContainText("MonatTermine 20 · Kunden 4 · Empfehlungsgeber 1");
+  const fc = page.getByRole("region", { name: "Prognose" });
+  await expect(fc.locator(".fc-r", { hasText: "Kunden" })).toContainText("1 von 4");
+  await expect(fc).not.toContainText("Mandanten");
+  await page.locator("details.gedit").getByText("Ziele bearbeiten").click();
+  await expect(page.getByRole("spinbutton", { name: "Monatsziel Kunden" })).toHaveValue("4");
+  await expect(page.getByRole("spinbutton", { name: "Monatsziel Empfehlungsgeber" })).toHaveValue("1");
 });

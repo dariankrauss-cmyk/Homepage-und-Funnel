@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "./fixtures";
 
-/** Ein vollständiger Kontakt, wie die App ihn speichert. */
+/** Ein vollständiger Kontakt der früheren Namensliste, wie die App ihn weiter speichert. */
 export function contact(name: string, o: Record<string, unknown> = {}) {
   return {
     id: name.toLowerCase().replace(/[^a-z0-9]/g, "-"), name, reach: "", potential: "offen", proximity: "",
@@ -17,6 +17,8 @@ export interface Seed {
   goals?: Record<string, Record<string, number>>;
   reflections?: Record<string, string>;
   profile?: Record<string, unknown>;
+  /** Eigene Begriffe und Felder im Bereich „Abschluss“ */
+  closing?: { names?: Record<string, string>; extra?: { id: string; name: string }[]; removed?: { id: string; name: string }[] };
 }
 
 /** Öffnet path, legt Daten direkt im Gerätespeicher ab und lädt neu. */

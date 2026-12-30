@@ -19,13 +19,24 @@ test("Die Startadresse führt ins Cockpit, auch ohne JavaScript", async ({ page,
 });
 
 test("Ein Schrägstrich am Ende der Adresse schadet nicht", async ({ page }) => {
-  await page.goto("/cockpit/npl/");
-  await expect(page).toHaveURL(/\/cockpit\/npl$/);
-  await expect(page.getByRole("heading", { level: 1, name: /Namensliste/ })).toBeVisible();
+  await page.goto("/cockpit/ziele/");
+  await expect(page).toHaveURL(/\/cockpit\/ziele$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Ziele/ })).toBeVisible();
+});
+
+test("Alte Lesezeichen der Namensliste führen zum Dashboard", async ({ page, request }) => {
+  for (const path of ["/cockpit/npl", "/cockpit/npl/"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(301);
+    expect(new URL(res.headers().location, "http://x").pathname, path).toBe("/cockpit");
+  }
+  await page.goto("/cockpit/npl");
+  await expect(page).toHaveURL(/\/cockpit$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 });
 
 test("Jede Seite kommt mit Sicherheits-Headern", async ({ request }) => {
-  for (const path of ["/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten"]) {
+  for (const path of ["/cockpit", "/cockpit/tag", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten", "/cockpit/einstellungen"]) {
     const res = await request.get(path);
     expect(res.status(), path).toBe(200);
     const h = res.headers();

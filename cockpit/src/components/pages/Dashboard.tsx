@@ -4,11 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { AREAS } from "@/lib/domain/catalog";
-import { dueFollowUps, overdueFollowUps } from "@/lib/domain/contacts";
 import { addDays, fmtLong, fmtShort, monday, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num, pct } from "@/lib/domain/format";
 import { insights } from "@/lib/domain/insights";
-import { responsesIn } from "@/lib/domain/chain";
 import { gapIn, kurs, stand, withHints } from "@/lib/domain/lage";
 import { miscTitle } from "@/lib/domain/misc";
 import { smart, type Smart, type SmartInsight } from "@/lib/domain/smart";
@@ -23,11 +21,11 @@ import {
 import { monthDates, prevDates, spanDates, type Span } from "@/lib/domain/periods";
 import { outputPerf } from "@/lib/domain/quotas";
 import {
-  achievementsGlance, activityGlance, briefingGlance, chainGlance, followupGlance, forecastGlance, heatGlance,
+  achievementsGlance, activityGlance, briefingGlance, chainGlance, forecastGlance, heatGlance,
   insightsGlance, kpisGlance, lageGlance, radarGlance, recordsGlance, resultsGlance, scoresGlance, targetsGlance,
   todayGlance, trendGlance, type Glance, type GlanceDot,
 } from "@/lib/dashboard/glance";
-import { inView, sizeOf, TILES, type KpiId, type TileId, type TileState, type WidgetSize } from "@/lib/dashboard/tiles";
+import { inView, kpiLabel, sizeOf, TILES, type KpiId, type TileId, type TileState, type WidgetSize } from "@/lib/dashboard/tiles";
 import { PLANS } from "@/lib/plans/config";
 import { getUpgradePlan, hasFeature } from "@/lib/plans/entitlements";
 import { useAccess } from "@/lib/plans/client";
@@ -76,7 +74,7 @@ function DashboardView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   const datesKey = span.dates.join(",");
   // Eine Rechnung für Lagebild, Kette und Erkenntnisse.
   const sm = useMemo(
-    () => smart(ledgerOf(s), s.state.data.contacts, s.state.data.goals, today, datesKey ? datesKey.split(",") : [], allow),
+    () => smart(ledgerOf(s), s.state.data.goals, today, datesKey ? datesKey.split(",") : [], allow),
     [s, today, datesKey, allow],
   );
   // Nur das große Lagebild zeigt sein Potenzial selbst; sonst steht es bei den Erkenntnissen.
@@ -138,7 +136,6 @@ function Tile({ id, ctx }: { id: TileId; ctx: Ctx }) {
     case "activity": return <ActivityKpis ctx={ctx} />;
     case "results": return <ResultKpis ctx={ctx} />;
     case "insights": return <InsightsTile ctx={ctx} />;
-    case "followups": return <FollowUpTile ctx={ctx} />;
     case "forecast": return <ForecastTile ctx={ctx} />;
     case "records": return <RecordsTile ctx={ctx} />;
     case "today": return <TodayTile ctx={ctx} />;
@@ -154,7 +151,7 @@ function Tile({ id, ctx }: { id: TileId; ctx: Ctx }) {
 /** Erkenntnisse wie in der Karte: eigene, dazu Hinweise aus den Zählern, die keine eigene abdeckt. */
 function insightItems(ctx: Ctx): SmartInsight[] {
   const own = ctx.sm.insights.filter((i) => !(ctx.lageShown && i.kind === "potential"));
-  return withHints(own, insights(ctx.L, ctx.s.state.data.contacts, ctx.today));
+  return withHints(own, insights(ctx.L, ctx.today));
 }
 
 const AVERAGE_OF: Record<Span, string> = {
@@ -179,11 +176,9 @@ function heatDots(L: Ledger, today: DateStr): GlanceDot[] {
 /** Kurzansicht je Widget aus denselben Rechnungen wie die ganze Karte. */
 function glanceOf(id: Exclude<TileId, "misc">, ctx: Ctx): Glance {
   const { L, s, today, span, hidden, sm } = ctx;
-  const contacts = s.state.data.contacts;
   const goals = s.state.data.goals;
   switch (id) {
     case "lage": return lageGlance(stand(L, today), kurs(L, goals, today));
-    case "followups": return followupGlance(dueFollowUps(contacts, today), today);
     case "trend":
       return trendGlance(
         span.dates.map((d) => shownDayPerf(L, d, today)),
@@ -195,14 +190,14 @@ function glanceOf(id: Exclude<TileId, "misc">, ctx: Ctx): Glance {
     case "insights": return insightsGlance(insightItems(ctx));
     case "heatmap": return heatGlance(streak(L, today), heatDots(L, today));
     case "kpis": return kpisGlance(stand(L, today), best(L, today)?.pct ?? null, hidden);
-    case "briefing": return briefingGlance(briefing(L, contacts, goals, today).priorities);
+    case "briefing": return briefingGlance(briefing(L, goals, today).priorities);
     case "scores": return scoresGlance(scores(L, goals, today));
     case "activity":
       return activityGlance(sumActivity(L.days, span.dates), { cur: sumActivity(L.days, span.cmp.cur), prev: sumActivity(L.days, span.cmp.prev), label: span.vs.short }, hidden);
     case "results":
       return resultsGlance(
         sumOutcome(L.days, span.dates), { cur: sumOutcome(L.days, span.cmp.cur), prev: sumOutcome(L.days, span.cmp.prev), label: span.vs.short },
-        dueFollowUps(contacts, today).length, hidden,
+        L.closing, hidden,
       );
     case "today": {
       const now = parseDate(today);
@@ -273,22 +268,23 @@ function ActivityKpis({ ctx }: { ctx: Ctx }) {
 }
 
 function ResultKpis({ ctx }: { ctx: Ctx }) {
-  const { L, span, hidden, today, s } = ctx;
+  const { L, span, hidden } = ctx;
   const out = sumOutcome(L.days, span.dates);
   const cur = sumOutcome(L.days, span.cmp.cur);
   const prev = sumOutcome(L.days, span.cmp.prev);
-  const contacts = s.state.data.contacts;
-  const due = dueFollowUps(contacts, today).length;
-  const overdue = overdueFollowUps(contacts, today).length;
+  const count = (key: string, label: string, v: number, c: number, p: number) => (
+    <Kpi key={key} area="out" label={label} value={num(v)} sub={span.vs.short} trend={<Trend cur={c} prev={p} />} />
+  );
   return (
     <>
       <KpiRow>
         {[
-          !hidden.has("appointments") && <Kpi key="a" area="out" label="Vereinbarte Termine" value={num(out.appointments)} sub={span.vs.short} trend={<Trend cur={cur.appointments} prev={prev.appointments} />} />,
-          !hidden.has("clients") && <Kpi key="c" area="out" label="Gewonnene Mandanten" value={num(out.clients)} sub={span.vs.short} trend={<Trend cur={cur.clients} prev={prev.clients} />} />,
-          !hidden.has("partners") && <Kpi key="p" area="out" label="Gewonnene Vertriebspartner" value={num(out.partners)} sub={span.vs.short} trend={<Trend cur={cur.partners} prev={prev.partners} />} />,
+          !hidden.has("appointments") && count("a", kpiLabel("appointments"), out.appointments, cur.appointments, prev.appointments),
+          !hidden.has("clients") && count("c", kpiLabel("clients", L.closing), out.clients, cur.clients, prev.clients),
+          !hidden.has("partners") && count("p", kpiLabel("partners", L.closing), out.partners, cur.partners, prev.partners),
+          // Eigene Abschlussfelder stehen immer da; entfernen geht in der Tagesplanung unter „Begriffe anpassen“.
+          ...(L.closing?.extra ?? []).map((f) => count(`x-${f.id}`, f.name, out.extra[f.id] ?? 0, cur.extra[f.id] ?? 0, prev.extra[f.id] ?? 0)),
           !hidden.has("revenue") && <Kpi key="r" area="out" label="Umsatz" value={eur(out.revenue)} sub={span.vs.short} trend={<Trend cur={cur.revenue} prev={prev.revenue} />} />,
-          !hidden.has("followups") && <Kpi key="f" label="Follow-ups" value={String(due)} sub={overdue ? `${overdue} davon überfällig` : "nichts überfällig"} />,
         ]}
       </KpiRow>
       <div className="mini muted tile legend-io">
@@ -301,7 +297,7 @@ function ResultKpis({ ctx }: { ctx: Ctx }) {
 
 function BriefingTile({ ctx }: { ctx: Ctx }) {
   const { L, s, today } = ctx;
-  const b = useMemo(() => briefing(L, s.state.data.contacts, s.state.data.goals, today), [L, s, today]);
+  const b = useMemo(() => briefing(L, s.state.data.goals, today), [L, s, today]);
   return (
     <Card title="Tagesbriefing" sub={fmtLong(today)} className="tile brief" extra={<Link className="btn sec sm" href="/cockpit/berichte">Ganzes Briefing</Link>}>
       <div className="brief-g">
@@ -328,7 +324,7 @@ function BriefingTile({ ctx }: { ctx: Ctx }) {
             <span>Score</span><b>{b.scores.performance.value ?? "–"}</b>
           </div>
           <div className="brief-stat">
-            <span>Fällig</span><b>{num(b.followUps.length)}</b>
+            <span>Serie</span><b>{num(streak(L, today))}</b>
           </div>
         </div>
       </div>
@@ -394,7 +390,6 @@ function LageTile({ ctx }: { ctx: Ctx }) {
   const deep = useFeature("insights.advanced") === true;
   const prio = useFeature("insights.basic") === true;
   const fc = useFeature("forecasting") === true;
-  const contacts = s.state.data.contacts;
   const goals = s.state.data.goals;
   const st = stand(L, today);
   const k = kurs(L, goals, today);
@@ -403,7 +398,7 @@ function LageTile({ ctx }: { ctx: Ctx }) {
   // Mit Hinweis-Freischaltung die priorisierten Schritte, sonst die offenen Aufgaben aus den eigenen Zählern.
   const steps: NextStep[] = prio && sm.actions.length
     ? sm.actions.map((a) => ({ id: a.id, title: a.title, text: a.text, href: a.href ?? "/cockpit/tag" }))
-    : insights(L, contacts, today).filter((h) => h.type === "action").slice(0, 3).map((h, i) => ({ id: `${h.topic}-${i}`, title: h.text, href: h.href }));
+    : insights(L, today).filter((h) => h.type === "action").slice(0, 3).map((h, i) => ({ id: `${h.topic}-${i}`, title: h.text, href: h.href }));
   return (
     <Card title="Lagebild" sub={fmtLong(today)} className="tile lage">
       <Lagebild st={st} kurs={k} forecast={forecast} potential={sm.potential} deep={deep} gap={gap} spanLabel={span.label} steps={steps} />
@@ -412,9 +407,8 @@ function LageTile({ ctx }: { ctx: Ctx }) {
 }
 
 function ChainTile({ ctx }: { ctx: Ctx }) {
-  const { L, s, span, sm } = ctx;
+  const { L, span, sm } = ctx;
   const deep = useFeature("insights.advanced") === true;
-  const contacts = s.state.data.contacts;
   const a1 = sumActivity(L.days, span.cmp.cur);
   const a0 = sumActivity(L.days, span.cmp.prev);
   const o1 = sumOutcome(L.days, span.cmp.cur);
@@ -426,7 +420,7 @@ function ChainTile({ ctx }: { ctx: Ctx }) {
           c={sm.chain} deep={deep}
           trends={{
             attempts: [a1.total, a0.total],
-            responses: [responsesIn(contacts, span.cmp.cur), responsesIn(contacts, span.cmp.prev)],
+            responses: [o1.responses, o0.responses],
             appointments: [o1.appointments, o0.appointments],
             clients: [o1.clients, o0.clients],
             revenue: [o1.revenue, o0.revenue],
@@ -449,27 +443,6 @@ function InsightsTile({ ctx }: { ctx: Ctx }) {
         <InsightList items={items} max={expert ? undefined : 3} />
       )}
       {!deep && <div className="cb-foot"><PlanHint feature="insights.advanced">Potenziale, Engpässe, Stärken und Schwächen</PlanHint></div>}
-    </Card>
-  );
-}
-
-function FollowUpTile({ ctx }: { ctx: Ctx }) {
-  const due = dueFollowUps(ctx.s.state.data.contacts, ctx.today);
-  return (
-    <Card title="Wiedervorlagen" sub={due.length ? `${num(due.length)} fällig` : "Nichts fällig"} className="tile" extra={<Link className="btn sec sm" href="/cockpit/npl">Zur Namensliste</Link>}>
-      {due.length ? (
-        <ul className="fu-list">
-          {due.slice(0, 6).map((c) => (
-            <li key={c.id}>
-              <Link href={`/cockpit/npl?c=${encodeURIComponent(c.id)}`}>
-                <b>{c.name}</b>
-                <span>{c.nextStep || "Nächster Schritt offen"}</span>
-              </Link>
-              <span className={`pill ${c.followUp < ctx.today ? "c" : "w"}`}>{c.followUp < ctx.today ? `seit ${fmtShort(c.followUp)}` : "heute"}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <Empty title="Alles erledigt">Neue Wiedervorlagen setzt du in der Namensliste.</Empty>}
     </Card>
   );
 }

@@ -7,13 +7,12 @@ export interface Shortcut {
   /** Ziel bei Navigationskürzeln */
   href?: string;
   /** Kennung bei Aktionen */
-  action?: "palette" | "help" | "theme" | "contact" | "view";
+  action?: "palette" | "help" | "theme" | "view";
 }
 
 export const GO: Shortcut[] = [
   { keys: ["G", "D"], text: "Dashboard", href: "/cockpit" },
   { keys: ["G", "T"], text: "Tagesplanung", href: "/cockpit/tag" },
-  { keys: ["G", "N"], text: "Namensliste", href: "/cockpit/npl" },
   { keys: ["G", "A"], text: "Analyse", href: "/cockpit/auswertung" },
   { keys: ["G", "B"], text: "Berichte", href: "/cockpit/berichte" },
   { keys: ["G", "Z"], text: "Ziele", href: "/cockpit/ziele" },
@@ -23,7 +22,6 @@ export const GO: Shortcut[] = [
 export const SHORTCUTS: Shortcut[] = [
   { keys: ["Strg", "K"], text: "Befehlspalette öffnen (am Mac ⌘ K)", action: "palette" },
   { keys: ["/"], text: "Befehlspalette öffnen", action: "palette" },
-  { keys: ["N"], text: "Neuen Kontakt anlegen", action: "contact" },
   { keys: ["Umschalt", "D"], text: "Hell und dunkel wechseln", action: "theme" },
   { keys: ["E"], text: "Kompakt- oder Expertenansicht", action: "view" },
   { keys: ["?"], text: "Diese Übersicht", action: "help" },

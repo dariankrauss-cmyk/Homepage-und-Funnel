@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { range } from "./dates";
-import { activityHeat, drill } from "./drill";
+import { activityHeat, drill, DRILL_METRICS, drillMetrics } from "./drill";
 import type { Days, Ledger } from "./performance";
-import { normalizeContact, type Contact } from "./contacts";
-import { stageConversion } from "./quotas";
 import { initialVersions, type Task } from "./tasks";
 
 const TODAY = "2026-12-06";
@@ -73,31 +71,11 @@ describe("Aktivitäts-Heatmap", () => {
   });
 });
 
-describe("Konversion über alle Stufen", () => {
-  const c = (maxStage: number): Contact => normalizeContact({ id: `c${Math.random()}`, name: "X", status: "neu", maxStage });
-
-  it("nennt Anteil an der Stufe davor, am Start, Verlust und Engpass", () => {
-    const list = [
-      ...Array.from({ length: 4 }, () => c(0)),
-      ...Array.from({ length: 6 }, () => c(1)),
-      ...Array.from({ length: 6 }, () => c(2)),
-      ...Array.from({ length: 2 }, () => c(3)),
-      ...Array.from({ length: 2 }, () => c(5)),
-    ];
-    const { steps, bottleneck } = stageConversion(list);
-    expect(steps.map((s) => s.value)).toEqual([20, 16, 10, 4, 2, 2]);
-    expect(steps[1]).toMatchObject({ fromPrev: 16 / 20, fromStart: 16 / 20, lost: 4 });
-    expect(steps[3]).toMatchObject({ fromPrev: 0.4, lost: 6 });
-    expect(steps[5].fromStart).toBe(0.1);
-    // Gespräch → Termin: 4 von 10 ist die kleinste Quote mit genug Kontakten davor.
-    expect(bottleneck).toBe(3);
-  });
-
-  it("nennt ohne genug Kontakte keinen Engpass und teilt nicht durch 0", () => {
-    const { steps, bottleneck } = stageConversion([]);
-    expect(steps[0].fromStart).toBeNull();
-    expect(steps[1].fromPrev).toBeNull();
-    expect(bottleneck).toBeNull();
-    expect(stageConversion([c(1), c(2), c(3)]).bottleneck).toBeNull();
+describe("Drill-down: Namen", () => {
+  it("nennt das erste Abschlussfeld mit deinem Begriff, die übrigen bleiben", () => {
+    expect(drillMetrics().clients.label).toBe("Mandanten");
+    const own = drillMetrics({ names: { clients: "Kunden" }, extra: [], removed: [] });
+    expect(own.clients).toEqual({ ...DRILL_METRICS.clients, label: "Kunden" });
+    expect(own.revenue).toEqual(DRILL_METRICS.revenue);
   });
 });

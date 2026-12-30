@@ -38,20 +38,6 @@ function DailyBriefing({ b }: { b: ReturnType<typeof briefing> }) {
             </ul>
           ) : <Empty title="Erledigt">Alle Tagesziele erreicht oder Ruhetag.</Empty>}
         </Card>
-        <Card title="Fällige Wiedervorlagen" sub={b.overdue ? `${b.overdue} überfällig` : "nichts überfällig"}>
-          {b.followUps.length ? (
-            <ul className="simple">
-              {b.followUps.map((c) => <li key={c.id}><Link href={`/cockpit/npl?c=${encodeURIComponent(c.id)}`}>{c.name}</Link><small>{c.followUp < b.date ? `seit ${fmtShort(c.followUp)}` : "heute"}</small></li>)}
-            </ul>
-          ) : <Empty title="Keine fällig">Neue Wiedervorlagen setzt du in der Namensliste.</Empty>}
-        </Card>
-        <Card title="Wichtige Kontakte" sub="nach Priorität, Fälligkeit und Stillstand">
-          {b.keyContacts.length ? (
-            <ul className="simple">
-              {b.keyContacts.map(({ c, reason }) => <li key={c.id}><Link href={`/cockpit/npl?c=${encodeURIComponent(c.id)}`}>{c.name}</Link><small>{reason}</small></li>)}
-            </ul>
-          ) : <Empty title="Noch keine Kontakte">Lege in der Namensliste die ersten Namen an.</Empty>}
-        </Card>
         <Card title="Offene Ziele" sub="Monat, beim jetzigen Tempo">
           {b.goals.length ? (
             <ul className="simple">
@@ -156,8 +142,8 @@ export default function ReportsPage() {
 
   const L = s ? ledgerOf(s) : null;
   const base = anchor ?? today;
-  const rep = useMemo(() => (s && L && today && base ? report(L, s.state.data.contacts, s.state.data.goals, kind, base, today) : null), [s, L, today, base, kind]);
-  const b = useMemo(() => (s && L && today ? briefing(L, s.state.data.contacts, s.state.data.goals, today) : null), [s, L, today]);
+  const rep = useMemo(() => (s && L && today && base ? report(L, s.state.data.goals, kind, base, today) : null), [s, L, today, base, kind]);
+  const b = useMemo(() => (s && L && today ? briefing(L, s.state.data.goals, today) : null), [s, L, today]);
   if (!s || !L || !today || !rep || !b || !access) return <Skeleton />;
   const from = historyFrom(access.ent, today);
   const step = (dir: -1 | 1) => {

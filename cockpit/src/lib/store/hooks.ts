@@ -10,8 +10,9 @@ export function useStore(): StoreSnapshot | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
+/** Messwerte für die Rechnungen, mit den eigenen Namen der Abschlussfelder. */
 export function ledgerOf(s: StoreSnapshot): Ledger {
-  return { versions: s.state.data.versions, days: s.state.data.days };
+  return { versions: s.state.data.versions, days: s.state.data.days, closing: s.state.data.closing };
 }
 
 function subscribeClock(onChange: () => void) {

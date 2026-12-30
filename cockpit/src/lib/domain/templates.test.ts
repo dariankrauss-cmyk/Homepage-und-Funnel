@@ -53,15 +53,16 @@ describe("Dashboard-Anordnung", () => {
     expect(ids.slice(ids.indexOf("trend"), ids.indexOf("trend") + 3)).toEqual(["trend", "chain", "insights"]);
     expect(ids[ids.indexOf("heatmap") + 1]).toBe("misc");
     expect(t.filter((x) => ["lage", "chain", "insights", "misc"].includes(x.id)).every((x) => !x.hidden)).toBe(true);
-    // Die eigene Reihenfolge und Sichtbarkeit der übrigen Kacheln bleibt.
-    expect(ids.filter((id) => !["lage", "chain", "insights", "misc"].includes(id))).toEqual(old.map((x) => x.id));
+    // Die eigene Reihenfolge und Sichtbarkeit der übrigen Kacheln bleibt; die frühere Kachel „Wiedervorlagen“ fällt weg.
+    expect(ids).not.toContain("followups");
+    expect(ids.filter((id) => !["lage", "chain", "insights", "misc"].includes(id))).toEqual(old.map((x) => x.id).filter((id) => id !== "followups"));
     expect(t.find((x) => x.id === "scores")?.hidden).toBe(true);
   });
 
   it("verschiebt Kacheln und baut Anordnungen aus Vorlagen", () => {
     const t = normalizeTiles([]);
     const moved = moveTile(t, 0, 2);
-    expect(moved.slice(0, 3).map((x) => x.id)).toEqual(["followups", "trend", "lage"]);
+    expect(moved.slice(0, 3).map((x) => x.id)).toEqual(["results", "trend", "lage"]);
     expect(moveTile(t, 0, 99)).toEqual(t);
     const tpl = tilesFromTemplate(["kpis", "today"]);
     expect(tpl.slice(0, 2)).toEqual([{ id: "kpis", hidden: false }, { id: "today", hidden: false }]);

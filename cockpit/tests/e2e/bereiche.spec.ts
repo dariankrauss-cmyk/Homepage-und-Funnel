@@ -17,20 +17,20 @@ async function open(page: Page, path: string) {
 
 test("Analyse: Eine Kennzahl ausblenden und an Ort und Stelle zurückholen", async ({ page }) => {
   await open(page, "/cockpit/auswertung");
-  const card = region(page, "Kontakte je Vertriebspartner");
-  await card.getByRole("button", { name: "Kontakte je Vertriebspartner ausblenden" }).click();
+  const card = region(page, "Abschlussquote");
+  await card.getByRole("button", { name: "Abschlussquote ausblenden" }).click();
 
   await expect(card).toHaveCount(0);
-  await expect(note(page)).toContainText("„Kontakte je Vertriebspartner“ ausgeblendet.");
+  await expect(note(page)).toContainText("„Abschlussquote“ ausgeblendet.");
   // Der Fokus bleibt an der Stelle, auf dem Weg zurück, statt an den Seitenanfang zu springen.
-  const undo = page.getByRole("button", { name: "Wieder einblenden: Kontakte je Vertriebspartner" });
+  const undo = page.getByRole("button", { name: "Wieder einblenden: Abschlussquote" });
   await expect(undo).toBeFocused();
-  await expect(hiddenList(page).getByRole("button", { name: "Kontakte je Vertriebspartner einblenden" })).toBeVisible();
-  await expect(region(page, "Kontakte je Mandant")).toBeVisible();
+  await expect(hiddenList(page).getByRole("button", { name: "Abschlussquote einblenden" })).toBeVisible();
+  await expect(region(page, "Rückmeldequote")).toBeVisible();
 
   await page.keyboard.press("Enter");
   await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: "Kontakte je Vertriebspartner ausblenden" })).toBeFocused();
+  await expect(card.getByRole("button", { name: "Abschlussquote ausblenden" })).toBeFocused();
   await expect(note(page)).toHaveCount(0);
   await expect(hiddenList(page)).toHaveCount(0);
 });

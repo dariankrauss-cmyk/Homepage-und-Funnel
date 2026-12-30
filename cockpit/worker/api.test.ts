@@ -369,7 +369,7 @@ describe("entitlementsFor", () => {
     expect(entitlementsFor(null, [], [], [], settings, NOW).plan).toBe("free");
     const e = entitlementsFor(sub({ plan: "plus", status: "active", stripe_subscription_id: "sub_1" }), [], [], [], settings, NOW);
     expect(e.plan).toBe("plus");
-    expect(e.features).toContain("crm.kanban");
+    expect(e.features).toContain("reports.pdf");
     expect(e.limits.contacts).toBe(500);
   });
 
@@ -386,11 +386,11 @@ describe("entitlementsFor", () => {
     const e = entitlementsFor(
       sub({ plan: "plus", status: "active" }), [],
       [{ user_id: U, feature: "goal.simulator", enabled: true }],
-      [{ feature: "crm.kanban", enabled: false, note: null, updated_at: isoAt(NOW) }],
+      [{ feature: "reports.pdf", enabled: false, note: null, updated_at: isoAt(NOW) }],
       settings, NOW,
     );
     expect(e.features).toContain("goal.simulator");
-    expect(e.features).not.toContain("crm.kanban");
+    expect(e.features).not.toContain("reports.pdf");
   });
 
   it("übergeht unbekannte Funktionen und Tarife aus der Datenbank", () => {
@@ -783,11 +783,11 @@ describe("Verwaltung: Freischaltungen und Ausnahmen", () => {
 describe("Verwaltung: Schalter, Betrieb, Protokoll", () => {
   it("globaler Schalter nimmt eine Funktion allen weg", async () => {
     await repo.saveSubscription(U, { plan: "plus", status: "active", stripe_subscription_id: "sub_1" });
-    const r = await read<{ flag: Record<string, unknown> }>(await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "crm.kanban", enabled: false, note: "Fehler in Kanban" } }));
-    expect(r.flag).toMatchObject({ feature: "crm.kanban", enabled: false, note: "Fehler in Kanban" });
+    const r = await read<{ flag: Record<string, unknown> }>(await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "reports.pdf", enabled: false, note: "Fehler im PDF" } }));
+    expect(r.flag).toMatchObject({ feature: "reports.pdf", enabled: false, note: "Fehler im PDF" });
     const me = await read<{ token: string }>(await call("GET", "/api/me", { token: "tok-u" }));
-    expect((await verifyToken(me.token, pub, SEC))?.ent.features).not.toContain("crm.kanban");
-    expect(repo.auditRows.at(-1)).toMatchObject({ action: "flag.set", target: "crm.kanban" });
+    expect((await verifyToken(me.token, pub, SEC))?.ent.features).not.toContain("reports.pdf");
+    expect(repo.auditRows.at(-1)).toMatchObject({ action: "flag.set", target: "reports.pdf" });
   });
 
   it("Betrieb: Wartung und offene Beta mit Vorher und Nachher im Protokoll", async () => {
@@ -803,8 +803,8 @@ describe("Verwaltung: Schalter, Betrieb, Protokoll", () => {
   });
 
   it("Protokoll zeigt die neuesten Einträge zuerst, mit E-Mail des Admins", async () => {
-    await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "crm.import", enabled: false, note: null } });
-    await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "crm.import", enabled: true, note: null } });
+    await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "analytics.advanced", enabled: false, note: null } });
+    await call("PUT", "/api/admin/flags", { token: "tok-admin", body: { feature: "analytics.advanced", enabled: true, note: null } });
     const r = await read<{ entries: { actor: string; detail: { enabled: boolean } }[] }>(await call("GET", "/api/admin/audit?limit=1", { token: "tok-admin" }));
     expect(r.entries).toHaveLength(1);
     expect(r.entries[0]).toMatchObject({ actor: "admin@example.test", detail: { enabled: true } });

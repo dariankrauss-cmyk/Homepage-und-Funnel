@@ -51,7 +51,7 @@ export function Onboarding() {
           <>
             <p className="onb-p">
               Wähle, womit du arbeitest. Die Vorlage schlägt Aufgaben, Monatsziele und Dashboard vor; du siehst vorher alles und kannst es danach jederzeit ändern.
-              {returning && " Deine Einträge und Kontakte bleiben unverändert."}
+              {returning && " Deine Einträge bleiben unverändert."}
             </p>
             <TemplatePicker onDone={() => setStep(1)} />
             <div className="dlg-f" style={{ padding: "14px 0 0" }}>
@@ -90,7 +90,7 @@ export function Onboarding() {
           <>
             <ul className="onb-tips">
               <li><b>Tagesplanung:</b> Zähle jede Aktivität mit Plus. Der Tag bewertet sich selbst.</li>
-              <li><b>Namensliste:</b> Neue Kontakte in Sekunden, Wiedervorlagen erscheinen von selbst im Briefing.</li>
+              <li><b>Abschluss:</b> Unter „Ergebnisse des Tages“ zählst du Termine und Abschlüsse, mit deinen eigenen Begriffen.</li>
               <li><b>Schnellzugriff:</b> <kbd>Strg</kbd> <kbd>K</kbd> öffnet die Befehlspalette, <kbd>?</kbd> zeigt alle Kürzel.</li>
               <li><b>Deine Daten:</b> Liegen auf diesem Gerät. Unter <Link href="/cockpit/daten">Daten</Link> sicherst du sie als Datei.</li>
             </ul>

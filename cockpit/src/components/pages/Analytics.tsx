@@ -4,16 +4,16 @@ import { useRouter } from "next/navigation";
 import { Fragment, useState, type ReactNode } from "react";
 import { daysBetween, fmtLong, fmtShort, parseDate, weekdayShort, type DateStr } from "@/lib/domain/dates";
 import {
-  OUTPUT_DEF, profile, revenueTrend, SERIES_IDS, SERIES_METRICS, seriesTotals, seriesWithPrev, targetRows,
-  type ProfileAxis, type SeriesMetric,
+  outputDef, profile, revenueTrend, seriesOption, seriesOptions, seriesTotals, seriesWithPrev, targetRows,
+  type ProfileAxis, type SeriesMetric, type SeriesOption,
 } from "@/lib/domain/analysis";
-import { activityHeat, drill, DRILL_METRICS, fmtDrill, type DrillMetric } from "@/lib/domain/drill";
+import { activityHeat, drill, drillMetrics, fmtDrill, type DrillMetric } from "@/lib/domain/drill";
+import { closingName } from "@/lib/domain/closing";
 import { eur, num, num1, pct } from "@/lib/domain/format";
 import { channelSuccess } from "@/lib/domain/intelligence";
-import { isRest, perfOver, sumActivity, sumOutcome, type Ledger } from "@/lib/domain/performance";
-import { BOTTLENECK_MIN, funnel, quotas, stageConversion, type FunnelStep, type Goals, type Quota } from "@/lib/domain/quotas";
-import { chain, responsesIn } from "@/lib/domain/chain";
-import type { Contact } from "@/lib/domain/contacts";
+import { isRest, perfOver, sumActivity, sumOutcome, tracksResponses, type Ledger } from "@/lib/domain/performance";
+import { quotas, type Goals, type Quota } from "@/lib/domain/quotas";
+import { chain } from "@/lib/domain/chain";
 import { useAccess } from "@/lib/plans/client";
 import { historyFrom } from "@/lib/plans/history";
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
@@ -46,16 +46,19 @@ export default function Analytics() {
 }
 
 /** Bereiche in den Tarif-Gruppen unten auf der Seite (siehe die beiden Locked). */
-const ADVANCED_SECTIONS: SectionKey[] = ["analyse.umsatz", "analyse.drill", "analyse.kanaele", "analyse.trichter"];
-const PREMIUM_SECTIONS: SectionKey[] = ["analyse.konversion", "analyse.kanalerfolg", "analyse.jahr"];
+const ADVANCED_SECTIONS: SectionKey[] = ["analyse.umsatz", "analyse.drill", "analyse.kanaele"];
+const PREMIUM_SECTIONS: SectionKey[] = ["analyse.kanalerfolg", "analyse.jahr"];
 
 function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; openDay: (d: DateStr) => void }) {
   const sp = useSpan(today);
   const { dates, cmp, vs } = sp;
   const goals = s.state.data.goals;
   const L = ledgerOf(s);
-  const contacts = s.state.data.contacts;
-  const q = quotas(L.days, contacts, dates);
+  const q = quotas(L.days, dates);
+  const clientsName = closingName(L.closing, "clients");
+  const partnersName = closingName(L.closing, "partners");
+  const extras = L.closing?.extra ?? [];
+  const responses = tracksResponses(L.days);
   const actCur = sumActivity(L.days, cmp.cur);
   const actPrev = sumActivity(L.days, cmp.prev);
   const outCur = sumOutcome(L.days, cmp.cur);
@@ -69,28 +72,32 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
   });
 
   return (
-    // Mit Premium stehen Kanalvergleich und Trichter nur in der Expertenansicht (Kanal-Erfolg und Konversion zeigen es genauer).
+    // Mit Premium steht der Kanalvergleich nur in der Expertenansicht (Kanal-Erfolg zeigt es genauer).
     <SectionsProvider
-      expertOnly={premium ? ["analyse.kanaele", "analyse.trichter"] : []}
+      expertOnly={premium ? ["analyse.kanaele"] : []}
       locked={[...(advanced ? [] : ADVANCED_SECTIONS), ...(premium ? [] : PREMIUM_SECTIONS)]}
     >
       <SpanPicker today={today} />
       <Section id="analyse.kette">
-        <Card
-          title="Leistungskette" sub={`${sp.label} · Trends ${vs.short}`} className="mb"
-          extra={<><span className="tiny muted">Vertriebspartner: <b>{num(q.outcome.partners)}</b></span><HideButton id="analyse.kette" /></>}
-        >
+        <Card title="Leistungskette" sub={`${sp.label} · Trends ${vs.short}`} className="mb" extra={<HideButton id="analyse.kette" />}>
           <div className="cb">
             <ChainView
-              c={chain(L, contacts, dates, today)} deep={deep}
+              c={chain(L, dates, today)} deep={deep}
               trends={{
                 attempts: [actCur.total, actPrev.total],
-                responses: [responsesIn(contacts, cmp.cur), responsesIn(contacts, cmp.prev)],
+                responses: [outCur.responses, outPrev.responses],
                 appointments: [outCur.appointments, outPrev.appointments],
                 clients: [outCur.clients, outPrev.clients],
                 revenue: [outCur.revenue, outPrev.revenue],
               }}
             />
+            {/* Was die Kette nicht als Stufe zeigt, steht darunter: kein Abschluss geht verloren. */}
+            <p className="chain-more">
+              Abschlüsse in der Kette: <b>{clientsName}</b>. Außerdem im Zeitraum:{" "}
+              {[[partnersName, q.outcome.partners] as const, ...extras.map((f) => [f.name, q.outcome.extra[f.id] ?? 0] as const)].map(([n, v], i) => (
+                <Fragment key={n}>{i > 0 && " · "}{n} <b>{num(v)}</b></Fragment>
+              ))}
+            </p>
           </div>
         </Card>
       </Section>
@@ -101,40 +108,32 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
 
       <div className="kpis x-detail">
         <Kpi area="inp" label="Kontaktversuche" {...kpi(q.activity.total, actCur.total, actPrev.total)} />
+        {responses && <Kpi area="inp" label="Rückmeldungen" {...kpi(q.outcome.responses, outCur.responses, outPrev.responses)} />}
         <Kpi area="out" label="Termine" {...kpi(q.outcome.appointments, outCur.appointments, outPrev.appointments)} />
-        <Kpi area="out" label="Mandanten" {...kpi(q.outcome.clients, outCur.clients, outPrev.clients)} />
-        <Kpi area="out" label="Vertriebspartner" {...kpi(q.outcome.partners, outCur.partners, outPrev.partners)} />
+        <Kpi area="out" label={clientsName} {...kpi(q.outcome.clients, outCur.clients, outPrev.clients)} />
+        <Kpi area="out" label={partnersName} {...kpi(q.outcome.partners, outCur.partners, outPrev.partners)} />
+        {extras.map((f) => (
+          <Kpi key={f.id} area="out" label={f.name} {...kpi(q.outcome.extra[f.id] ?? 0, outCur.extra[f.id] ?? 0, outPrev.extra[f.id] ?? 0)} />
+        ))}
         <Kpi area="out" label="Umsatz" {...kpi(q.outcome.revenue, outCur.revenue, outPrev.revenue, eur)} />
       </div>
 
       <div className="qgrid mt">
         <QuotaCard
-          hide="analyse.termin" title="Terminierungsquote" quota={q.terminierung} scope="Zeitraum" bar
+          hide="analyse.termin" title="Terminierungsquote" quota={q.terminierung} bar
           basis={(a, b) => `${count(a, "Termin", "Termine")} aus ${count(b, "Kontaktversuch", "Kontaktversuchen")}`}
         />
         <QuotaCard
-          hide="analyse.rueckmeldung" title="Rückmeldequote" quota={q.rueckmeldung} scope="Gesamtbestand" bar
-          basis={(a, b) => `${num(a)} von ${num(b)} Kontaktierten im Gespräch`}
+          hide="analyse.rueckmeldung" title="Rückmeldequote" quota={q.rueckmeldung} bar
+          empty="noch keine Rückmeldungen gezählt"
+          basis={(a, b) => `${count(a, "Rückmeldung", "Rückmeldungen")} aus ${count(b, "Kontaktversuch", "Kontaktversuchen")}`}
         />
         <QuotaCard
-          hide="analyse.abschluss" title="Abschlussquote" quota={q.abschluss} scope="Gesamtbestand" bar
-          basis={(a, b) => `${num(a)} von ${count(b, "Kontakt", "Kontakten")} mit Termin gewonnen`}
+          hide="analyse.abschluss" title="Abschlussquote" quota={q.abschluss} bar
+          basis={(a, b) => `${clientsName}: ${num(a)} aus ${count(b, "Termin", "Terminen")}`}
         />
         <QuotaCard
-          hide="analyse.mandant" title="Kontakte je Mandant" quota={q.proMandant} scope="Gesamtbestand" format={num1}
-          basis={(a, b) => `${count(a, "Kontaktierter", "Kontaktierte")} auf ${count(b, "Mandant", "Mandanten")}`}
-        />
-        <QuotaCard
-          hide="analyse.partner" title="Kontakte je Vertriebspartner" quota={q.proVp} scope="Gesamtbestand" format={num1}
-          basis={(a, b) => `${count(a, "Kontaktierter", "Kontaktierte")} auf ${count(b, "Vertriebspartner", "Vertriebspartner")}`}
-        />
-        <QuotaCard
-          hide="analyse.dauer" title="Erstkontakt bis Abschluss" quota={q.dauer} scope="Gesamtbestand"
-          format={(v) => count(Math.round(v), "Tag", "Tage")}
-          basis={(a) => `Durchschnitt aus ${count(a, "Abschluss", "Abschlüssen")}`}
-        />
-        <QuotaCard
-          hide="analyse.ziel" title="Zielerreichungsquote" scope="Zeitraum" bar
+          hide="analyse.ziel" title="Zielerreichungsquote" bar
           quota={{
             v: perf?.pct ?? null, a: perf?.days ?? 0, b: null,
             def: "Durchschnittlicher gewichteter Erfüllungsgrad deiner Tagesziele über alle vergangenen Arbeitstage im Zeitraum. Ruhetage und Tage vor deinem ersten Eintrag zählen nicht mit.",
@@ -147,12 +146,12 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
 
       <div className="ana-pair mt">
         <Section id="analyse.sollist"><TargetCard L={L} dates={dates} today={today} /></Section>
-        <Section id="analyse.profil"><ProfileCard axes={profile(L, cmp.cur, cmp.prev, today, goals)} vs={vs} /></Section>
+        <Section id="analyse.profil"><ProfileCard axes={profile(L, cmp.cur, cmp.prev, today, goals)} vs={vs} def={outputDef(L.closing)} /></Section>
       </div>
 
       {/* PLUS: ein gemeinsamer, ruhiger Hinweis statt einzelner gesperrter Karten. */}
       <div className="mt ana-group">
-        <Locked feature="analytics.advanced" title="Erweiterte Analyse" preview={<FunnelDemo />}>
+        <Locked feature="analytics.advanced" title="Erweiterte Analyse" preview={<DrillDemo />}>
           <Section id="analyse.umsatz"><RevenueCard L={L} goals={goals} today={today} from={sp.from} /></Section>
 
           <Section id="analyse.drill">
@@ -161,7 +160,7 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
             </Card>
           </Section>
 
-          {/* Mit Premium zeigen Kanal-Erfolg und Konversion dasselbe genauer; diese beiden dann nur in der Expertenansicht. */}
+          {/* Mit Premium zeigt der Kanal-Erfolg dasselbe genauer; der Kanalvergleich steht dann nur in der Expertenansicht. */}
           <Section id="analyse.kanaele">
             <Card
               title="Akquise-Kanäle im Vergleich" sub="Termine je Kontaktversuch, nur Kanäle mit Aktivität im Zeitraum"
@@ -171,20 +170,12 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
             </Card>
           </Section>
 
-          <Section id="analyse.trichter">
-            <Card
-              title="Vertriebstrichter" sub="Gesamtbestand der NPL, unabhängig vom Zeitraum. In Klammern der Anteil an der Stufe davor."
-              className={`mt${premium ? " x-detail" : ""}`} extra={<HideButton id="analyse.trichter" />}
-            >
-              <div className="cb"><Funnel steps={funnel(contacts)} /></div>
-            </Card>
-          </Section>
         </Locked>
       </div>
 
       <div className="mt ana-group">
         <Locked feature="analytics.premium" title="Premium-Analyse" preview={<ConversionDemo />}>
-          <PremiumAnalytics L={L} contacts={contacts} today={today} openDay={openDay} />
+          <PremiumAnalytics L={L} today={today} openDay={openDay} />
         </Locked>
       </div>
       <HiddenSections page="analyse" />
@@ -197,24 +188,31 @@ function AnalyticsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr
 const comparable = (cur: number | null, prev: number | null) => cur != null && prev != null && prev !== 0;
 
 /** Zählwörter für Hinweise: 1 Termin, 2 Termine. */
-const COUNT_WORDS: Record<Exclude<SeriesMetric, "performance" | "revenue">, [string, string]> = {
+const COUNT_WORDS: Partial<Record<SeriesMetric, [string, string]>> = {
   activity: ["Kontaktversuch", "Kontaktversuche"],
+  responses: ["Rückmeldung", "Rückmeldungen"],
   appointments: ["Termin", "Termine"],
-  clients: ["Mandant", "Mandanten"],
-  partners: ["Vertriebspartner", "Vertriebspartner"],
 };
-const fmtMetric = (m: SeriesMetric, v: number): string =>
-  m === "performance" ? pct(v) : m === "revenue" ? eur(v) : count(Math.round(v), ...COUNT_WORDS[m]);
+/** Abschlussfelder tragen eigene Namen ohne bekannte Einzahl: dort steht die Zahl allein, der Name daneben. */
+const fmtMetric = (m: SeriesOption, v: number): string => {
+  if (m.id === "performance") return pct(v);
+  if (m.id === "revenue") return eur(v);
+  const words = COUNT_WORDS[m.id];
+  return words ? count(Math.round(v), ...words) : num(Math.round(v));
+};
 
 /** Kennzahl je Tag, wählbar, mit dem Vorzeitraum gestrichelt daneben. */
 function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>; today: DateStr }) {
-  const [metric, setMetric] = useState<SeriesMetric>("appointments");
+  const [picked, setMetric] = useState<SeriesMetric>("appointments");
   const [showPrev, setShowPrev] = useState(true);
+  const options = seriesOptions(L);
+  // Ein entferntes eigenes Feld fällt auf Termine zurück.
+  const m = seriesOption(L, picked);
+  const metric = m.id;
   const pts = seriesWithPrev(L, sp.all, sp.prevAll, metric, today, sp.from);
   const totals = seriesTotals(L, sp.cmp.cur, sp.cmp.prev, metric, today);
-  const m = SERIES_METRICS[metric];
   const prevName = sp.vs.prev;
-  const f = (v: number) => fmtMetric(metric, v);
+  const f = (v: number) => fmtMetric(m, v);
   const tip = (i: number) => {
     const p = pts[i];
     const cur = `${weekdayShort(p.date)} ${fmtShort(p.date)}: ${p.v == null ? "keine Daten" : f(p.v)}`;
@@ -225,8 +223,8 @@ function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>
       <div className="cb">
         <div className="ana-top">
           <div className="seg" role="group" aria-label="Kennzahl im Verlauf">
-            {SERIES_IDS.map((id) => (
-              <button key={id} type="button" aria-pressed={metric === id} onClick={() => setMetric(id)}>{SERIES_METRICS[id].label}</button>
+            {options.map((o) => (
+              <button key={o.id} type="button" aria-pressed={metric === o.id} onClick={() => setMetric(o.id)}>{o.label}</button>
             ))}
           </div>
           <label className="ck">
@@ -236,6 +234,7 @@ function TrendCard({ L, sp, today }: { L: Ledger; sp: ReturnType<typeof useSpan>
         </div>
         <p className="ana-line" role="status">
           <b>{totals.cur == null ? "–" : f(totals.cur)}</b>
+          {m.closing && ` ${m.label}`}
           {totals.kind === "avg" ? " im Durchschnitt bis heute " : " bis heute "}
           {comparable(totals.cur, totals.prev) && <Trend cur={totals.cur} prev={totals.prev} />}
           <span className="ana-vs">{prevName} bis zum gleichen Tag: {totals.prev == null ? "–" : f(totals.prev)}</span>
@@ -288,7 +287,7 @@ function TargetCard({ L, dates, today }: { L: Ledger; dates: DateStr[]; today: D
 }
 
 /** Kategorien und Output als Netz, mit den Zahlen dazu. */
-function ProfileCard({ axes, vs }: { axes: ProfileAxis[]; vs: { long: string; prev: string } }) {
+function ProfileCard({ axes, vs, def }: { axes: ProfileAxis[]; vs: { long: string; prev: string }; def: string }) {
   return (
     <Card title="Leistungsprofil" sub={vs.long} id="profil" extra={<HideButton id="analyse.profil" />}>
       <div className="cb">
@@ -319,7 +318,7 @@ function ProfileCard({ axes, vs }: { axes: ProfileAxis[]; vs: { long: string; pr
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
             Je Kategorie der durchschnittliche Erfüllungsgrad ihrer Aufgaben an Arbeitstagen, wie die Tagesleistung, nur mit diesen Aufgaben.
-            {" "}{OUTPUT_DEF} Bereiche ohne Aufgaben und ohne Monatsziele fehlen im Netz, statt als 0 % zu erscheinen.
+            {" "}{def} Bereiche ohne Aufgaben und ohne Monatsziele fehlen im Netz, statt als 0 % zu erscheinen.
           </p>
         </details>
       </div>
@@ -341,6 +340,7 @@ function Stat({ label, value, basis, trend }: { label: string; value: string; ba
 /** Umsatz je Monat mit Zielmarken und Kennzahlen dazu (PLUS). */
 function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today: DateStr; from: DateStr | null }) {
   const r = revenueTrend(L, goals, today, from);
+  const clientsName = closingName(L.closing, "clients");
   const y = parseDate(today).getFullYear();
   const { ytd, yearGoal, avgMonth, perClient, best } = r;
   // Legende und Monatswerte erst, wenn ein Monat im sichtbaren Verlauf liegt.
@@ -367,8 +367,8 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
             basis={avgMonth.v == null ? "Noch kein voller Monat erfasst." : `aus ${count(avgMonth.months, "vollen Monat", "vollen Monaten")}`}
           />
           <Stat
-            label="Umsatz je Mandant" value={perClient.v == null ? "–" : eur(perClient.v)}
-            basis={perClient.v == null ? "Noch keine Mandanten in diesen Monaten." : `${eur(perClient.revenue)} aus ${count(perClient.clients, "Mandant", "Mandanten")}`}
+            label="Umsatz je Abschluss" value={perClient.v == null ? "–" : eur(perClient.v)}
+            basis={perClient.v == null ? `${clientsName}: in diesen Monaten noch keine gezählt.` : `${eur(perClient.revenue)} Umsatz, ${clientsName}: ${num(perClient.clients)}`}
           />
           <Stat label="Bester Monat" value={best ? eur(best.revenue ?? 0) : "–"} basis={best ? best.label : "Noch kein Umsatz erfasst."} />
         </div>
@@ -391,7 +391,7 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
           <summary className="mini">Monatswerte</summary>
           <div className="scroll">
             <table className="ana-tab">
-              <thead><tr><th>Monat</th><th className="num">Umsatz</th><th className="num">Ziel</th><th className="num">Mandanten</th></tr></thead>
+              <thead><tr><th>Monat</th><th className="num">Umsatz</th><th className="num">Ziel</th><th className="num">{clientsName}</th></tr></thead>
               <tbody>
                 {r.months.map((mo) => (
                   <tr key={mo.key}>
@@ -408,9 +408,9 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
         <details className="ana-how x-detail">
           <summary className="mini">So wird gerechnet</summary>
           <p className="mini muted">
-            Umsatz und Mandanten laut Tageseintrag, je Kalendermonat; der laufende Monat bis heute. Seit Jahresbeginn steht gegen das Vorjahr bis
+            Umsatz und {clientsName} laut Tageseintrag, je Kalendermonat; der laufende Monat bis heute. Seit Jahresbeginn steht gegen das Vorjahr bis
             zum gleichen Tag. Jahresziel: Summe deiner Umsatz-Monatsziele dieses Jahres. Durchschnitt: nur volle Monate, ohne den laufenden und ohne
-            angeschnittene. Umsatz je Mandant: Umsatz der gezeigten Monate geteilt durch die neuen Mandanten darin. Monate vor deinem ersten
+            angeschnittene. Umsatz je Abschluss: Umsatz der gezeigten Monate geteilt durch die {clientsName} darin. Monate vor deinem ersten
             Eintrag bleiben leer.
           </p>
         </details>
@@ -422,6 +422,7 @@ function RevenueCard({ L, goals, today, from }: { L: Ledger; goals: Goals; today
 /** Kennzahl im Zeitraum, aufgeteilt und aufklappbar bis zum Tag. */
 function DrillDown({ L, dates, today, openDay }: { L: Ledger; dates: DateStr[]; today: DateStr; openDay: (d: DateStr) => void }) {
   const [metric, setMetric] = useState<DrillMetric>("activity");
+  const DRILL_METRICS = drillMetrics(L.closing);
   const [open, setOpen] = useState<string | null>(null);
   const d = drill(L.days, dates, metric, today);
   const f = (v: number) => fmtDrill(metric, v);
@@ -491,12 +492,11 @@ function DrillDown({ L, dates, today, openDay }: { L: Ledger; dates: DateStr[]; 
   );
 }
 
-/** Konversion über alle Stufen, Kanal-Erfolg und Jahres-Heatmap der Aktivität. */
-function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts: readonly Contact[]; today: DateStr; openDay: (d: DateStr) => void }) {
+/** Kanal-Erfolg und Jahres-Heatmap der Aktivität. */
+function PremiumAnalytics({ L, today, openDay }: { L: Ledger; today: DateStr; openDay: (d: DateStr) => void }) {
   const access = useAccess();
   const from = access ? historyFrom(access.ent, today) : null;
   const y = parseDate(today).getFullYear();
-  const { steps, bottleneck } = stageConversion(contacts);
   // Kanal-Erfolg über 90 Tage, aber nie weiter zurück als der Verlauf des Tarifs.
   const span = from ? Math.min(90, daysBetween(from, today) + 1) : 90;
   const success = channelSuccess(L, today, span);
@@ -512,42 +512,8 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
   };
   return (
     <>
-      <Section id="analyse.konversion">
-        <Card title="Konversion über alle Stufen" sub="Gesamtbestand der Namensliste: wer wie weit gekommen ist" extra={<HideButton id="analyse.konversion" />}>
-          {!steps[0].value ? (
-            <Empty title="Noch keine Kontakte">Trag Kontakte in der Namensliste ein, dann steht hier, wo sie hängen bleiben.</Empty>
-          ) : (
-            <div className="cb">
-              <ol className="fun conv" aria-label="Konversion über alle Stufen">
-                {steps.map((st, i) => (
-                  <li key={st.label} className={i === bottleneck ? "neck" : undefined}>
-                    <span className="fun-l">{st.label}</span>
-                    <span className="fun-b" aria-hidden="true">
-                      <i style={{ width: `${Math.max(1.5, (st.fromStart ?? 0) * 100)}%`, background: `var(--f${Math.min(5, i + 1)})` }} />
-                    </span>
-                    <span className="fun-v">{num(st.value)}</span>
-                    <small className="fun-s">
-                      {i === 0
-                        ? "Start: alle Kontakte"
-                        : `${pct(st.fromPrev)} von ${steps[i - 1].label} · ${pct(st.fromStart)} vom Start · ${num(st.lost)} nicht weiter`}
-                      {i === bottleneck && <span className="pill w">Engpass</span>}
-                    </small>
-                  </li>
-                ))}
-              </ol>
-              <p className="tiny muted" style={{ margin: "10px 0 0" }}>
-                {bottleneck != null
-                  ? `Engpass: ${steps[bottleneck - 1].label} → ${steps[bottleneck].label}. Hier kommen anteilig die wenigsten weiter (${pct(steps[bottleneck].fromPrev)}). `
-                  : `Einen Engpass nennt die Analyse, sobald auf einer Stufe mindestens ${BOTTLENECK_MIN} Kontakte stehen. `}
-                <span className="x-detail">Gezählt wird die höchste Stufe, die ein Kontakt je erreicht hat; „vom Start“ bezieht sich auf alle Kontakte der Liste.</span>
-              </p>
-            </div>
-          )}
-        </Card>
-      </Section>
-
       <Section id="analyse.kanalerfolg">
-        <Card title="Kanal-Erfolg" sub={`Termine je 100 Kontaktversuche, letzte ${span} Tage`} className="mt" extra={<HideButton id="analyse.kanalerfolg" />}>
+        <Card title="Kanal-Erfolg" sub={`Termine je 100 Kontaktversuche, letzte ${span} Tage`} extra={<HideButton id="analyse.kanalerfolg" />}>
           {!success.some((c) => c.activity > 0) ? (
             <Empty title="Noch keine Aktivität">Trag Akquise in der Tagesplanung ein, dann siehst du hier, welcher Kanal dir am meisten Termine bringt.</Empty>
           ) : (
@@ -595,18 +561,18 @@ function PremiumAnalytics({ L, contacts, today, openDay }: { L: Ledger; contacts
 }
 
 /** Beispielansicht mit erfundenen Zahlen für den gesperrten Zustand. */
-function FunnelDemo() {
-  const rows: [string, number][] = [["Kontakte", 100], ["Gespräche", 62], ["Termine", 34], ["Abschlüsse", 14]];
+function DrillDemo() {
+  const rows: [string, number][] = [["KW 49", 64], ["KW 50", 88], ["KW 51", 52], ["KW 52", 100]];
   return (
-    <ol className="fun" style={{ width: "100%" }}>
-      {rows.map(([l, v], i) => (
-        <li key={l}>
-          <span className="fun-l">{l}</span>
-          <span className="fun-b"><i style={{ width: `${v}%`, background: `var(--f${i + 1})` }} /></span>
-          <span className="fun-v">{v}</span>
-        </li>
+    <div className="drill" style={{ width: "100%" }}>
+      {rows.map(([l, v]) => (
+        <div key={l} className="drill-row static">
+          <span>{l}</span>
+          <span className="drill-bar"><i style={{ width: `${v}%` }} /></span>
+          <b>{Math.round(v * 1.4)}</b>
+        </div>
       ))}
-    </ol>
+    </div>
   );
 }
 
@@ -634,8 +600,9 @@ function QuotaCard(props: {
   hide: SectionKey;
   title: string;
   quota: Quota;
-  scope: "Zeitraum" | "Gesamtbestand";
   basis: (a: number, b: number) => string;
+  /** Text ohne Datengrundlage */
+  empty?: string;
   format?: (v: number) => string;
   bar?: boolean;
 }) {
@@ -646,13 +613,12 @@ function QuotaCard(props: {
       <section className="card qcard" aria-label={props.title}>
         <div className="ch">
           <h3>{props.title}</h3>
-          <span className="pill n" style={{ marginLeft: "auto" }}>{props.scope}</span>
           <HideButton id={props.hide} />
         </div>
         <div className="cb">
           <div className="qv">{value}</div>
           <div className="tiny muted" style={{ marginTop: 5 }}>
-            {o.v == null ? "noch keine Datengrundlage" : props.basis(o.a, o.b ?? 0)}
+            {o.v == null ? props.empty ?? "noch keine Datengrundlage" : props.basis(o.a, o.b ?? 0)}
           </div>
           {props.bar && o.v != null && (
             <div className="bar2" aria-hidden="true"><i className="gold" style={{ width: `${Math.min(100, o.v * 100)}%` }} /></div>
@@ -702,31 +668,5 @@ function ChannelTable({ channels }: { channels: ReturnType<typeof quotas>["kanal
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** Trichter als Liste mit Balken: bleibt auch am Handy lesbar. */
-function Funnel({ steps }: { steps: FunnelStep[] }) {
-  const top = steps[0]?.value ?? 0;
-  if (!top) return <Empty title="Noch keine Kontakte">Trag Kontakte in der NPL ein, dann füllt sich der Trichter.</Empty>;
-  return (
-    <ol className="fun" aria-label="Vertriebstrichter">
-      {steps.map((st, i) => {
-        const before = i > 0 ? steps[i - 1].value : 0;
-        const share = i > 0 && before > 0 ? Math.round((st.value / before) * 100) : null;
-        return (
-          <li key={st.label}>
-            <span className="fun-l">{st.label}</span>
-            <span className="fun-b" aria-hidden="true">
-              <i style={{ width: `${Math.max(1.5, (st.value / top) * 100)}%`, background: `var(--f${Math.min(5, i + 1)})` }} />
-            </span>
-            <span className="fun-v">
-              {num(st.value)}
-              {share != null && <small> ({share} %)</small>}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }

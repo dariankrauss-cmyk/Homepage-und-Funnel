@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, isoWeek, monday, parseDate, range, weekKey } from "./dates";
 import { pct } from "./format";
 import {
-  best, dayDone, dayPerf, heatLevel, perfOver, shownDayPerf, streak, sumActivity, sumOutcome,
+  best, dayDone, dayPerf, heatLevel, perfOver, shownDayPerf, streak, sumActivity, sumOutcome, tracksResponses,
   type Days, type Ledger,
 } from "./performance";
 import { prevDates, spanDates } from "./periods";
@@ -137,6 +137,17 @@ describe("Summen und Heatmap", () => {
     const dates = ["2026-12-01", "2026-12-02"];
     expect(sumActivity(days, dates)).toEqual({ online: 4, offline: 3, ttv: 1, calls: 2, total: 10 });
     expect(sumOutcome(days, dates)).toMatchObject({ appointments: 4, clients: 1, partners: 1, revenue: 1200 });
+  });
+  it("Rückmeldungen und eigene Felder: summiert je Kennung, Unsinn zählt als 0", () => {
+    const days = {
+      "2026-12-01": { counts: {}, responses: 3, extra: { xa: 2, xb: 1 } },
+      "2026-12-02": { counts: {}, responses: -4, extra: { xa: 1, xb: Number.NaN, xc: -1 } },
+    } as Days;
+    const o = sumOutcome(days, ["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(o.responses).toBe(3);
+    expect(o.extra).toEqual({ xa: 3, xb: 1 });
+    expect(tracksResponses(days)).toBe(true);
+    expect(tracksResponses({ "2026-12-01": { counts: { online: 3 } } })).toBe(false);
   });
   it("Heatmap-Stufen", () => {
     expect([null, 0, 0.1, 0.25, 0.5, 0.8, 0.99, 1, 1.2].map(heatLevel)).toEqual([0, 0, 1, 2, 3, 4, 4, 5, 5]);

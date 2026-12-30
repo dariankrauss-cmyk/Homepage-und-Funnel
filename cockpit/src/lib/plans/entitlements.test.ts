@@ -25,11 +25,11 @@ describe("Tarif-Konfiguration", () => {
     const premium = planFeatures("premium");
     for (const f of free) expect(plus.has(f), f).toBe(true);
     for (const f of plus) expect(premium.has(f), f).toBe(true);
-    expect(free.has("crm.kanban")).toBe(false);
+    expect(free.has("reports.pdf")).toBe(false);
     // Das eigene Dashboard gestaltet jede Person, auch in FREE; die Widgets selbst bleiben nach Tarif.
     expect(free.has("dashboard.customize")).toBe(true);
     expect(free.has("dashboard.advanced")).toBe(false);
-    expect(plus.has("crm.kanban")).toBe(true);
+    expect(plus.has("reports.pdf")).toBe(true);
     expect(plus.has("goal.simulator")).toBe(false);
     expect(premium.has("goal.simulator")).toBe(true);
   });
@@ -51,7 +51,7 @@ describe("Freischaltungen", () => {
     expect(e.plan).toBe("free");
     expect(e.via).toBe("free");
     expect(hasFeature(e, "dashboard.basic")).toBe(true);
-    expect(hasFeature(e, "crm.kanban")).toBe(false);
+    expect(hasFeature(e, "reports.pdf")).toBe(false);
     expect(getPlanLimit(e, "contacts")).toBe(30);
   });
 
@@ -92,8 +92,8 @@ describe("Freischaltungen", () => {
     const one = sub({ grants: [{ features: ["goal.simulator"], reason: "Test" }] });
     expect(hasFeature(getEntitlements(one, NOW), "goal.simulator")).toBe(true);
     expect(hasFeature(getEntitlements(one, NOW), "forecasting")).toBe(false);
-    const off = sub({ plan: "premium", status: "active", overrides: { "crm.import": false } });
-    expect(hasFeature(getEntitlements(off, NOW), "crm.import")).toBe(false);
+    const off = sub({ plan: "premium", status: "active", overrides: { "analytics.advanced": false } });
+    expect(hasFeature(getEntitlements(off, NOW), "analytics.advanced")).toBe(false);
     const kill = sub({ plan: "premium", status: "active", flags: { "reports.pdf": false } });
     expect(hasFeature(getEntitlements(kill, NOW), "reports.pdf")).toBe(false);
     // Globaler Schalter schlägt auch die Freischaltung je Person.
@@ -103,7 +103,7 @@ describe("Freischaltungen", () => {
 
   it("nennt den kleinsten Tarif mit einer Funktion", () => {
     expect(getUpgradePlan("dashboard.basic")).toBe("free");
-    expect(getUpgradePlan("crm.import")).toBe("plus");
+    expect(getUpgradePlan("analytics.advanced")).toBe("plus");
     expect(getUpgradePlan("forecasting")).toBe("premium");
     expect(getUpgradePlan("team.roles")).toBeNull();
   });
@@ -135,10 +135,10 @@ describe("Grenzen und Downgrade", () => {
   it("beschreibt, was ein Wechsel ändert", () => {
     const down = planDiff("premium", "free");
     expect(down.lost).toContain("goal.simulator");
-    expect(down.lost).toContain("crm.kanban");
+    expect(down.lost).toContain("reports.pdf");
     expect(down.gained).toEqual([]);
     const up = planDiff("free", "plus");
-    expect(up.gained).toContain("crm.import");
+    expect(up.gained).toContain("analytics.advanced");
     expect(up.lost).toEqual([]);
   });
 });

@@ -1,10 +1,10 @@
 # Cockpit (Arbeitstitel)
 
-Akquise messen statt schätzen: Tagesplanung mit Zählern, Dashboard mit
-Scores, Prognosen und Trends, Namensliste (NPL), Analyse mit Drill-down,
-Berichte, Ziele mit Zielrechner, Reflexion. Dazu Tarife (FREE, PLUS,
-PREMIUM), Konten, Stripe und eine Verwaltung. Der Name ist ein Platzhalter
-und steht nur in `src/lib/brand.ts`.
+Akquise messen statt schätzen: Tagesplanung mit Zählern und Ergebnissen in
+deinen eigenen Begriffen, Dashboard mit Scores, Prognosen und Trends, Analyse
+mit Drill-down, Berichte, Ziele mit Zielrechner, Reflexion. Dazu Tarife
+(FREE, PLUS, PREMIUM), Konten, Stripe und eine Verwaltung. Der Name ist ein
+Platzhalter und steht nur in `src/lib/brand.ts`.
 
 - **[ARCHITEKTUR.md](ARCHITEKTUR.md):** Aufbau, Tarife und Freischaltung,
   Rechenregeln, Server, Datenbank, Tests.
@@ -16,10 +16,11 @@ und steht nur in `src/lib/brand.ts`.
 | Bereich | Stand |
 | --- | --- |
 | Tagesplanung, Dashboard (anpassbar), Daten (Übernahme und Sicherung) | fertig, Daten auf diesem Gerät |
+| Tagesplanung „Ergebnisse des Tages“ in der Reihenfolge der Leistungskette: Rückmeldungen als Zähler, Termine je Kanal, „Abschluss“ mit eigenen Begriffen (die zwei festen Felder umbenennen, bis zu vier eigene Felder anlegen, umbenennen, entfernen mit Rückgängig, mit gleichem Namen samt Werten zurückholen), Umsatz. Die Namen gelten überall: Dashboard, Analyse, Ziele, Zielrechner, Berichte, CSV. Erreichbar über „Begriffe anpassen“, „+ Eigenes Feld“, Einstellungen → Begriffe und die Befehlspalette | fertig und getestet, Daten auf diesem Gerät |
+| Namensliste (NPL) entfernt: keine Seite, kein Menüpunkt, kein Kürzel mehr; `/cockpit/npl` leitet dauerhaft aufs Dashboard. Gespeicherte Kontakte bleiben im Speicher und in jeder Sicherung und lassen sich unter „Daten“ als CSV mitnehmen | fertig und getestet |
 | Dashboard als Widget-Raster wie auf dem Handy-Startbildschirm: „Bearbeiten“ oben rechts oder ein Widget lange drücken; verschieben (ziehen oder Pfeiltasten), drei Größen, entfernen mit Rückgängig, hinzufügen aus einer Galerie. Klein und mittel zeigen eine Kurzansicht mit Ring, Linie, Punkten oder Balken, Details erst beim Anklicken; groß die ganze Karte. „Sonstiges“ mit eigenen Feldern (Symbol, Bewertung 0 bis 10, Notiz) und eigener Überschrift. Alles sofort gespeichert, in jedem Tarif | fertig und getestet, Einstellung und Felder auf diesem Gerät |
 | Informationsdesign: Kompakt- und Expertenansicht (Schalter oben, Taste E), Lagebild mit Stand, Kurs, Potenzial und „Heute tun“, Leistungskette Kontaktversuche → Rückmeldungen → Termine → Abschlüsse → Umsatz mit Engpass, Erkenntnisse mit Kennzeichnung „Beleg“ oder „Vermutung“ | fertig und getestet |
-| Namensliste: Dringlichkeit mit offengelegter Punktzahl, Pipeline je Stufe, nächster Schritt, Schnellaktionen, wählbare Spalten (Standard: Status, Priorität, nächster Schritt, Wiedervorlage), Kanban, Import, Kontaktstopp, Dubletten, Wiedervorlage-Vorschläge, CSV | fertig, Daten auf diesem Gerät |
-| Analyse: Quoten mit Zähler und Nenner, Verlauf mit Vorzeitraum, Soll und Ist, Leistungsprofil, Umsatzentwicklung, Kanäle, Trichter, Drill-down bis zum Tag, Konversion, Heatmaps | fertig |
+| Analyse: Quoten mit Zähler und Nenner (Terminierung, Rückmeldung, Abschluss, Zielerreichung), Verlauf mit Vorzeitraum auch für eigene Felder, Soll und Ist, Leistungsprofil, Umsatzentwicklung, Kanäle, Kanal-Erfolg, Drill-down bis zum Tag, Heatmaps | fertig |
 | Scores, Rekorde, Vergleiche, Prognose, Zielrechner entlang der Leistungskette mit Hebeln und gekennzeichneten Annahmen (eigene Daten, eigene Eingabe oder Startwert) | fertig |
 | Tagesbriefing, Wochen- und Monatsberichte (PDF über Drucken, CSV), Erfolge | fertig |
 | Konto: persönliches Profil, nur für die Person selbst. Visitenkarte und Bereiche (Kontaktdaten, Beruf und Karriere, Zulassungen mit § 34c bis 34i GewO, Online-Profile, Ziele und Motivation, Persönliches, private Notizen), die jede Person ein- und ausblendet und sortiert; ausgeblendete Bereiche behalten ihre Angaben; Vorschlag je Vorlage; im Export und in der Sicherung | fertig und getestet, Daten auf diesem Gerät |
@@ -83,24 +84,25 @@ er, dafür sorgt `scripts/check-build.mjs`.
 | `supabase/tests` | Prüfung der Zugriffsregeln gegen ein echtes Postgres |
 | `tests/e2e` | Playwright-Tests am Rechner und am Handy |
 | `wrangler.jsonc`, `public/_redirects`, `public/_headers` | Auslieferung über Cloudflare |
-| `preview` | Vorschau-Build für claude.ai (Navigation über `#tag`, `#npl`, `#auswertung`, `#ziele`, `#daten`) |
+| `preview` | Vorschau-Build für claude.ai (Navigation über `#tag`, `#auswertung`, `#ziele`, `#daten` und weitere) |
 
 ## Die sechs Fehler aus dem Briefing und wo sie geprüft werden
 
 | Fehler | Schutz | Test |
 | --- | --- | --- |
-| 1. Serverantwort löscht Eingaben | `mergeRemote`: nur neuere, nicht wartende Datensätze ersetzen lokale; Fehlendes wird nie gelöscht | `merge.test.ts`, `local.test.ts`, e2e „Fehler 1 und 2“, auch im Kontakt |
+| 1. Serverantwort löscht Eingaben | `mergeRemote`: nur neuere, nicht wartende Datensätze ersetzen lokale; Fehlendes wird nie gelöscht | `merge.test.ts`, `local.test.ts`, e2e „Fehler 1 und 2“ |
 | 2. Neuzeichnen schluckt Tipper | Zähler ohne Sperren, Felder behalten ihren Entwurf, solange sie fokussiert sind | e2e „zwölf schnelle Tipper“, „Feld, in dem du gerade schreibst“ |
 | 3. Speicherfehler sperrt alles | Eingaben gelten weiter, Hinweis „Nicht gespeichert“, wird nachgeholt | `local.test.ts`, e2e „Fehler 3“ |
-| 4. Kopfzeile fängt Tipper ab | `scroll-padding`, Tippflächen ab 44 px auf allen sechs Seiten | e2e `handy.spec.ts`, `npl.spec.ts` |
+| 4. Kopfzeile fängt Tipper ab | `scroll-padding`, Tippflächen ab 44 px auf allen Seiten | e2e `handy.spec.ts` |
 | 5. Neue Einstellungen fälschen die Vergangenheit | Aufgaben mit Fassungen ab Datum (`valid_from`) | `tasks.test.ts`, e2e „Fehler 5“ |
 | 6. Division durch null | ohne Nenner steht „–“, nie 0 und kein Fehler | `performance.test.ts`, e2e „Fehler 6“, `auswertung.spec.ts` |
 
 ## Entscheidungen (M0)
 
 1. **Name:** offen, Platzhalter „Cockpit“.
-2. **NPL:** Weg B, Ende-zu-Ende verschlüsselt. Der Server sieht nur Chiffrat.
-   Dasselbe gilt für Tagesnotizen und Rückblicke.
+2. **Kontakte, Tagesnotizen und Rückblicke:** Weg B, Ende-zu-Ende
+   verschlüsselt. Der Server sieht nur Chiffrat. (Die Kontakte stammen aus
+   der früheren Namensliste und werden nur noch aufbewahrt.)
 3. **Steuern, Gewerbe, Datenschutz:** kommen später, wenn das Produkt steht;
    gebraucht werden sie spätestens für die Tarife (M4).
 4. **Daten in der EU:** Supabase in Frankfurt, Stripe für Zahlungen. Keine
@@ -136,12 +138,24 @@ er, dafür sorgt `scripts/check-build.mjs`.
   weiter gehen. In der unteren Leiste am Handy heißen Dashboard und
   Tagesplanung „Start“ und „Planung“, damit bei 390 px nichts abgeschnitten
   wird.
-- **Jede Quote sagt, worauf sie sich bezieht:** „Zeitraum“ (Tageszahlen im
-  gewählten Zeitraum) oder „Gesamtbestand“ (alle Kontakte der NPL).
-- **Lange Listen in Seiten:** Die NPL-Tabelle zeigt 100 Kontakte und auf
-  Wunsch weitere, Kanban 40 je Spalte. So bleibt die Seite auch mit tausenden
-  Kontakten flüssig.
-- **Löschen nur im Kontakt, mit Rückfrage**, nicht per Knopf in jeder Zeile.
+- **Jede Quote rechnet mit den Tageszahlen im gewählten Zeitraum** und nennt
+  Zähler und Nenner, etwa „Mandanten: 1 aus 4 Terminen“.
+- **Namensliste entfernt, Kontakte behalten.** Die Seite ist weg, die Daten
+  nicht: Kontakte bleiben im Gerätespeicher und in jeder Sicherung, unter
+  „Daten“ gibt es sie als CSV. Rückmeldungen kamen früher aus den
+  Statuswechseln der Kontakte; jetzt sind sie ein Zähler je Tag. Eine
+  einmalige Umstellung (`migrated: ["npl-responses"]`) und das Einlesen
+  älterer Sicherungen (Version unter 2) übernehmen die bisherigen Tage aus dem
+  Kontaktverlauf, ohne doppelt zu zählen.
+- **Eigene Begriffe, feste Kennungen.** Jedes Feld unter „Abschluss“ hat eine
+  feste Kennung; die Werte hängen an ihr, nicht am Namen. Umbenennen behält
+  deshalb alle Zahlen. Entfernte Felder behalten ihre Werte und kommen mit
+  gleichem Namen zurück. Das erste feste Feld zählt in der Leistungskette als
+  Abschluss, die anderen für sich.
+- **Allgemeine Wörter bleiben:** „Abschlüsse“, „Abschlussquote“ und „Umsatz
+  je Abschluss“ stehen dort, wo ein eigener Name in Einzahl oder Mehrzahl
+  passen müsste. Eigene Namen stehen vor der Zahl („Kunden: 1“), weil ihre
+  Einzahl unbekannt ist.
 - **Tagesnotizen und frühere Rückblicke stehen unter „Ziele“**, damit der
   Rückblick nicht aus dem Gedächtnis kommen muss.
 - **Am Handy ein Monatskalender statt der Jahresübersicht**, weil deren Felder
@@ -189,8 +203,9 @@ Hauptordner.
 - `public/_redirects`: `/` führt ins Cockpit, bis die Homepage (M5) steht.
 - `public/_headers`: Content-Security-Policy (nur eigene Dateien und
   Supabase), weitere Sicherheits-Header, `/_next/static/*` dauerhaft im Cache.
-- `/cockpit/npl` liefert `cockpit/npl.html`, ein `/` am Ende wird
+- `/cockpit/tag` liefert `cockpit/tag.html`, ein `/` am Ende wird
   weitergeleitet, unbekannte Adressen bekommen die deutsche 404-Seite.
+- `/cockpit/npl` (frühere Namensliste) leitet dauerhaft (301) aufs Dashboard.
 - Geprüft in `tests/e2e/auslieferung.spec.ts`, gegen `wrangler dev`.
 
 Einmal verbinden, im Cloudflare-Dashboard:

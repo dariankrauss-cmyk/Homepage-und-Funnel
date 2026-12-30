@@ -3,13 +3,13 @@
  * Daten auf; jede Aussage enthält die Zahlen, aus denen sie folgt.
  */
 import { CHANNELS } from "./catalog";
-import { dueFollowUps, overdueFollowUps, todayList, todayReason, type Contact } from "./contacts";
+import { closingName } from "./closing";
 import { addDays, fmtShort, monthKey, parseDate, range, MONTHS, type DateStr } from "./dates";
 import { eur, num, num1, pct } from "./format";
 import {
   channelSuccess, fmtPerDay, forecastMonth, negativeTrends, records, scores, type Forecast, type PersonalRecord, type Scores,
 } from "./intelligence";
-import { countOf, dayPerf, isRest, perfOver, sumActivity, sumOutcome, type Ledger } from "./performance";
+import { countOf, dayPerf, isRest, perfOver, sumActivity, sumOutcome, tracksResponses, type Ledger } from "./performance";
 import { monthDates, prevDates, spanDates } from "./periods";
 import { quotas, type Goals } from "./quotas";
 import { CATEGORIES, CATEGORY_ORDER, type CategoryId } from "./catalog";
@@ -28,9 +28,6 @@ export interface Briefing {
   date: DateStr;
   priorities: Priority[];
   openTasks: { id: string; name: string; left: number; unit: string }[];
-  followUps: Contact[];
-  overdue: number;
-  keyContacts: { c: Contact; reason: string }[];
   goals: Forecast[];
   perfToday: number | null;
   perfWeek: number | null;
@@ -38,27 +35,18 @@ export interface Briefing {
   recommendations: string[];
 }
 
-export function briefing(L: Ledger, contacts: readonly Contact[], goals: Goals, today: DateStr): Briefing {
+export function briefing(L: Ledger, goals: Goals, today: DateStr): Briefing {
   const tasks = tasksOn(L.versions, today);
   const rest = isRest(L.days, today);
   const openTasks = rest ? [] : tasks
     .map((t) => ({ t, left: targetOf(t) - countOf(L.days, today, t.id) }))
     .filter((x) => x.left > 0)
     .map(({ t, left }) => ({ id: t.id, name: t.name, left, unit: t.kind === "check" ? "" : `noch ${num(left)}` }));
-  const due = dueFollowUps(contacts, today);
-  const overdue = overdueFollowUps(contacts, today).length;
   const forecast = forecastMonth(L, goals, today);
   const trends = negativeTrends(L, today);
   const sc = scores(L, goals, today);
-  const key = todayList(contacts, today, 5).map((c) => ({ c, reason: todayReason(c, today) || reasonOf(c) }));
 
   const cand: Priority[] = [];
-  if (overdue) {
-    const names = due.filter((c) => c.followUp < today).slice(0, 3).map((c) => c.name).join(", ");
-    cand.push({ id: "overdue", title: `${overdue} überfällige Wiedervorlage${overdue === 1 ? "" : "n"} erledigen`, why: names, href: "/cockpit/npl", score: 100 + overdue });
-  } else if (due.length) {
-    cand.push({ id: "due", title: `${due.length} Wiedervorlage${due.length === 1 ? "" : "n"} von heute`, why: due.slice(0, 3).map((c) => c.name).join(", "), href: "/cockpit/npl", score: 80 });
-  }
   const business = openTasks.filter((o) => tasks.find((t) => t.id === o.id && t.kind === "count" && t.category === "business"));
   const biggest = business.sort((a, b) => b.left - a.left)[0];
   if (biggest) {
@@ -70,8 +58,6 @@ export function briefing(L: Ledger, contacts: readonly Contact[], goals: Goals, 
     const fmt = behind.key === "revenue" ? eur : num;
     cand.push({ id: `goal-${behind.key}`, title: `${behind.label}: Tempo erhöhen`, why: `${fmt(behind.actual)} von ${fmt(behind.goal)}; nötig ${fmtPerDay(behind.key, behind.perDayNeeded, true)} pro Tag bis Monatsende`, href: "/cockpit/ziele", score: 65 });
   }
-  const top = key.find((k) => k.c.potential !== "offen" && (k.c.priority === "hoch" || k.c.topClient || k.c.topPartner));
-  if (top) cand.push({ id: `contact-${top.c.id}`, title: `${top.c.name} kontaktieren`, why: top.reason, href: "/cockpit/npl", score: 60 });
   if (trends[0]) cand.push({ id: `trend-${trends[0].id}`, title: "Rückgang auffangen", why: trends[0].text, href: "/cockpit/auswertung", score: 55 });
   const personal = openTasks.filter((o) => tasks.find((t) => t.id === o.id && t.area === "personal"));
   if (personal.length) cand.push({ id: "personal", title: `${personal.length} persönliche Aufgabe${personal.length === 1 ? "" : "n"}`, why: personal.map((p) => p.name).join(", "), href: "/cockpit/tag", score: 40 });
@@ -89,22 +75,12 @@ export function briefing(L: Ledger, contacts: readonly Contact[], goals: Goals, 
     date: today,
     priorities: cand.sort((a, b) => b.score - a.score).slice(0, 3),
     openTasks,
-    followUps: due.slice(0, 6),
-    overdue,
-    keyContacts: key,
     goals: forecast,
     perfToday: rest ? null : dayPerf(L, today),
     perfWeek: perfOver(L, spanDates("week", today), today)?.pct ?? null,
     scores: sc,
     recommendations: recommendations.slice(0, 4),
   };
-}
-
-function reasonOf(c: Contact): string {
-  if (c.topClient) return "Top-Mandant";
-  if (c.topPartner) return "Top-Vertriebspartner";
-  if (!c.lastContact) return "noch nie kontaktiert";
-  return `zuletzt ${fmtShort(c.lastContact)}`;
 }
 
 // ---------- Berichte ----------
@@ -135,7 +111,7 @@ export interface Report {
 const change = (c: number, p: number) => (p > 0 ? (c - p) / p : null);
 
 /** Bericht über eine Woche (Montag als Anker) oder einen Monat ("YYYY-MM"). */
-export function report(L: Ledger, contacts: readonly Contact[], goals: Goals, kind: ReportKind, anchor: DateStr, today: DateStr): Report {
+export function report(L: Ledger, goals: Goals, kind: ReportKind, anchor: DateStr, today: DateStr): Report {
   let dates: DateStr[];
   let title: string;
   if (kind === "week") {
@@ -154,12 +130,17 @@ export function report(L: Ledger, contacts: readonly Contact[], goals: Goals, ki
   const ap = sumActivity(L.days, prev);
   const oc = sumOutcome(L.days, until);
   const op = sumOutcome(L.days, prev);
+  const clientsName = closingName(L.closing, "clients");
+  const partnersName = closingName(L.closing, "partners");
+  const countLine = (label: string, c: number, p: number): ReportLine => ({ label, cur: num(c), prev: num(p), change: change(c, p) });
   const lines: ReportLine[] = [
     { label: "Tagesleistung im Schnitt", cur: pct(pc?.pct), prev: pct(pp?.pct), change: pc && pp ? change(pc.pct, pp.pct) : null },
-    ...CHANNELS.map((ch) => ({ label: ch.name, cur: num(ac[ch.id]), prev: num(ap[ch.id]), change: change(ac[ch.id], ap[ch.id]) })),
-    { label: "Termine", cur: num(oc.appointments), prev: num(op.appointments), change: change(oc.appointments, op.appointments) },
-    { label: "Mandanten", cur: num(oc.clients), prev: num(op.clients), change: change(oc.clients, op.clients) },
-    { label: "Vertriebspartner", cur: num(oc.partners), prev: num(op.partners), change: change(oc.partners, op.partners) },
+    ...CHANNELS.map((ch) => countLine(ch.name, ac[ch.id], ap[ch.id])),
+    ...(tracksResponses(L.days) ? [countLine("Rückmeldungen", oc.responses, op.responses)] : []),
+    countLine("Termine", oc.appointments, op.appointments),
+    countLine(clientsName, oc.clients, op.clients),
+    countLine(partnersName, oc.partners, op.partners),
+    ...(L.closing?.extra ?? []).map((f) => countLine(f.name, oc.extra[f.id] ?? 0, op.extra[f.id] ?? 0)),
     { label: "Umsatz", cur: eur(oc.revenue), prev: eur(op.revenue), change: change(oc.revenue, op.revenue) },
   ];
 
@@ -183,8 +164,8 @@ export function report(L: Ledger, contacts: readonly Contact[], goals: Goals, ki
     const g = goals[monthKey(dt.getFullYear(), dt.getMonth())];
     if (g) {
       const pairs: [string, number, number, (v: number) => string][] = [
-        ["Termine", oc.appointments, g.appointments, num], ["Mandanten", oc.clients, g.clients, num],
-        ["Vertriebspartner", oc.partners, g.partners, num], ["Umsatz", oc.revenue, g.revenue, eur],
+        ["Termine", oc.appointments, g.appointments, num], [clientsName, oc.clients, g.clients, num],
+        [partnersName, oc.partners, g.partners, num], ["Umsatz", oc.revenue, g.revenue, eur],
       ];
       for (const [label, v, goal, f] of pairs) {
         if (goal <= 0) continue;
@@ -193,15 +174,13 @@ export function report(L: Ledger, contacts: readonly Contact[], goals: Goals, ki
       }
     }
   }
-  const q = quotas(L.days, contacts, until);
+  const q = quotas(L.days, until);
   if (q.terminierung.v != null && q.terminierung.v > 0) {
     const extra = Math.max(10, Math.round(ac.total * 0.2));
     potential.push(`Mit deiner Terminierungsquote von ${pct(q.terminierung.v)} (${num(q.terminierung.a)} Termine aus ${num(q.terminierung.b ?? 0)} Versuchen) bringen ${num(extra)} Kontaktversuche mehr rechnerisch ${num1(extra * q.terminierung.v)} zusätzliche Termine.`);
   }
   const best = channelSuccess(L, dates[dates.length - 1] < today ? dates[dates.length - 1] : today).filter((c) => c.per100 != null);
   if (best.length) potential.push(`Stärkster Kanal der letzten 90 Tage: ${best[0].name} mit ${num1(best[0].per100 ?? 0)} Terminen je 100 Versuche.`);
-  const od = overdueFollowUps(contacts, today).length;
-  if (od) potential.push(`${num(od)} überfällige Wiedervorlagen warten. Jede davon ist ein schon warmer Kontakt.`);
   const restDays = until.filter((d) => isRest(L.days, d)).length;
   const recs = records(L, today).filter((r) => r.date >= dates[0] && r.date <= dates[dates.length - 1]);
   return {
@@ -233,14 +212,21 @@ export function toCsv(rows: (string | number)[][]): string {
   return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
 }
 
-/** Tageswerte als CSV-Zeilen für einen Zeitraum. */
+/** Tageswerte als CSV-Zeilen für einen Zeitraum, mit den eigenen Namen der Abschlussfelder. */
 export function daysCsv(L: Ledger, dates: DateStr[]): (string | number)[][] {
-  const head = ["Datum", "Tagesleistung %", ...CHANNELS.map((c) => c.name), "Termine", "Mandanten", "Vertriebspartner", "Umsatz €", "Ruhetag"];
+  const extra = L.closing?.extra ?? [];
+  const head = [
+    "Datum", "Tagesleistung %", ...CHANNELS.map((c) => c.name), "Rückmeldungen", "Termine",
+    closingName(L.closing, "clients"), closingName(L.closing, "partners"), ...extra.map((f) => f.name), "Umsatz €", "Ruhetag",
+  ];
   const rows = dates.map((d) => {
     const a = sumActivity(L.days, [d]);
     const o = sumOutcome(L.days, [d]);
     const p = isRest(L.days, d) ? null : dayPerf(L, d);
-    return [d, p == null ? "" : Math.round(p * 100), ...CHANNELS.map((c) => a[c.id]), o.appointments, o.clients, o.partners, o.revenue, isRest(L.days, d) ? "ja" : ""];
+    return [
+      d, p == null ? "" : Math.round(p * 100), ...CHANNELS.map((c) => a[c.id]), o.responses, o.appointments, o.clients, o.partners,
+      ...extra.map((f) => o.extra[f.id] ?? 0), o.revenue, isRest(L.days, d) ? "ja" : "",
+    ];
   });
   return [head, ...rows];
 }

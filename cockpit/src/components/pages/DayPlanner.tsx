@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_ORDER, CHANNELS, AREAS, type AreaId, type CategoryId, type TaskKind } from "@/lib/domain/catalog";
+import { CLOSING_LIMITS, closingFields } from "@/lib/domain/closing";
 import { addDays, fmtLong, isoWeek, monday, pad, parseDate, range, weekdayShort, type DateStr } from "@/lib/domain/dates";
 import { pct } from "@/lib/domain/format";
 import {
@@ -11,9 +12,11 @@ import { currentTaskList, targetOf, tasksOn, type Task } from "@/lib/domain/task
 import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import { selectDay, useSelectedDay } from "@/lib/store/selected-day";
+import { dropQueryParams, useQueryParam } from "@/lib/url";
+import { ClosingDialog } from "../closing/ClosingTerms";
 import { RingWithValue } from "../charts";
 import { LimitMeter, useLimit } from "../plan/Gate";
-import { Card, CHECK_ICON, NoteField, NumberField } from "../ui";
+import { Card, CHECK_ICON, NoteField, NumberField, Stepper } from "../ui";
 import { Skeleton } from "../Skeleton";
 
 export default function DayPlanner() {
@@ -21,6 +24,17 @@ export default function DayPlanner() {
   const today = useToday();
   const sel = useSelectedDay();
   const [managing, setManaging] = useState(false);
+  // Begriffe für Abschlüsse: aus „Begriffe anpassen“, „+ Eigenes Feld“ oder über /cockpit/tag?begriffe=1 (Befehlspalette).
+  const [terms, setTerms] = useState<null | "edit" | "add">(null);
+  const asked = useQueryParam("begriffe");
+  const [handled, setHandled] = useState<string | null>(null);
+  if (asked !== handled) {
+    setHandled(asked);
+    if (asked) setTerms("edit");
+  }
+  useEffect(() => {
+    if (asked) dropQueryParams("begriffe");
+  }, [asked]);
   if (!s || !today) return <Skeleton />;
   const day = sel ?? today;
   const L = ledgerOf(s);
@@ -82,7 +96,7 @@ export default function DayPlanner() {
         </section>
 
         <div>
-          <Outcomes day={day} L={L} />
+          <Outcomes day={day} L={L} onTerms={(add) => setTerms(add ? "add" : "edit")} />
           <Card title="Tagesnotiz" className="mt">
             <div className="cb">
               <NoteField
@@ -99,6 +113,7 @@ export default function DayPlanner() {
 
       <Week day={day} today={today} L={L} />
       {managing && <TaskManager today={today} tasks={currentTaskList(L.versions, today)} onClose={() => setManaging(false)} />}
+      {terms && <ClosingDialog focusAdd={terms === "add"} onClose={() => setTerms(null)} />}
     </>
   );
 }
@@ -134,37 +149,94 @@ function TaskRow({ task: t, value: v, rest, day }: { task: Task; value: number; 
   );
 }
 
-function Outcomes({ day, L }: { day: DateStr; L: Ledger }) {
-  const o = outcomeOf(L.days, day);
+/** Kleine Symbole für die Abschnitte der Ergebnisse, in Reihenfolge der Leistungskette. */
+const OC_ICON = {
+  responses: <path d="M3 4.2h12v7.6H8.4L5 14.6v-2.8H3z" />,
+  appointments: <><rect x="2.6" y="3.6" width="12.8" height="11.6" rx="2" /><path d="M2.6 7.4h12.8M6 2.4v2.4M12 2.4v2.4" /></>,
+  closing: <><path d="M4.2 2.4h6.6l3 3v10.2H4.2z" /><path d="M6.6 10.6l1.7 1.7 3.2-3.4" /></>,
+  revenue: <><path d="M13.2 5.2a4.8 4.8 0 1 0 0 7.6" /><path d="M3.2 8h6.6M3.2 10.4h6.6" /></>,
+};
+
+function OcHead({ icon, title, children }: { icon: keyof typeof OC_ICON; title: string; children?: ReactNode }) {
   return (
-    <Card title="Ergebnisse des Tages" sub="Termine nach Kanal, damit die Kanalauswertung stimmt">
-      <div className="cb">
-        <div className="chgrid">
-          {CHANNELS.map((ch) => (
-            <div className="chbox" key={ch.id}>
-              <div className="mini muted">{ch.name}</div>
-              <div className="v" aria-label={`Termine ${ch.name}`}>{o.appointments[ch.id]}</div>
-              <div style={{ display: "flex", gap: 5, justifyContent: "center" }}>
-                <button
-                  type="button" className="minus" aria-label={`Termin ${ch.name} abziehen`} disabled={!o.appointments[ch.id]}
-                  onClick={() => store.setAppointments(day, ch.id, o.appointments[ch.id] - 1)}
-                >−</button>
-                <button
-                  type="button" className="plus" aria-label={`Termin ${ch.name} hinzufügen`}
-                  onClick={() => store.setAppointments(day, ch.id, o.appointments[ch.id] + 1)}
-                >+</button>
+    <div className="oc-h">
+      <span className="oc-i" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          {OC_ICON[icon]}
+        </svg>
+      </span>
+      <h3>{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Ergebnisse des Tages in der Reihenfolge der Leistungskette: Rückmeldungen,
+ * Termine je Kanal, Abschluss mit deinen eigenen Begriffen, Umsatz.
+ */
+function Outcomes({ day, L, onTerms }: { day: DateStr; L: Ledger; onTerms: (addField: boolean) => void }) {
+  const o = outcomeOf(L.days, day);
+  const fields = closingFields(L.closing);
+  const room = (L.closing?.extra.length ?? 0) < CLOSING_LIMITS.extra;
+  const valueOf = (id: string) => (id === "clients" ? o.clients : id === "partners" ? o.partners : (o.extra[id] ?? 0));
+  const setValue = (id: string, v: number) =>
+    id === "clients" || id === "partners" ? store.setOutcome(day, id, v) : store.setExtra(day, id, v);
+  return (
+    <Card title="Ergebnisse des Tages">
+      <div className="cb oc">
+        <section className="oc-sec oc-row" aria-label="Rückmeldungen">
+          <OcHead icon="responses" title="Rückmeldungen">
+            <span className="oc-hint">Wer zurückruft oder antwortet</span>
+          </OcHead>
+          <Stepper key={`r${day}`} label="Rückmeldungen" value={o.responses} onSet={(v) => store.setResponses(day, v)} />
+        </section>
+
+        <section className="oc-sec" aria-label="Termine">
+          <OcHead icon="appointments" title="Termine">
+            <span className="oc-sum" aria-live="polite">{appointmentTotal(o)} gesamt</span>
+          </OcHead>
+          <div className="oc-grid oc-ch">
+            {CHANNELS.map((ch) => (
+              <div className="ctile" key={ch.id}>
+                <span className="ctile-l">{ch.name}</span>
+                <Stepper
+                  key={`${ch.id}${day}`} stack label={ch.name} value={o.appointments[ch.id]}
+                  names={{ value: `Termine ${ch.name}`, minus: `Termin ${ch.name} abziehen`, plus: `Termin ${ch.name} hinzufügen` }}
+                  onSet={(v) => store.setAppointments(day, ch.id, v)}
+                />
               </div>
-            </div>
-          ))}
-        </div>
-        <div className="tiny muted" style={{ marginBottom: 12 }}>
-          Termine gesamt: <b>{appointmentTotal(o)}</b>
-        </div>
-        <div className="outgrid">
-          <NumberField key={`c${day}`} label="Mandanten" value={o.clients} onCommit={(v) => store.setOutcome(day, "clients", v)} />
-          <NumberField key={`p${day}`} label="Vertriebspartner" value={o.partners} onCommit={(v) => store.setOutcome(day, "partners", v)} />
-          <NumberField key={`r${day}`} label="Umsatz (€)" step={100} value={o.revenue} onCommit={(v) => store.setOutcome(day, "revenue", v)} />
-        </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="oc-sec" aria-label="Abschluss">
+          <OcHead icon="closing" title="Abschluss">
+            <button type="button" className="linkbtn oc-act" onClick={() => onTerms(false)}>Begriffe anpassen</button>
+          </OcHead>
+          <div className="oc-grid">
+            {fields.map((f) => (
+              <div className="ctile" key={f.id}>
+                <span className="ctile-l" title={f.name}>{f.name}</span>
+                <Stepper key={`${f.id}${day}`} stack label={f.name} value={valueOf(f.id)} onSet={(v) => setValue(f.id, v)} />
+              </div>
+            ))}
+            {room && (
+              <button type="button" className="ctile add" onClick={() => onTerms(true)}>
+                <span className="ctile-plus" aria-hidden="true">+</span>
+                Eigenes Feld
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="oc-sec oc-row" aria-label="Umsatz">
+          <OcHead icon="revenue" title="Umsatz" />
+          <NumberField
+            key={`u${day}`} hideLabel label="Umsatz (€)" unit="€" step={100} className="oc-money"
+            value={o.revenue} onCommit={(v) => store.setOutcome(day, "revenue", v)}
+          />
+        </section>
       </div>
     </Card>
   );

@@ -117,14 +117,26 @@ test("Lagebild: Stand, Kurs, Potenzial und Heute tun auf einen Blick", async ({ 
   await expect(lage.getByRole("region", { name: "Heute tun" })).not.toContainText(/NaN|undefined/);
 });
 
-test("Leistungskette: Rückmeldungen ohne Namensliste stehen als nicht erfasst da", async ({ page }) => {
+test("Leistungskette: Ungezählte Rückmeldungen stehen als nicht erfasst da, gezählte rechnen mit", async ({ page }) => {
   await seed(page, "/cockpit", { days: { "2026-12-01": { counts: { online: 10 }, appointments: { online: 1 } } } });
   const chain = page.getByRole("group", { name: "Leistungskette" });
   await expect(chain.locator(".chs-l")).toHaveText(["Kontaktversuche", "Rückmeldungen", "Termine", "Abschlüsse", "Umsatz"]);
   await expect(chain.locator(".chs").nth(0).locator(".chs-v")).toHaveText("10");
   await expect(chain.locator(".chs").nth(1)).toContainText("–nicht erfasst");
   await expect(chain.locator(".chs").nth(2).locator(".chs-v")).toHaveText("1");
-  await expect(page.locator(".chain-note")).toContainText("Rückmeldungen sind nicht erfasst.");
+  await expect(page.locator(".chain-note")).toContainText("Rückmeldungen sind nicht erfasst. Zähl sie in der Tagesplanung unter „Ergebnisse des Tages“");
+
+  // In der Tagesplanung gezählt, steht die Zahl in der Kette. Ohne gezählte Rückmeldungen in den
+  // 90 Tagen davor gibt es noch keine eigene Rückmeldequote: Das sagt der Hinweis.
+  await page.goto("/cockpit/tag");
+  await page.getByLabel("Tag wählen").fill("2026-12-01");
+  await page.getByRole("button", { name: "Rückmeldungen hinzufügen" }).click();
+  await page.getByRole("button", { name: "Rückmeldungen hinzufügen" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Rückmeldungen" })).toHaveValue("2");
+  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await expect(chain.locator(".chs").nth(1).locator(".chs-v")).toHaveText("2");
+  await expect(page.locator(".chain-note")).toContainText("Für eine eigene Rückmeldequote fehlen im Vergleichszeitraum genug erfasste Rückmeldungen.");
+  await expect(page.locator(".chain-note")).not.toContainText("nicht erfasst");
 });
 
 test("Kompakt- und Expertenansicht: Schalter, Taste E und gespeicherte Wahl", async ({ page }) => {

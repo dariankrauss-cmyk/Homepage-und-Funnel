@@ -10,6 +10,7 @@ import type { ProfileAxis, TargetRow } from "../domain/analysis";
 import type { Priority } from "../domain/briefing";
 import { CHANNELS, type ChannelId } from "../domain/catalog";
 import type { Chain, StepKey } from "../domain/chain";
+import { closingName, type ClosingSetup } from "../domain/closing";
 import { fmtShort, type DateStr } from "../domain/dates";
 import { DASH, eur, num, pct } from "../domain/format";
 import type { Forecast, PersonalRecord, Score, Scores } from "../domain/intelligence";
@@ -102,21 +103,6 @@ function dayMain(st: Stand): Pick<Glance, "value" | "ring" | "tone" | "caption">
     ring: st.today,
     tone: toneOf(st.today),
     caption: st.total ? `${num(st.done)} von ${num(st.total)} Zielen` : "keine Ziele heute",
-  };
-}
-
-/** Fällige Wiedervorlagen (überfällige eingeschlossen); Farbe nach dem dringendsten Fall. */
-export function followupGlance(due: readonly { id: string; name: string; followUp: DateStr | "" }[], today: DateStr): Glance {
-  const overdue = due.filter((c) => c.followUp < today).length;
-  return {
-    value: num(due.length),
-    tone: overdue ? "crit" : due.length ? "warn" : "good",
-    caption: !due.length ? "nichts fällig" : overdue ? `${num(overdue)} überfällig` : "heute fällig",
-    rows: due.slice(0, MAX_ROWS).map((c) => ({
-      label: c.name,
-      value: c.followUp < today ? `seit ${fmtShort(c.followUp)}` : "heute",
-      tone: c.followUp < today ? "crit" : "warn",
-    })),
   };
 }
 
@@ -232,12 +218,15 @@ export function activityGlance(act: ActivitySum, cmp: { cur: ActivitySum; prev: 
 }
 
 /** Ergebnisse: Umsatz vorn (ohne Umsatz die Termine), darunter die übrigen Zahlen. */
-export function resultsGlance(out: OutcomeSum, cmp: { cur: OutcomeSum; prev: OutcomeSum; label: string }, due: number, hidden: ReadonlySet<string>): Glance {
+export function resultsGlance(
+  out: OutcomeSum, cmp: { cur: OutcomeSum; prev: OutcomeSum; label: string }, closing: ClosingSetup | undefined, hidden: ReadonlySet<string>,
+): Glance {
+  // Die Abschlussfelder mit den eigenen Namen, eigene Felder dahinter.
   const all: { id: string; label: string; value: string }[] = [
     { id: "appointments", label: "Termine", value: num(out.appointments) },
-    { id: "clients", label: "Mandanten", value: num(out.clients) },
-    { id: "partners", label: "Partner", value: num(out.partners) },
-    { id: "followups", label: "Follow-ups", value: num(due) },
+    { id: "clients", label: closingName(closing, "clients"), value: num(out.clients) },
+    { id: "partners", label: closingName(closing, "partners"), value: num(out.partners) },
+    ...(closing?.extra ?? []).map((f) => ({ id: `extra:${f.id}`, label: f.name, value: num(out.extra[f.id] ?? 0) })),
   ];
   const byRevenue = !hidden.has("revenue");
   const rows = all.filter((r) => !hidden.has(r.id) && (byRevenue || r.id !== "appointments"));

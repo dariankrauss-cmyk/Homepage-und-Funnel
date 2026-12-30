@@ -1,44 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BackupError, mergeBackup, readBackup, writeBackup } from "./backup";
+import { BACKUP_VERSION, BackupError, mergeBackup, readBackup, withLegacyResponses, writeBackup } from "./backup";
+import { normalizeContact } from "./contacts";
 import { dayPerf } from "./performance";
-import { parseContacts, parseCsv, parseNames, parseVcf } from "./phonebook";
 import { tasksOn } from "./tasks";
-
-describe("Telefonbuch-Parser", () => {
-  it("vCard mit Quoted-Printable und gefalteten Zeilen", () => {
-    const vcf = [
-      "BEGIN:VCARD", "VERSION:2.1",
-      "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=BCrgen;;;",
-      "TEL;CELL:+49 170 1234567",
-      "END:VCARD",
-      "BEGIN:VCARD", "VERSION:3.0",
-      "FN:Schmidt, Anna",
-      "item1.TEL:+49 171",
-      " 7654321",
-      "END:VCARD",
-    ].join("\r\n");
-    expect(parseVcf(vcf)).toEqual([
-      { name: "Jürgen Müller", reach: "+49 170 1234567" },
-      { name: "Anna Schmidt", reach: "+49 1717654321" },
-    ]);
-  });
-  it("CSV im Google-Format", () => {
-    const csv = 'First Name,Last Name,Phone 1 - Value\nErika,Mustermann,0170 1\n"Max ""M""",Muster,\n';
-    expect(parseCsv(csv)).toEqual([
-      { name: "Erika Mustermann", reach: "0170 1" },
-      { name: 'Max "M" Muster', reach: "" },
-    ]);
-  });
-  it("Namensliste mit Aufzählung und „Nachname, Vorname“", () => {
-    expect(parseNames("1. Erika Mustermann\n- Muster, Max\n\n")).toEqual([
-      { name: "Erika Mustermann", reach: "" },
-      { name: "Max Muster", reach: "" },
-    ]);
-  });
-  it("doppelte Namen fallen raus", () => {
-    expect(parseContacts("Erika Mustermann\nerika  mustermann\nMax")).toHaveLength(2);
-  });
-});
 
 describe("Übernahme der JSON-Sicherung", () => {
   it("Planungstabelle (Version 2): Zähler-Listen werden auf Aufgaben-Kennungen abgebildet", () => {
@@ -94,5 +58,78 @@ describe("Übernahme der JSON-Sicherung", () => {
     const { data, newContacts } = mergeBackup(cur, inc);
     expect(newContacts).toBe(1);
     expect(data.contacts.map((c) => c.name)).toEqual(["Erika", "Max"]);
+  });
+});
+
+describe("Rückmeldungen und Begriffe in der Sicherung (Version 2)", () => {
+  const history = (date: string) => [{ date, text: "Status: Kontaktiert → Im Gespräch" }];
+
+  it("übernimmt Rückmeldungen aus dem Verlauf älterer Sicherungen in die Tageswerte", () => {
+    const { data } = readBackup({
+      app: "praelux-planung",
+      days: { "2026-10-01": { c: { calls: 2 } } },
+      npl: [
+        { name: "Mara Beispiel", status: "gespraech", history: history("2026-10-01") },
+        { name: "Jonas Muster", status: "termin", history: history("2026-10-01") },
+        { name: "Lea Probe", status: "termin", history: history("2026-10-03") },
+      ],
+    });
+    expect(data.days["2026-10-01"]).toEqual({ counts: { calls: 2 }, responses: 2 });
+    expect(data.days["2026-10-03"]).toEqual({ counts: {}, responses: 1 });
+    // Die Kontakte selbst bleiben erhalten.
+    expect(data.contacts.map((c) => c.name)).toEqual(["Mara Beispiel", "Jonas Muster", "Lea Probe"]);
+  });
+
+  it("rechnet bei eigenen Sicherungen ab Version 2 nichts doppelt", () => {
+    const first = readBackup({ app: "praelux-planung", npl: [{ name: "Mara Beispiel", status: "gespraech", history: history("2026-10-01") }] }).data;
+    const file = JSON.parse(JSON.stringify(writeBackup(first)));
+    expect(file.v).toBe(BACKUP_VERSION);
+    // Jemand hat die Rückmeldungen danach in der Tagesplanung auf 0 gesetzt: Das bleibt so.
+    delete file.days["2026-10-01"].responses;
+    expect(readBackup(file).data.days["2026-10-01"]?.responses).toBeUndefined();
+    // Eine eigene Sicherung ohne Versionsnummer (vor Version 2) bekommt sie aus dem Verlauf.
+    expect(readBackup({ ...file, v: undefined }).data.days["2026-10-01"]?.responses).toBe(1);
+  });
+
+  it("lässt schon gezählte Rückmeldungen eines Tages stehen", () => {
+    const days = withLegacyResponses({ "2026-10-01": { counts: {}, responses: 5 } }, [
+      normalizeContact({ name: "A", history: history("2026-10-01") }),
+      normalizeContact({ name: "B", history: history("2026-10-02") }),
+    ]);
+    expect(days["2026-10-01"].responses).toBe(5);
+    expect(days["2026-10-02"].responses).toBe(1);
+    const same = { "2026-10-01": { counts: {} } };
+    expect(withLegacyResponses(same, [])).toBe(same);
+  });
+
+  it("sichert Rückmeldungen, eigene Felder und Begriffe ohne Verlust", () => {
+    const { data, stats } = readBackup({
+      app: "cockpit", v: 2,
+      days: { "2026-12-01": { counts: { calls: 3 }, responses: 4, clients: 1, extra: { xpolicen0001: 2, "kein gültiger Schlüssel": 9, xneg00000001: -1 } } },
+      closing: { names: { clients: "Kunden", partners: "" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] },
+    });
+    expect(data.days["2026-12-01"]).toEqual({ counts: { calls: 3 }, responses: 4, clients: 1, extra: { xpolicen0001: 2 } });
+    expect(data.closing).toEqual({ names: { clients: "Kunden" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] });
+    expect(stats.closing).toBe(2);
+    expect(readBackup(JSON.parse(JSON.stringify(writeBackup(data)))).data).toEqual(data);
+  });
+
+  it("führt Begriffe je Feld zusammen und behält Werte von Feldern, die nicht mehr passen", () => {
+    const cur = readBackup({
+      app: "cockpit", v: 2,
+      closing: { names: { clients: "Kunden" }, extra: [{ id: "xa0000000001", name: "Policen" }, { id: "xb0000000001", name: "Verträge" }] },
+    }).data;
+    const inc = readBackup({
+      app: "cockpit", v: 2,
+      closing: {
+        names: { partners: "Partner" },
+        extra: [{ id: "xc0000000001", name: "Aufträge" }, { id: "xd0000000001", name: "Empfehlungen" }, { id: "xe0000000001", name: "Finanzierungen" }],
+      },
+    }).data;
+    const { data } = mergeBackup(cur, inc);
+    expect(data.closing.names).toEqual({ clients: "Kunden", partners: "Partner" });
+    expect(data.closing.extra.map((f) => f.name)).toEqual(["Policen", "Verträge", "Aufträge", "Empfehlungen"]);
+    // Das fünfte Feld passt nicht mehr, kommt aber unter seinem Namen zurück.
+    expect(data.closing.removed.map((f) => f.name)).toEqual(["Finanzierungen"]);
   });
 });

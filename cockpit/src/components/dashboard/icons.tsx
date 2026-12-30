@@ -16,7 +16,6 @@ function Svg({ children, size = 20 }: { children: ReactElement | ReactElement[];
 
 const WIDGET: Record<WidgetIcon, ReactElement> = {
   compass: <><circle cx="10" cy="10" r="7.4" {...S} /><path d="M12.9 7.1 11.2 11.2 7.1 12.9 8.8 8.8Z" {...S} /></>,
-  bell: <><path d="M5.2 13.6V9.2a4.8 4.8 0 0 1 9.6 0v4.4l1.4 1.6H3.8Z" {...S} /><path d="M8.3 17.2a1.9 1.9 0 0 0 3.4 0" {...S} /></>,
   trend: <><path d="M3 14.6 7.4 10.2l3 3L17 6.6" {...S} /><path d="M12.8 6.6H17v4.2" {...S} /></>,
   chain: <><path d="M3 3.8h14l-5.4 6.6v4.8l-3.2 1.6v-6.4Z" {...S} /></>,
   bulb: <><path d="M7.4 14.2c0-2-2.6-3.1-2.6-6a5.2 5.2 0 0 1 10.4 0c0 2.9-2.6 4-2.6 6Z" {...S} /><path d="M7.8 17h4.4" {...S} /></>,

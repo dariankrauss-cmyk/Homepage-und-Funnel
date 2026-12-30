@@ -9,7 +9,7 @@
 import { targetRows } from "./analysis";
 import { daysInMonth, monthKey, parseDate, type DateStr } from "./dates";
 import type { Insight } from "./insights";
-import { GOAL_LABELS, type GoalKey } from "./intelligence";
+import { GOAL_LABELS, goalLabel, type GoalKey } from "./intelligence";
 import { dayDone, dayGoalCount, firstDay, isRest, perfOver, shownDayPerf, streak, sumOutcome, type Ledger } from "./performance";
 import { monthDates, prevDates, spanDates } from "./periods";
 import type { Goals } from "./quotas";
@@ -86,7 +86,7 @@ export function kurs(L: Ledger, goals: Goals, today: DateStr): Kurs {
     const actual = so[k];
     const due = (goal[k] * day) / days;
     const status: GoalStatus = actual >= goal[k] ? "erreicht" : actual >= due - 1e-9 ? "im Plan" : "hinter Plan";
-    return { key: k, label: GOAL_LABELS[k], actual, goal: goal[k], due, status };
+    return { key: k, label: goalLabel(k, L.closing), actual, goal: goal[k], due, status };
   });
   return { rows, elapsed: day / days, day, days };
 }
@@ -113,7 +113,7 @@ export function gapIn(L: Ledger, dates: readonly DateStr[], today: DateStr): { g
 }
 
 const HINT_TITLE: Record<Insight["topic"], string> = {
-  task: "Tagesziel", followup: "Wiedervorlagen", quota: "Terminierungsquote", channel: "Bester Kanal", streak: "Erfolgsserie", npl: "Namensliste",
+  task: "Tagesziel", quota: "Terminierungsquote", channel: "Bester Kanal", streak: "Erfolgsserie",
 };
 
 /** Einfache Hinweise im Format der Erkenntnisse (alle direkt gezählt, also Beleg). */
@@ -121,7 +121,7 @@ export function hintInsights(list: readonly Insight[]): SmartInsight[] {
   return list.map((h, i) => ({
     id: `hint-${h.topic}-${i}`, kind: "hint", tone: h.kind === "ok" ? "good" : h.kind === "warn" ? "warn" : "info",
     title: HINT_TITLE[h.topic], text: h.text, evidence: "beleg",
-    basis: "Direkt aus deinen Zählern und der Namensliste.", href: h.href, weight: 0,
+    basis: "Direkt aus deinen Zählern in der Tagesplanung.", href: h.href, weight: 0,
   }));
 }
 

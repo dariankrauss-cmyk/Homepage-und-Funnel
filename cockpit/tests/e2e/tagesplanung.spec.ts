@@ -18,7 +18,7 @@ test("Eingaben überstehen das Neuladen, auch ohne das Feld zu verlassen", async
   await page.reload();
   await expect(counter(page, "Online-Akquise")).toHaveText(/^3\s*\/\s*10$/);
   await expect(page.getByRole("button", { name: "Sport, erledigt" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Termine Calls")).toHaveText("1");
+  await expect(page.getByRole("spinbutton", { name: "Termine Calls" })).toHaveValue("1");
   await expect(page.getByRole("spinbutton", { name: "Umsatz (€)" })).toHaveValue("1200");
   await expect(page.getByRole("textbox", { name: "Tagesnotiz" })).toHaveValue("Rückruf am Montag");
 });
@@ -122,14 +122,151 @@ test("Ein Ruhetag zählt nicht und zeigt einen Strich", async ({ page }) => {
   await expect(page.locator(".kpi.hero .vl")).toHaveText("–");
 });
 
-test("Termine werden je Kanal gezählt", async ({ page }) => {
+test("Termine werden je Kanal gezählt; größere Zahlen lassen sich eintippen", async ({ page }) => {
   await page.getByRole("button", { name: "Termin Online hinzufügen" }).click();
   await page.getByRole("button", { name: "Termin Online hinzufügen" }).click();
   await page.getByRole("button", { name: "Termin TTV hinzufügen" }).click();
   await page.getByRole("button", { name: "Termin Online abziehen" }).click();
-  await expect(page.getByLabel("Termine Online")).toHaveText("1");
-  await expect(page.getByLabel("Termine TTV")).toHaveText("1");
-  await expect(page.getByText(/Termine gesamt:\s*2/)).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: "Termine Online" })).toHaveValue("1");
+  await expect(page.getByRole("spinbutton", { name: "Termine TTV" })).toHaveValue("1");
+  const termine = page.getByRole("region", { name: "Termine" });
+  await expect(termine.locator(".oc-sum")).toHaveText("2 gesamt");
+  // Unter 0 geht es nicht: Minus ist bei 0 gesperrt.
+  await expect(page.getByRole("button", { name: "Termin Calls abziehen" })).toBeDisabled();
+  const offline = page.getByRole("spinbutton", { name: "Termine Offline" });
+  await offline.fill("4");
+  await offline.press("Enter");
+  await expect(termine.locator(".oc-sum")).toHaveText("6 gesamt");
+});
+
+test("Rückmeldungen zählen je Tag und bleiben nach dem Neuladen", async ({ page }) => {
+  const r = page.getByRole("spinbutton", { name: "Rückmeldungen" });
+  await expect(r).toHaveValue("0");
+  await expect(page.getByRole("button", { name: "Rückmeldungen abziehen" })).toBeDisabled();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Rückmeldungen hinzufügen" }).click();
+  await page.getByRole("button", { name: "Rückmeldungen abziehen" }).click();
+  await expect(r).toHaveValue("2");
+  await page.reload();
+  await expect(page.getByRole("spinbutton", { name: "Rückmeldungen" })).toHaveValue("2");
+  // Ein anderer Tag hat seine eigene Zahl.
+  await openDay(page, "2026-12-01");
+  await expect(page.getByRole("spinbutton", { name: "Rückmeldungen" })).toHaveValue("0");
+});
+
+test("Abschluss: Felder umbenennen, eigene anlegen und zählen, entfernen mit Rückgängig", async ({ page }) => {
+  const closing = page.getByRole("region", { name: "Abschluss" });
+  await expect(closing.locator(".ctile-l")).toHaveText(["Mandanten", "Vertriebspartner"]);
+  await page.getByRole("button", { name: "Mandanten hinzufügen" }).click();
+
+  await closing.getByRole("button", { name: "Begriffe anpassen" }).click();
+  const dlg = page.getByRole("dialog", { name: "Begriffe für deine Abschlüsse" });
+  await expect(dlg).toBeVisible();
+  // Umbenennen: der Wert bleibt, nur der Name ändert sich.
+  const f1 = dlg.getByRole("textbox", { name: "Feld 1", exact: true });
+  await f1.fill("Kunden");
+  await f1.press("Enter");
+  // Ein Name gehört genau einem Feld: doppelt wird angezeigt und nicht übernommen.
+  const f2 = dlg.getByRole("textbox", { name: "Feld 2", exact: true });
+  await f2.fill("kunden");
+  await expect(f2).toHaveAttribute("aria-invalid", "true");
+  await expect(dlg).toContainText("„kunden“ hat schon ein anderes Feld.");
+  await f2.press("Enter");
+  await expect(f2).toHaveValue("Vertriebspartner");
+  await expect(f2).not.toHaveAttribute("aria-invalid", "true");
+
+  // Ein eigenes Feld aus den Vorschlägen und eins mit eigenem Namen
+  await dlg.getByRole("button", { name: "Policen als Feld hinzufügen" }).click();
+  await expect(dlg.getByRole("status")).toHaveText("„Policen“ steht jetzt in der Tagesplanung unter „Abschluss“.");
+  const add = dlg.getByRole("textbox", { name: "Neues Feld" });
+  await expect(add).toBeFocused();
+  await add.fill("Baufinanzierungen");
+  await add.press("Enter");
+  await expect(dlg.getByRole("textbox", { name: "Eigenes Feld 2" })).toHaveValue("Baufinanzierungen");
+  await expect(dlg.locator(".ct-count")).toHaveText("2 von 4");
+  await expect(dlg.getByRole("button", { name: "Policen als Feld hinzufügen" })).toHaveCount(0);
+  await dlg.getByRole("button", { name: "Fertig" }).click();
+  await expect(dlg).toHaveCount(0);
+
+  await expect(closing.locator(".ctile-l")).toHaveText(["Kunden", "Vertriebspartner", "Policen", "Baufinanzierungen"]);
+  await expect(page.getByRole("spinbutton", { name: "Kunden" })).toHaveValue("1");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Policen hinzufügen" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Policen" })).toHaveValue("3");
+
+  // Entfernen mit Rückgängig, danach entfernen und mit gleichem Namen zurückholen: die Werte sind noch da.
+  await closing.getByRole("button", { name: "Begriffe anpassen" }).click();
+  await dlg.getByRole("button", { name: "Policen entfernen" }).click();
+  await expect(dlg.getByRole("status")).toContainText("„Policen“ entfernt. Die Werte bleiben gespeichert");
+  await expect(dlg.getByRole("button", { name: "Rückgängig" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dlg.getByRole("status")).toHaveText("„Policen“ ist wieder da.");
+  await expect(dlg.getByRole("textbox", { name: "Eigenes Feld 1" })).toHaveValue("Policen");
+  await dlg.getByRole("button", { name: "Policen entfernen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(closing.locator(".ctile-l")).toHaveText(["Kunden", "Vertriebspartner", "Baufinanzierungen"]);
+
+  await closing.getByRole("button", { name: "Eigenes Feld" }).click();
+  await expect(dlg.getByRole("textbox", { name: "Neues Feld" })).toBeFocused();
+  await page.keyboard.type("policen");
+  await page.keyboard.press("Enter");
+  await expect(dlg.getByRole("status")).toHaveText("„policen“ ist wieder da, mit den Werten, die du schon gezählt hattest.");
+  await dlg.getByRole("button", { name: "Fertig" }).click();
+  await expect(page.getByRole("spinbutton", { name: "policen" })).toHaveValue("3");
+
+  // Gespeichert auf dem Gerät und überall im Cockpit
+  await page.reload();
+  await expect(closing.locator(".ctile-l")).toHaveText(["Kunden", "Vertriebspartner", "Baufinanzierungen", "policen"]);
+  // Ohne Monatsziel stehen die Felder offen da.
+  await page.goto("/cockpit/ziele");
+  await expect(page.getByRole("spinbutton", { name: "Monatsziel Kunden" })).toBeVisible();
+});
+
+test("Abschluss: Mit vier eigenen Feldern ist Schluss, leer heißt wieder der Name ab Werk", async ({ page }) => {
+  const closing = page.getByRole("region", { name: "Abschluss" });
+  await closing.getByRole("button", { name: "Begriffe anpassen" }).click();
+  const dlg = page.getByRole("dialog", { name: "Begriffe für deine Abschlüsse" });
+  for (const n of ["Kunden", "Verträge", "Policen", "Aufträge"]) await dlg.getByRole("button", { name: `${n} als Feld hinzufügen` }).click();
+  await expect(dlg).toContainText("Alle 4 eigenen Felder sind belegt. Entferne eins, um ein neues anzulegen.");
+  await expect(dlg.getByRole("textbox", { name: "Neues Feld" })).toHaveCount(0);
+  await expect(dlg.getByRole("textbox", { name: "Eigenes Feld 4" })).toBeFocused();
+
+  const f2 = dlg.getByRole("textbox", { name: "Feld 2", exact: true });
+  await f2.fill("Partner");
+  await f2.press("Enter");
+  await f2.fill("");
+  await f2.press("Enter");
+  await expect(f2).toHaveValue("Vertriebspartner");
+  await dlg.getByRole("button", { name: "Fertig" }).click();
+  await expect(closing.locator(".ctile-l")).toHaveText(["Mandanten", "Vertriebspartner", "Kunden", "Verträge", "Policen", "Aufträge"]);
+  await expect(closing.getByRole("button", { name: "Eigenes Feld" })).toHaveCount(0);
+});
+
+test("Begriffe: aus der Befehlspalette und in den Einstellungen", async ({ page }) => {
+  await page.goto("/cockpit");
+  const palette = page.getByRole("dialog", { name: "Befehlspalette" });
+  // Das Kürzel greift, sobald die Seite bereit ist; ein zweiter Druck schadet nicht.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await palette.getByRole("combobox", { name: "Suchen oder Befehl eingeben" }).fill("Policen");
+  await palette.getByRole("option", { name: /Begriffe für Abschlüsse anpassen/ }).click();
+  await expect(page).toHaveURL(/\/cockpit\/tag$/);
+  const dlg = page.getByRole("dialog", { name: "Begriffe für deine Abschlüsse" });
+  await expect(dlg).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Nach dem Schließen öffnet ihn ein Neuladen nicht wieder.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Abschluss" })).toBeVisible();
+  await expect(dlg).toHaveCount(0);
+
+  await page.goto("/cockpit/einstellungen#begriffe");
+  const set = page.getByRole("region", { name: "Begriffe für Abschlüsse" });
+  const f1 = set.getByRole("textbox", { name: "Feld 1", exact: true });
+  await f1.fill("Neukunden");
+  await f1.press("Enter");
+  await page.goto("/cockpit/tag");
+  await expect(page.getByRole("region", { name: "Abschluss" }).locator(".ctile-l")).toHaveText(["Neukunden", "Vertriebspartner"]);
 });
 
 test("Ein anderer Tag lässt sich direkt wählen", async ({ page }) => {

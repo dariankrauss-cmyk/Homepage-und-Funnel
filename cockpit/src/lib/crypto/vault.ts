@@ -1,5 +1,5 @@
 /**
- * Ende-zu-Ende-Verschlüsselung (Weg B): Kontakte der NPL, Tagesnotizen und
+ * Ende-zu-Ende-Verschlüsselung (Weg B): gespeicherte Kontakte, Tagesnotizen und
  * Wochen- und Monatsrückblicke.
  *
  * - Ein zufälliger Datenschlüssel (AES-GCM, 256 Bit) verschlüsselt diese Daten,

@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * Zielrechner: rechnet ein Umsatzziel rückwärts in Mandanten, Termine,
- * Gespräche und Kontaktversuche pro Arbeitstag. Jede Annahme trägt ihre
+ * Zielrechner: rechnet ein Umsatzziel rückwärts in Abschlüsse, Termine,
+ * Rückmeldungen und Kontaktversuche pro Arbeitstag. Jede Annahme trägt ihre
  * Herkunft: aus deinen Daten, Startwert ohne Daten oder von dir eingegeben.
  * Eigene Annahmen bleiben in den Einstellungen (und damit in der Sicherung);
  * Umsatzziel und Arbeitstage sind Gedankenspiele und gelten nur auf der Seite.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { closingName } from "@/lib/domain/closing";
 import { MONTHS, monthKey, parseDate, type DateStr } from "@/lib/domain/dates";
 import { eur, num, num1, pct } from "@/lib/domain/format";
 import {
@@ -82,7 +83,7 @@ export function GoalSimulator({ s, today }: { s: StoreSnapshot; today: DateStr }
   // Rechenweg: über Rückmeldungen, wenn sie erfasst sind oder du beide Quoten selbst gesetzt hast.
   const [via, setVia] = useState<boolean | null>(null);
 
-  const suggested = suggestAssumptions(L, s.state.data.contacts, today);
+  const suggested = suggestAssumptions(L, today);
   const A = withOverrides(suggested, p.sim);
   const viaResponses = via ?? (suggested.viaResponses || (p.sim.talkRate != null && p.sim.apptPerTalk != null));
   const keys = activeKeys(viaResponses);
@@ -224,7 +225,7 @@ export function GoalSimulator({ s, today }: { s: StoreSnapshot; today: DateStr }
           </ul>
           <small className="x-detail">
             Rechnung: nötig {num1(r.perDay.contacts)} ÷ Tempo {num1(r.pace ?? 0)} = Faktor {num1(r.perDay.contacts / (r.pace ?? 1))}. Jede Größe der Kette wirkt
-            gleich stark; eine Quote über 100 % fällt als Hebel weg. Kleine Abweichungen entstehen durch das Aufrunden auf ganze Termine und Mandanten.
+            gleich stark; eine Quote über 100 % fällt als Hebel weg. Kleine Abweichungen entstehen durch das Aufrunden auf ganze Termine und Abschlüsse.
           </small>
         </div>
       )}
@@ -252,7 +253,7 @@ export function GoalSimulator({ s, today }: { s: StoreSnapshot; today: DateStr }
             </label>
             <small>
               {suggested.viaResponses
-                ? "Rückmeldungen aus der Namensliste sind erfasst."
+                ? "Deine Rückmeldungen aus der Tagesplanung reichen für eigene Quoten."
                 : "Rückmeldungen sind nicht belastbar erfasst. Ohne Haken rechnet der Rechner direkt mit deiner Terminquote."}
             </small>
           </div>
@@ -294,13 +295,13 @@ export function GoalSimulator({ s, today }: { s: StoreSnapshot; today: DateStr }
         </p>
       )}
       <p className="sim-note x-detail">
-        So wird gerechnet: Umsatzziel ÷ Umsatz je Mandant = Mandanten, ÷ Abschlussquote = Termine,{" "}
+        So wird gerechnet: Umsatzziel ÷ Umsatz je Abschluss = Abschlüsse, ÷ Abschlussquote = Termine,{" "}
         {viaResponses
           ? "÷ Terminquote je Rückmeldung = Rückmeldungen, ÷ Rückmeldequote = Kontaktversuche."
           : "÷ Terminquote = Kontaktversuche."}{" "}
         Jeder Schritt wird auf ganze Zahlen aufgerundet. Die Quoten aus deinen Daten sind dieselben wie in der Leistungskette: Abschluss-, Termin- und
-        Rückmeldequote aus den letzten 90 Tagen (Kontaktversuche, Termine und Mandanten aus dem Tagesprotokoll, Rückmeldungen aus der Namensliste),
-        Umsatz je Mandant aus 12 Monaten. Ab wie vielen Fällen eine Quote aus deinen Daten gilt, steht am jeweiligen Startwert. Eigene Annahmen bleiben
+        Rückmeldequote aus den letzten 90 Tagen, alle aus der Tagesplanung (Abschlüsse: {closingName(L.closing, "clients")}),
+        Umsatz je Abschluss aus 12 Monaten. Ab wie vielen Fällen eine Quote aus deinen Daten gilt, steht am jeweiligen Startwert. Eigene Annahmen bleiben
         auf diesem Gerät und in deiner Sicherung.
       </p>
     </div>
@@ -358,7 +359,7 @@ function SimField(props: {
 
 /** Beispielansicht für den gesperrten Zustand, mit erfundenen Zahlen. */
 export function SimulatorDemo() {
-  const rows: [string, string][] = [["Mandanten", "4"], ["Termine", "16"], ["Gespräche", "54"], ["Kontaktversuche", "270"]];
+  const rows: [string, string][] = [["Abschlüsse", "4"], ["Termine", "16"], ["Rückmeldungen", "54"], ["Kontaktversuche", "270"]];
   return (
     <div className="sim-out" style={{ width: "100%" }}>
       {rows.map(([l, v]) => (

@@ -251,7 +251,6 @@ export function ChainView({ c, deep, trends }: { c: Chain; deep: boolean; trends
                 <th>Stufe</th><th className="num">Wert</th><th>Quote</th><th>Grundlage</th>
                 {deep && <th>Üblich (90 Tage davor)</th>}
                 {deep && <th>Lücke</th>}
-                <th>Quelle</th>
               </tr>
             </thead>
             <tbody>
@@ -263,14 +262,13 @@ export function ChainView({ c, deep, trends }: { c: Chain; deep: boolean; trends
                   <td>{s.rateBasis || "–"}</td>
                   {deep && <td>{s.base == null ? "–" : `${s.key === "revenue" ? eur(s.base) : pct1(s.base)} · ${s.baseBasis}`}</td>}
                   {deep && <td className="wrap">{s.gap == null ? "–" : `${s.gapWhy}${s.gapEur != null ? ` ≈ ${eur(s.gapEur)}` : ""}`}</td>}
-                  <td>{s.source === "npl" ? "Namensliste" : "Tagesprotokoll"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="tiny muted">
-          Kontaktversuche: Zähler deiner Kanal-Aufgaben. Rückmeldungen: Kontakte, die im Zeitraum zum ersten Mal „Im Gespräch“ oder weiter erreicht haben.
+          Alle Zahlen stammen aus der Tagesplanung. Kontaktversuche: Zähler deiner Kanal-Aufgaben. Rückmeldungen, Termine und Abschlüsse: was du unter „Ergebnisse des Tages“ zählst.
           {deep && " Lücke: was bei deiner üblichen Quote aus der Stufe davor geworden wäre, minus was erreicht ist; in Euro über deine übrigen üblichen Quoten. Euro-Beträge sind Vermutungen."}
         </p>
       </div>

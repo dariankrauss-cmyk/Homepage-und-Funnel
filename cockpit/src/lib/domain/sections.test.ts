@@ -35,15 +35,16 @@ describe("Bereiche der Seiten", () => {
   });
 
   it("„Alle einblenden“ gilt nur für die eigene Seite", () => {
-    expect(withShown(["analyse.kette", "analyse.partner", "ziele.prognose"], ["analyse.kette", "analyse.partner"])).toEqual(["ziele.prognose"]);
+    expect(withShown(["analyse.kette", "analyse.umsatz", "ziele.prognose"], ["analyse.kette", "analyse.umsatz"])).toEqual(["ziele.prognose"]);
     // Was die Liste gerade nicht zeigt (Expertenbereich, gesperrte Gruppe), bleibt ausgeblendet.
     expect(withShown(["analyse.kette", "analyse.drill", "analyse.umsatz"], ["analyse.kette"])).toEqual(["analyse.drill", "analyse.umsatz"]);
   });
 
   it("steht in den Einstellungen und übersteht Laden und Sichern", () => {
     expect(normalizePrefs({}).hiddenSections).toEqual([]);
-    const p = normalizePrefs({ hiddenSections: ["ziele.monate", "kaputt", "analyse.partner"] });
-    expect(p.hiddenSections).toEqual(["analyse.partner", "ziele.monate"]);
+    // „analyse.partner“ gab es nur mit der früheren Namensliste: fällt still weg.
+    const p = normalizePrefs({ hiddenSections: ["ziele.monate", "kaputt", "analyse.partner", "analyse.umsatz"] });
+    expect(p.hiddenSections).toEqual(["analyse.umsatz", "ziele.monate"]);
     expect(normalizePrefs(JSON.parse(JSON.stringify(p))).hiddenSections).toEqual(p.hiddenSections);
   });
 });

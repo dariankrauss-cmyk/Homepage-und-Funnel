@@ -37,7 +37,7 @@ const ABSCHLUSS = t("abschluss", "Tagesabschluss & Reflexion", { category: "rout
 const LERNEN = t("lernen", "Weiterbildung", { category: "entwicklung", area: "personal" });
 
 // Reihenfolge je Vorlage so, dass die Standardgrößen volle Zeilen ergeben (lib/dashboard/tiles.ts).
-const SALES_TILES: TileId[] = ["lage", "followups", "trend", "chain", "insights", "heatmap", "misc", "kpis", "briefing", "scores", "activity", "results", "forecast", "targets"];
+const SALES_TILES: TileId[] = ["lage", "results", "trend", "chain", "insights", "heatmap", "misc", "kpis", "briefing", "scores", "activity", "forecast", "targets"];
 
 export const TEMPLATES: Template[] = [
   {
@@ -51,14 +51,14 @@ export const TEMPLATES: Template[] = [
     id: "vertrieb", name: "Vertriebler", desc: "Viele Kontakte, klare Quoten: Calls und Termine im Mittelpunkt.",
     tasks: [...ACQ({ calls: 25, online: 10 }), t("crm", "CRM gepflegt", { category: "routine", area: "personal" }), SPORT, ABSCHLUSS],
     goal: { appointments: 20, clients: 6, partners: 0, revenue: 12000 },
-    tiles: ["lage", "followups", "trend", "chain", "insights", "misc", "kpis", "activity", "results", "briefing", "scores", "forecast", "targets"],
+    tiles: ["lage", "results", "trend", "chain", "insights", "misc", "kpis", "activity", "briefing", "scores", "forecast", "targets"],
     focus: ["Calls", "Termine", "Abschlussquote"],
   },
   {
     id: "unternehmer", name: "Unternehmer", desc: "Wenige, wichtige Hebel: Neukunden, Partner und die eigene Energie.",
     tasks: [...ACQ({ calls: 5, offline: 2 }), t("fokus", "Zwei Stunden Fokusarbeit", { weight: 2 }), t("team", "Team-Abstimmung"), SPORT, LERNEN],
     goal: { appointments: 8, clients: 3, partners: 2, revenue: 20000 },
-    tiles: ["lage", "followups", "trend", "chain", "insights", "misc", "kpis", "briefing", "scores", "results", "forecast", "radar"],
+    tiles: ["lage", "results", "trend", "chain", "insights", "misc", "kpis", "briefing", "scores", "forecast", "radar"],
     focus: ["Umsatz", "Performance-Score", "Partner"],
   },
   {

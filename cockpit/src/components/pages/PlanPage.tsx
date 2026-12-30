@@ -67,7 +67,6 @@ export default function PlanPage() {
   if (!access || !s || !today) return null;
   const cur = access.ent.plan;
   const tasks = currentTaskList(s.state.data.versions, today).filter((t) => !t.archived).length;
-  const contacts = s.state.data.contacts.length;
 
   const buy = async (plan: PlanId) => {
     setMsg(null);
@@ -128,7 +127,6 @@ export default function PlanPage() {
           </div>
           <div className="plan-usage">
             <LimitMeter resource="tasks" usage={tasks} />
-            <LimitMeter resource="contacts" usage={contacts} />
           </div>
           {access.ent.limits.historyDays !== null && (
             <p className="tiny muted" style={{ margin: "10px 0 0" }}>
@@ -148,7 +146,7 @@ export default function PlanPage() {
           </span>
         </div>
       )}
-      {(msg ?? returned) && <p className="npl-msg" role="status" style={{ borderRadius: 10, marginBottom: 14 }}>{msg ?? returned}</p>}
+      {(msg ?? returned) && <p className="msg-ok" role="status" style={{ borderRadius: 10, marginBottom: 14 }}>{msg ?? returned}</p>}
 
       <div className="plan-toolbar">
         <div className="seg" role="group" aria-label="Abrechnung">
@@ -196,7 +194,7 @@ export default function PlanPage() {
                 ))}
               </ul>
               <ul className="plan-l">
-                {(["tasks", "contacts", "historyDays"] as Resource[]).map((r) => <li key={r}>{limitText(r, limits[r])}</li>)}
+                {(["tasks", "historyDays"] as Resource[]).map((r) => <li key={r}>{limitText(r, limits[r])}</li>)}
                 <li>{limits.themes === null ? "Alle Farbwelten plus eigene" : `${num(limits.themes)} Farbwelten`}</li>
               </ul>
               <div className="plan-cta">
@@ -256,7 +254,7 @@ export default function PlanPage() {
         <div className="cb faq">
           <details>
             <summary>Was passiert mit meinen Daten bei einem Wechsel?</summary>
-            <p>Nichts geht verloren. Nach einem Wechsel zu einem kleineren Tarif bleiben alle Aufgaben, Kontakte und Einträge erhalten. Liegt dein Bestand über der neuen Grenze, siehst du das offen angezeigt; nur neue Einträge sind dann gesperrt, bis du unter der Grenze bist oder wieder wechselst.</p>
+            <p>Nichts geht verloren. Nach einem Wechsel zu einem kleineren Tarif bleiben alle Aufgaben und Einträge erhalten. Liegt dein Bestand über der neuen Grenze, siehst du das offen angezeigt; nur neue Einträge sind dann gesperrt, bis du unter der Grenze bist oder wieder wechselst.</p>
           </details>
           <details>
             <summary>Kann ich jederzeit kündigen?</summary>

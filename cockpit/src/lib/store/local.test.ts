@@ -139,68 +139,128 @@ describe("Speicher auf dem Gerät", () => {
     expect(s.outbox).toContain(`contact:${s.data.contacts[0].id}`);
   });
 
-  describe("Kontakte", () => {
-    it("Schnellerfassung legt einen Kontakt an und stellt ihn in die Warteschlange", async () => {
+  describe("Rückmeldungen und Abschluss", () => {
+    it("zählt Rückmeldungen je Tag; 0 entfernt den Eintrag", async () => {
       fakeBrowser();
       const store = await freshStore();
-      const id = store.addContact("  Erika Muster ", " 0171 123 ");
-      const s = store.getSnapshot()!.state;
-      expect(s.data.contacts).toHaveLength(1);
-      expect(s.data.contacts[0]).toMatchObject({ id, name: "Erika Muster", reach: "0171 123", status: "neu" });
-      expect(s.outbox).toContain(`contact:${id}`);
+      store.setResponses(D, 3.6);
+      let s = store.getSnapshot()!.state;
+      expect(s.data.days[D].responses).toBe(4);
+      expect(s.outbox).toContain(`day:${D}`);
+      store.setResponses(D, -2);
+      s = store.getSnapshot()!.state;
+      expect(s.data.days[D]).not.toHaveProperty("responses");
     });
 
-    it("ändert auf dem neuesten Stand und stempelt nur echte Änderungen", async () => {
+    it("speichert Werte eigener Felder unter ihrer Kennung, nie unter einer kaputten", async () => {
       fakeBrowser();
       const store = await freshStore();
-      const id = store.addContact("Erika", "");
-      const before = store.getSnapshot()!.state.stamps[`contact:${id}`];
-      store.updateContact(id, (c) => c);
-      expect(store.getSnapshot()!.state.stamps[`contact:${id}`]).toEqual(before);
-      store.updateContact(id, (c) => ({ ...c, nextStep: "Anrufen", priority: "hoch" }));
-      expect(store.getSnapshot()!.state.data.contacts[0]).toMatchObject({ nextStep: "Anrufen", priority: "hoch" });
+      store.setExtra(D, "xpolicen0001", 2);
+      store.setExtra(D, "kein gültiger Schlüssel", 5);
+      expect(store.getSnapshot()!.state.data.days[D].extra).toEqual({ xpolicen0001: 2 });
+      store.setExtra(D, "xpolicen0001", 0);
+      expect(store.getSnapshot()!.state.data.days[D]).not.toHaveProperty("extra");
     });
 
-    it("ein in einem anderen Tab gelöschter Kontakt entsteht durch eine Änderung nicht neu", async () => {
+    it("legt eigene Felder an, entfernt sie ohne Werte zu verlieren und holt sie zurück", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const added = store.addClosingField("  Policen ")!;
+      expect(added).toMatchObject({ revived: false });
+      let s = store.getSnapshot()!.state;
+      expect(s.data.closing.extra).toEqual([{ id: added.id, name: "Policen" }]);
+      expect(s.outbox).toContain("closing");
+      const stamp = s.stamps.closing;
+
+      // Doppelt oder leer: nichts passiert, auch kein neuer Stempel (später gestempelt hätte eine neue Zeit).
+      const later = vi.spyOn(Date, "now").mockReturnValue(stamp.updatedAt + 60_000);
+      expect(store.addClosingField("policen")).toBeNull();
+      expect(store.addClosingField("   ")).toBeNull();
+      expect(store.removeClosingField("xunbekannt01")).toBeNull();
+      expect(store.getSnapshot()!.state.stamps.closing.updatedAt).toBe(stamp.updatedAt);
+      later.mockRestore();
+
+      store.setExtra(D, added.id, 3);
+      const gone = store.removeClosingField(added.id)!;
+      expect(gone).toEqual({ field: { id: added.id, name: "Policen" }, at: 0 });
+      s = store.getSnapshot()!.state;
+      expect(s.data.closing.extra).toEqual([]);
+      expect(s.data.days[D].extra).toEqual({ [added.id]: 3 });
+      expect(store.removeClosingField(added.id)).toBeNull();
+
+      // Rückgängig: an denselben Platz, mit denselben Werten.
+      store.restoreClosingField(gone.field, gone.at);
+      expect(store.getSnapshot()!.state.data.closing.extra).toEqual([gone.field]);
+
+      // Später wieder entfernt und unter demselben Namen neu angelegt: dieselbe Kennung, dieselben Zahlen.
+      store.removeClosingField(added.id);
+      expect(store.addClosingField("POLICEN")).toEqual({ id: added.id, revived: true });
+      s = store.getSnapshot()!.state;
+      expect(s.data.closing.extra).toEqual([{ id: added.id, name: "POLICEN" }]);
+      expect(s.data.closing.removed).toEqual([]);
+    });
+
+    it("benennt feste und eigene Felder um, ohne Namen doppelt zu vergeben", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      store.setClosingName("clients", "Kunden");
+      const f = store.addClosingField("Verträge")!;
+      store.renameClosingField(f.id, "Policen");
+      store.setClosingName("partners", "kunden");
+      let c = store.getSnapshot()!.state.data.closing;
+      expect(c.names).toEqual({ clients: "Kunden" });
+      expect(c.extra).toEqual([{ id: f.id, name: "Policen" }]);
+      store.setClosingName("clients", "");
+      c = store.getSnapshot()!.state.data.closing;
+      expect(c.names).toEqual({});
+    });
+  });
+
+  describe("Umstellung von der früheren Namensliste", () => {
+    const old = (migrated?: string[]) => ({
+      schema: 1, deviceId: "dev-alt", stamps: {}, outbox: [], ...(migrated ? { migrated } : {}),
+      data: {
+        versions: [], goals: {}, reflections: {},
+        days: { "2026-12-01": { counts: { calls: 4 } }, "2026-12-02": { counts: {}, responses: 7 } },
+        contacts: [
+          { id: "k1", name: "Mara Beispiel", status: "gespraech", history: [{ date: "2026-12-01", text: "Status: Kontaktiert → Im Gespräch" }] },
+          { id: "k2", name: "Jonas Muster", status: "termin", history: [{ date: "2026-12-02", text: "Status: Neu → Termin vereinbart" }] },
+        ],
+      },
+    });
+
+    it("übernimmt Rückmeldungen einmal in die Tage, stempelt sie und behält die Kontakte", async () => {
       const b = fakeBrowser();
+      b.items.set("cockpit-v1", JSON.stringify(old()));
       const store = await freshStore();
-      const id = store.addContact("Erika", "");
-      b.otherTabWrites((o) => {
-        (o.data as unknown as { contacts: unknown[] }).contacts = [];
-      });
-      store.updateContact(id, (c) => ({ ...c, note: "zu spät" }));
-      expect(store.getSnapshot()!.state.data.contacts).toEqual([]);
+      const s = store.getSnapshot()!.state;
+      expect(s.data.days["2026-12-01"]).toEqual({ counts: { calls: 4 }, responses: 1 });
+      // Schon gezählte Rückmeldungen bleiben, wie sie sind.
+      expect(s.data.days["2026-12-02"].responses).toBe(7);
+      expect(s.outbox).toEqual(["day:2026-12-01"]);
+      expect(s.stamps["day:2026-12-01"].deviceId).toBe("dev-alt");
+      expect(s.migrated).toEqual(["npl-responses"]);
+      expect(s.data.contacts.map((c) => c.name)).toEqual(["Mara Beispiel", "Jonas Muster"]);
+      expect(JSON.parse(b.items.get("cockpit-v1")!).migrated).toEqual(["npl-responses"]);
     });
 
-    it("Löschen entfernt den Kontakt und lässt ihn für den Grabstein in der Warteschlange", async () => {
-      fakeBrowser();
-      const store = await freshStore();
-      const id = store.addContact("Erika", "");
-      const keep = store.addContact("Bernd", "");
-      store.deleteContact(id);
-      const s = store.getSnapshot()!.state;
-      expect(s.data.contacts.map((c) => c.id)).toEqual([keep]);
-      expect(s.outbox).toContain(`contact:${id}`);
-      expect(s.stamps[`contact:${id}`]).toBeDefined();
+    it("rechnet nach der Umstellung nichts neu, auch wenn du die Zahl änderst", async () => {
+      const b = fakeBrowser();
+      b.items.set("cockpit-v1", JSON.stringify(old()));
+      let store = await freshStore();
+      store.setResponses("2026-12-01", 0);
+      store = await freshStore();
+      expect(store.getSnapshot()!.state.data.days["2026-12-01"]).not.toHaveProperty("responses");
+      // Ein Stand, der schon umgestellt ist, bleibt unberührt.
+      b.items.set("cockpit-v1", JSON.stringify(old(["npl-responses"])));
+      store = await freshStore();
+      expect(store.getSnapshot()!.state.data.days["2026-12-01"]).toEqual({ counts: { calls: 4 } });
     });
 
-    it("Import überspringt vorhandene und doppelte Namen und behält die Reihenfolge", async () => {
+    it("ein neuer Speicher gilt als umgestellt", async () => {
       fakeBrowser();
       const store = await freshStore();
-      store.addContact("Erika Muster", "");
-      const n = store.importContacts([
-        { name: "erika muster", reach: "" },
-        { name: "Zora Zahn", reach: "0151" },
-        { name: "Anton Amsel", reach: "" },
-        { name: "Zora  Zahn", reach: "" },
-        { name: "  ", reach: "" },
-      ]);
-      expect(n).toBe(2);
-      const s = store.getSnapshot()!.state;
-      expect(s.data.contacts.map((c) => c.name)).toEqual(["Erika Muster", "Zora Zahn", "Anton Amsel"]);
-      expect(s.data.contacts[1].reach).toBe("0151");
-      for (const c of s.data.contacts) expect(s.outbox).toContain(`contact:${c.id}`);
-      expect(store.importContacts([{ name: "Anton Amsel", reach: "" }])).toBe(0);
+      expect(store.getSnapshot()!.state.migrated).toEqual(["npl-responses"]);
     });
   });
 

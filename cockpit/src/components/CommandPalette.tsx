@@ -75,7 +75,11 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
       id: `nav-${n.href}`, group: "Seiten", label: n.title, terms: `${n.name} ${n.terms ?? ""}`, action: { go: n.href },
     }));
     out.push(
-      { id: "new-contact", group: "Aktionen", label: "Neuen Kontakt anlegen", hint: "N", terms: "kontakt hinzufügen neu npl name", action: { go: "/cockpit/npl?neu=1" } },
+      {
+        id: "closing", group: "Aktionen", label: "Begriffe für Abschlüsse anpassen",
+        terms: "abschluss abschlüsse mandanten vertriebspartner kunden verträge policen aufträge begriffe bezeichnungen umbenennen eigenes feld",
+        action: { go: "/cockpit/tag?begriffe=1" },
+      },
       { id: "theme", group: "Aktionen", label: "Hell und dunkel wechseln", hint: "⇧ D", terms: "modus dunkel hell theme nacht", action: { do: "theme" } },
       { id: "view", group: "Aktionen", label: expert ? "Kompaktansicht" : "Expertenansicht", hint: "E", terms: "ansicht experte kompakt details rechenwege tabellen", action: { do: "view" } },
       { id: "dash", group: "Aktionen", label: "Dashboard bearbeiten", terms: "anpassen widgets kacheln anordnen ausblenden hinzufügen größe sonstiges", action: { go: "/cockpit", edit: true } },
@@ -90,22 +94,16 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
       if (allowed && !allowed.has(p.id)) continue;
       out.push({ id: `pal-${p.id}`, group: "Farbwelten", label: `Farbwelt ${p.name}`, hint: p.colors, terms: `theme farbe ${p.colors}`, action: { palette: p.id } });
     }
-    for (const c of s?.state.data.contacts ?? []) {
-      out.push({ id: `c-${c.id}`, group: "Kontakte", label: c.name, hint: c.reach || undefined, terms: `${c.reach} ${c.job}`, action: { go: `/cockpit/npl?c=${encodeURIComponent(c.id)}` } });
-    }
     return out;
-  }, [s, access, isAdmin, expert]);
+  }, [access, isAdmin, expert]);
 
   const shown = useMemo(() => {
     const tokens = norm(q).split(/\s+/).filter(Boolean);
-    const hits = items.filter((it) => {
-      if (!tokens.length) return it.group !== "Kontakte";
+    return items.filter((it) => {
+      if (!tokens.length) return true;
       const hay = norm(`${it.label} ${it.terms} ${it.group}`);
       return tokens.every((t) => hay.includes(t));
     });
-    // Kontakte höchstens acht, damit Seiten und Aktionen sichtbar bleiben.
-    let contacts = 0;
-    return hits.filter((h) => h.group !== "Kontakte" || ++contacts <= 8);
   }, [items, q]);
 
   const cur = Math.min(active, Math.max(0, shown.length - 1));
@@ -118,7 +116,7 @@ export function CommandPalette({ onClose, isAdmin, onHelp }: { onClose: () => vo
         <input
           ref={input} type="text" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={shown[cur] ? `${listId}-${shown[cur].id}` : undefined}
-          aria-label="Suchen oder Befehl eingeben" placeholder="Seite, Aktion, Kontakt oder Farbwelt…" value={q}
+          aria-label="Suchen oder Befehl eingeben" placeholder="Seite, Aktion oder Farbwelt…" value={q}
           onChange={(e) => { setQ(e.target.value); setActive(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(shown.length - 1, a + 1)); }

@@ -5,9 +5,13 @@
  * die ältere Fassung aus der Planungstabelle (app "praelux-planung") und das
  * eigene Format dieser App. Alte Zähler-Listen werden über die Position auf
  * die Aufgaben-Kennungen des Prototyps abgebildet.
+ *
+ * Version 2 kennt Rückmeldungen je Tag. Aus älteren Sicherungen kommen sie
+ * aus dem Verlauf der Kontakte der früheren Namensliste (withLegacyResponses).
  */
 import { CHANNELS, type ChannelId } from "./catalog";
-import { nameKey, normalizeContact, type Contact } from "./contacts";
+import { closingCount, emptyClosing, isClosingId, mergeClosing, normalizeClosing, type ClosingSetup } from "./closing";
+import { nameKey, normalizeContact, responsesByDay, type Contact } from "./contacts";
 import { isDateStr } from "./dates";
 import { emptyMisc, mergeMisc, miscCount, normalizeMisc, type MiscBoard } from "./misc";
 import type { DayRecord, Days } from "./performance";
@@ -16,12 +20,13 @@ import { normalizeGoal, type Goals } from "./quotas";
 import { LEGACY_TASKS, normalizeTask, versionsFromSnapshots, type TaskVersion } from "./tasks";
 
 export const BACKUP_APP = "cockpit";
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 const LEGACY_APPS = ["praelux-cockpit", "praelux-planung"];
 
 export interface Dataset {
   versions: TaskVersion[];
   days: Days;
+  /** Kontakte der früheren Namensliste; bleiben erhalten, auch ohne eigene Seite. */
   contacts: Contact[];
   goals: Goals;
   /** Schlüssel "YYYY-Www" (Woche) oder "MYYYY-MM" (Monat), wie im Prototyp. */
@@ -30,9 +35,13 @@ export interface Dataset {
   profile: Profile;
   /** Eigene Felder im Widget „Sonstiges“ (Dashboard). */
   misc: MiscBoard;
+  /** Namen der Abschlussfelder und eigene Felder (Tagesplanung). */
+  closing: ClosingSetup;
 }
 
-export const emptyDataset = (): Dataset => ({ versions: [], days: {}, contacts: [], goals: {}, reflections: {}, profile: {}, misc: emptyMisc() });
+export const emptyDataset = (): Dataset => ({
+  versions: [], days: {}, contacts: [], goals: {}, reflections: {}, profile: {}, misc: emptyMisc(), closing: emptyClosing(),
+});
 
 export class BackupError extends Error {}
 
@@ -64,14 +73,35 @@ export function normalizeDay(raw: unknown): DayRecord {
   const note = r.note;
   if (typeof note === "string" && note) rec.note = note;
   if (r.rest) rec.rest = true;
+  if (num(r.responses)) rec.responses = num(r.responses);
   const a = obj(r.appointments ?? r.term);
   const appts: Partial<Record<ChannelId, number>> = {};
   for (const ch of CHANNELS) if (num(a[ch.id]) > 0) appts[ch.id] = num(a[ch.id]);
   if (Object.keys(appts).length) rec.appointments = appts;
   if (num(r.clients ?? r.mand)) rec.clients = num(r.clients ?? r.mand);
   if (num(r.partners ?? r.vp)) rec.partners = num(r.partners ?? r.vp);
+  const extra: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(r.extra))) if (isClosingId(k) && num(v) > 0) extra[k] = num(v);
+  if (Object.keys(extra).length) rec.extra = extra;
   if (num(r.revenue ?? r.umsatz)) rec.revenue = num(r.revenue ?? r.umsatz);
   return rec;
+}
+
+/**
+ * Rückmeldungen aus dem Verlauf der früheren Namensliste in die Tageswerte
+ * übernehmen: je Tag so viele, wie Kontakte dort ihre erste Rückmeldung
+ * hatten. Tage, an denen schon Rückmeldungen gezählt sind, bleiben, wie sie sind.
+ */
+export function withLegacyResponses(days: Days, contacts: readonly Contact[]): Days {
+  const add = responsesByDay(contacts);
+  if (!Object.keys(add).length) return days;
+  const out: Days = { ...days };
+  for (const [d, n] of Object.entries(add)) {
+    const cur = out[d] ?? { counts: {} };
+    if (cur.responses) continue;
+    out[d] = { ...cur, responses: n };
+  }
+  return out;
 }
 
 /** Fassungen des Prototyps: Wert ist eine Liste oder {items: Liste}. */
@@ -86,7 +116,7 @@ function snapshotsOf(revs: unknown): Record<string, unknown[]> {
 
 export interface ImportResult {
   data: Dataset;
-  stats: { days: number; contacts: number; tasks: number; profile: number; misc: number };
+  stats: { days: number; contacts: number; tasks: number; profile: number; misc: number; closing: number };
 }
 
 /** Anzahl der Angaben im Profil, über Visitenkarte und alle Bereiche. */
@@ -113,7 +143,7 @@ export function readBackup(raw: unknown): ImportResult {
     versions = versionsFromSnapshots(snapshotsOf(o.revs), tasks);
   }
 
-  const days: Days = {};
+  let days: Days = {};
   for (const [k, v] of Object.entries(obj(o.days))) {
     if (!isDateStr(k) || !v) continue;
     days[k] = normalizeDay(v);
@@ -141,12 +171,15 @@ export function readBackup(raw: unknown): ImportResult {
 
   const profile = normalizeProfile(o.profile);
   const misc = normalizeMisc(o.misc);
+  const closing = normalizeClosing(o.closing);
+  // Vor Version 2 gab es Rückmeldungen nur in der Namensliste.
+  if (!own || !(Number(o.v) >= 2)) days = withLegacyResponses(days, contacts);
 
   return {
-    data: { versions, days, contacts, goals, reflections, profile, misc },
+    data: { versions, days, contacts, goals, reflections, profile, misc, closing },
     stats: {
       days: Object.keys(days).length, contacts: contacts.length, tasks: new Set(versions.map((v) => v.id)).size,
-      profile: profileCount(profile), misc: miscCount(misc),
+      profile: profileCount(profile), misc: miscCount(misc), closing: closingCount(closing),
     },
   };
 }
@@ -155,7 +188,8 @@ export function readBackup(raw: unknown): ImportResult {
  * Führt eine gelesene Sicherung mit dem Bestand zusammen, wie der Prototyp:
  * Aufgaben-Fassungen werden ersetzt, Tage je Datum überschrieben, Kontakte mit
  * schon vorhandenem Namen übersprungen, Ziele und Reflexionen je Schlüssel gesetzt,
- * Profilangaben je Feld, eigene Felder aus „Sonstiges“ je Kennung.
+ * Profilangaben je Feld, eigene Felder aus „Sonstiges“ je Kennung, Namen der
+ * Abschlussfelder je Feld und eigene Abschlussfelder je Kennung.
  */
 export function mergeBackup(current: Dataset, incoming: Dataset): { data: Dataset; newContacts: number } {
   const have = new Set(current.contacts.map((c) => nameKey(c.name)));
@@ -170,6 +204,7 @@ export function mergeBackup(current: Dataset, incoming: Dataset): { data: Datase
       // Angaben der Sicherung gelten je Feld; was sie nicht enthält, bleibt.
       profile: { ...current.profile, ...incoming.profile },
       misc: mergeMisc(current.misc, incoming.misc),
+      closing: mergeClosing(current.closing, incoming.closing),
     },
     newContacts: fresh.length,
   };
@@ -187,5 +222,6 @@ export function writeBackup(data: Dataset, now = new Date()) {
     reflections: data.reflections,
     profile: data.profile,
     misc: data.misc,
+    closing: data.closing,
   };
 }

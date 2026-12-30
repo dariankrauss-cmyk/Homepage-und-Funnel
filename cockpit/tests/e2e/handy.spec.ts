@@ -3,7 +3,7 @@ import { expect, openPlanner, overflowPx, smallTargets, test } from "./fixtures"
 test.beforeEach(({ isMobile }) => test.skip(!isMobile, "nur auf dem Handy"));
 
 const PAGES = [
-  "/cockpit", "/cockpit/tag", "/cockpit/npl", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten",
+  "/cockpit", "/cockpit/tag", "/cockpit/auswertung", "/cockpit/ziele", "/cockpit/daten",
   "/cockpit/berichte", "/cockpit/einstellungen", "/cockpit/tarif", "/cockpit/konto", "/cockpit/website",
 ];
 
@@ -46,11 +46,12 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
   await page.goto("/cockpit");
   const nav = page.getByRole("navigation", { name: "Bereiche" });
   await expect(nav).toBeInViewport();
-  // Vier Bereiche direkt in der Leiste, der Rest hinter „Mehr“.
+  // Vier Bereiche direkt in der Leiste, der Rest hinter „Mehr“. Kurze Beschriftungen, volle Namen für Bildschirmleser.
+  await expect(nav.locator(".nv:visible").locator(".nv-s:visible, .nv-l:visible")).toHaveText(["Start", "Planung", "Analyse", "Ziele", "Mehr"]);
   for (const [name, url, title] of [
     ["Tagesplanung", "/cockpit/tag", "Tagesplanung"],
-    ["NPL", "/cockpit/npl", "Namensliste (NPL)"],
     ["Analyse", "/cockpit/auswertung", "Analyse"],
+    ["Ziele", "/cockpit/ziele", "Ziele und Reflexion"],
     ["Dashboard", "/cockpit", "Dashboard"],
   ]) {
     await nav.getByRole("link", { name, exact: true }).click();
@@ -59,7 +60,6 @@ test("Die untere Leiste führt zu allen Bereichen", async ({ page }) => {
   }
   for (const [name, url, title] of [
     ["Berichte", "/cockpit/berichte", "Briefing und Berichte"],
-    ["Ziele", "/cockpit/ziele", "Ziele und Reflexion"],
     ["Daten", "/cockpit/daten", "Daten, Sicherung und Übernahme"],
     ["Einstellungen", "/cockpit/einstellungen", "Einstellungen"],
     ["Tarif", "/cockpit/tarif", "Tarif und Abo"],

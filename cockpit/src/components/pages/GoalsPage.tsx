@@ -12,6 +12,7 @@ import { ledgerOf, useStore, useToday } from "@/lib/store/hooks";
 import * as store from "@/lib/store/local";
 import type { StoreSnapshot } from "@/lib/store/local";
 import { selectDay } from "@/lib/store/selected-day";
+import { closingName, type ClosingSetup } from "@/lib/domain/closing";
 import { Card, Empty, NoteField, NumberField, ProgressRow } from "../ui";
 import { scrollToSection } from "@/lib/url";
 import { ForecastDemo, ForecastRows } from "../goals/Forecast";
@@ -22,10 +23,12 @@ import { ExpertHint } from "../ExpertHint";
 import { HiddenSections, HideButton, Section, SectionsProvider } from "../Sections";
 import { prefs, setSectionHidden } from "@/lib/store/prefs";
 
-const GOAL_FIELDS: { key: keyof Goal; label: string; step: number }[] = [
+type GoalField = { key: keyof Goal; label: string; step: number };
+/** Zielfelder; die beiden Abschlussfelder tragen deine eigenen Begriffe aus der Tagesplanung. */
+const goalFields = (c?: ClosingSetup): GoalField[] => [
   { key: "appointments", label: "Termine", step: 1 },
-  { key: "clients", label: "Mandanten", step: 1 },
-  { key: "partners", label: "Vertriebspartner", step: 1 },
+  { key: "clients", label: closingName(c, "clients"), step: 1 },
+  { key: "partners", label: closingName(c, "partners"), step: 1 },
   { key: "revenue", label: "Umsatz (€)", step: 100 },
 ];
 
@@ -79,10 +82,10 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
     <SectionsProvider>
       <Card title="Zielvorgaben" sub={`Monat ${MONTHS[m]} ${y} und Jahr ${y}`}>
         <div className="cb">
-          <GoalEditor month={goals[mk]} year={goals[yk]}>
+          <GoalEditor month={goals[mk]} year={goals[yk]} closing={L.closing}>
             <div className="ggrid">
-              <GoalBox title="Monatsziel" goalKey={mk} goal={goals[mk]} />
-              <GoalBox title="Jahresziel" goalKey={yk} goal={goals[yk]} />
+              <GoalBox title="Monatsziel" goalKey={mk} goal={goals[mk]} closing={L.closing} />
+              <GoalBox title="Jahresziel" goalKey={yk} goal={goals[yk]} closing={L.closing} />
             </div>
           </GoalEditor>
         </div>
@@ -150,13 +153,16 @@ function GoalsView({ s, today, openDay }: { s: StoreSnapshot; today: DateStr; op
   );
 }
 
-const hasGoal = (g: Goal | undefined) => !!g && GOAL_FIELDS.some((f) => g[f.key] > 0);
+const hasGoal = (g: Goal | undefined) => !!g && goalFields().some((f) => g[f.key] > 0);
 
-/** Gesetzte Ziele in einer Zeile, z. B. „40 Termine · 8 Mandanten · 20.000 € Umsatz“. */
-function goalLine(g: Goal | undefined): string {
+/**
+ * Gesetzte Ziele in einer Zeile, z. B. „Termine 40 · Mandanten 8 · Umsatz 20.000 €“.
+ * Name vor der Zahl: Bei eigenen Begriffen ist die Einzahl unbekannt („1 Kunden“).
+ */
+function goalLine(g: Goal | undefined, c?: ClosingSetup): string {
   if (!g || !hasGoal(g)) return "kein Ziel";
-  return GOAL_FIELDS.filter((f) => g[f.key] > 0)
-    .map((f) => (f.key === "revenue" ? `${eur(g.revenue)} Umsatz` : `${num(g[f.key])} ${f.label}`))
+  return goalFields(c).filter((f) => g[f.key] > 0)
+    .map((f) => (f.key === "revenue" ? `Umsatz ${eur(g.revenue)}` : `${f.label} ${num(g[f.key])}`))
     .join(" · ");
 }
 
@@ -164,13 +170,13 @@ function goalLine(g: Goal | undefined): string {
  * Zielvorgaben zum Aufklappen: Sind Ziele gesetzt, steht oben eine Zeile mit
  * ihnen und die Felder sind eingeklappt. Ohne Monatsziel sind sie offen.
  */
-function GoalEditor({ month, year, children }: { month: Goal | undefined; year: Goal | undefined; children: ReactNode }) {
+function GoalEditor({ month, year, closing, children }: { month: Goal | undefined; year: Goal | undefined; closing?: ClosingSetup; children: ReactNode }) {
   const [open, setOpen] = useState(() => !hasGoal(month));
   return (
     <details className="gedit" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <span><b>Monat</b>{goalLine(month)}</span>
-        <span><b>Jahr</b>{goalLine(year)}</span>
+        <span><b>Monat</b>{goalLine(month, closing)}</span>
+        <span><b>Jahr</b>{goalLine(year, closing)}</span>
         <span className="gedit-act">{open ? "Einklappen" : "Ziele bearbeiten"}</span>
       </summary>
       {children}
@@ -178,12 +184,12 @@ function GoalEditor({ month, year, children }: { month: Goal | undefined; year: 
   );
 }
 
-function GoalBox({ title, goalKey, goal }: { title: string; goalKey: string; goal: Goal | undefined }) {
+function GoalBox({ title, goalKey, goal, closing }: { title: string; goalKey: string; goal: Goal | undefined; closing?: ClosingSetup }) {
   const g = goal ?? EMPTY_GOAL;
   return (
     <fieldset className="gbox">
       <legend className="fl">{title}</legend>
-      {GOAL_FIELDS.map((f) => (
+      {goalFields(closing).map((f) => (
         <NumberField
           key={f.key} label={f.label} ariaLabel={`${title} ${f.label}`} value={g[f.key]} step={f.step}
           onCommit={(v) => store.setGoal(goalKey, f.key, v)}
@@ -202,8 +208,8 @@ function ProgressBox(props: { title: string; L: Ledger; dates: DateStr[]; today:
       <div className="fl" style={{ marginBottom: 6 }}>{props.title}</div>
       <ProgressRow label="Tagesziele erreicht" value={p ? Math.round(p.pct * 100) : null} goal={100} format={(v) => `${v} %`} />
       <ProgressRow label="Termine" value={o.appointments} goal={g.appointments} />
-      <ProgressRow label="Mandanten" value={o.clients} goal={g.clients} />
-      <ProgressRow label="Vertriebspartner" value={o.partners} goal={g.partners} />
+      <ProgressRow label={closingName(props.L.closing, "clients")} value={o.clients} goal={g.clients} />
+      <ProgressRow label={closingName(props.L.closing, "partners")} value={o.partners} goal={g.partners} />
       <ProgressRow label="Umsatz" value={o.revenue} goal={g.revenue} format={eur} className="gold" />
     </div>
   );
@@ -314,8 +320,8 @@ function MonthTable(props: { L: Ledger; today: DateStr; year: number; month: num
               <th className="num">Tagesziele</th>
               <th className="num">Kontaktversuche</th>
               <th className="num">Termine</th>
-              <th className="num">Mandanten</th>
-              <th className="num">Vertriebspartner</th>
+              <th className="num">{closingName(L.closing, "clients")}</th>
+              <th className="num">{closingName(L.closing, "partners")}</th>
               <th className="num">Umsatz</th>
             </tr>
           </thead>

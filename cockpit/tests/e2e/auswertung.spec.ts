@@ -1,5 +1,5 @@
 import { asPlan, expect, expertView, test } from "./fixtures";
-import { contact, seed } from "./seed";
+import { seed } from "./seed";
 
 // Die Analyse prüft hier alle Karten mit Rechenweg: Das ist die Expertenansicht.
 // Was die Kompaktansicht zeigt, prüft der Test am Ende der Datei.
@@ -15,9 +15,14 @@ test("Ohne Daten stehen Striche statt Nullen, und jede Fläche sagt, was fehlt",
   // heute ist ein Arbeitstag mit Zielen, auch wenn noch nichts erledigt ist
   await expect(card(page, "Zielerreichungsquote")).toContainText("über 1 Arbeitstag");
   await expect(card(page, "Akquise-Kanäle im Vergleich")).toContainText("Noch keine Aktivität");
-  await expect(card(page, "Vertriebstrichter")).toContainText("Noch keine Kontakte");
-  await expect(card(page, "Konversion über alle Stufen")).toContainText("Noch keine Kontakte");
   await expect(card(page, "Kanal-Erfolg")).toContainText("Noch keine Aktivität");
+  // Rückmeldungen: nicht gezählt ist nicht dasselbe wie keine.
+  await expect(card(page, "Rückmeldequote").locator(".qv")).toHaveText("–");
+  await expect(card(page, "Rückmeldequote")).toContainText("noch keine Rückmeldungen gezählt");
+  // Die frühere Namensliste hat hier keine Karten mehr.
+  for (const gone of ["Vertriebstrichter", "Konversion über alle Stufen", "Kontakte je Mandant", "Erstkontakt bis Abschluss"]) {
+    await expect(card(page, gone)).toHaveCount(0);
+  }
   // Die Achse zeigt jeden Wert einmal, nicht fünfmal gerundet „0, 0, 1, 1, 1“.
   await expect(yAxis(page, "Termine im Verlauf")).toHaveText(["0", "1"]);
   // Ohne Vorwoche kein Prozentwert, sondern ein Strich beim Vergleich
@@ -30,22 +35,12 @@ test("Ohne Daten stehen Striche statt Nullen, und jede Fläche sagt, was fehlt",
   await expect(card(page, "Umsatzentwicklung").getByText("Monatswerte")).toHaveCount(0);
 });
 
-test("Quoten nennen Zähler und Nenner, Kanäle und Trichter rechnen nach", async ({ page }) => {
-  const won = { status: "gewonnen", maxStage: 5, potential: "mandant", firstContact: "2026-11-01", wonAt: "2026-11-21" };
+test("Quoten nennen Zähler und Nenner, Kanäle rechnen nach", async ({ page }) => {
   await seed(page, "/cockpit/auswertung", {
     days: {
-      "2026-12-01": { counts: { online: 10, calls: 5 }, appointments: { online: 2, calls: 1 } },
-      "2026-12-02": { counts: { online: 10 }, appointments: { online: 1 } },
+      "2026-12-01": { counts: { online: 10, calls: 5 }, responses: 4, appointments: { online: 2, calls: 1 }, clients: 1, partners: 1 },
+      "2026-12-02": { counts: { online: 10 }, responses: 2, appointments: { online: 1 } },
     },
-    contacts: [
-      contact("A", won),
-      contact("B", { status: "termin", maxStage: 3 }),
-      contact("C", { status: "gespraech", maxStage: 2 }),
-      contact("D", { status: "kontaktiert", maxStage: 1 }),
-      contact("E", { status: "kontaktiert", maxStage: 1 }),
-      contact("F", { status: "nein", maxStage: 1 }),
-      contact("G"), contact("H"), contact("I"), contact("J"),
-    ],
   });
   const t = card(page, "Terminierungsquote");
   await expect(t.locator(".qv")).toHaveText("16 %");
@@ -53,13 +48,10 @@ test("Quoten nennen Zähler und Nenner, Kanäle und Trichter rechnen nach", asyn
   await t.getByText("So wird gerechnet").click();
   await expect(t).toContainText("Termine im Zeitraum geteilt durch alle Kontaktversuche im Zeitraum");
 
-  await expect(card(page, "Rückmeldequote").locator(".qv")).toHaveText("50 %");
-  await expect(card(page, "Rückmeldequote")).toContainText("3 von 6 Kontaktierten im Gespräch");
-  await expect(card(page, "Abschlussquote")).toContainText("1 von 2 Kontakten mit Termin gewonnen");
-  await expect(card(page, "Kontakte je Mandant").locator(".qv")).toHaveText("6");
-  await expect(card(page, "Kontakte je Mandant")).toContainText("6 Kontaktierte auf 1 Mandant");
-  await expect(card(page, "Kontakte je Vertriebspartner").locator(".qv")).toHaveText("–");
-  await expect(card(page, "Erstkontakt bis Abschluss").locator(".qv")).toHaveText("20 Tage");
+  await expect(card(page, "Rückmeldequote").locator(".qv")).toHaveText("24 %");
+  await expect(card(page, "Rückmeldequote")).toContainText("6 Rückmeldungen aus 25 Kontaktversuchen");
+  await expect(card(page, "Abschlussquote").locator(".qv")).toHaveText("25 %");
+  await expect(card(page, "Abschlussquote")).toContainText("Mandanten: 1 aus 4 Terminen");
 
   const rows = page.getByRole("region", { name: "Akquise-Kanäle im Vergleich" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
@@ -67,12 +59,23 @@ test("Quoten nennen Zähler und Nenner, Kanäle und Trichter rechnen nach", asyn
   await expect(rows.nth(0)).toContainText("20 %");
   await expect(rows.nth(1)).toContainText("Online");
   await expect(rows.nth(1)).toContainText("15 %");
-
-  const fun = page.getByRole("list", { name: "Vertriebstrichter" }).getByRole("listitem");
-  await expect(fun).toHaveText([
-    "Kontakte10", "Kontaktiert6 (60 %)", "Gespräche3 (50 %)", "Termine2 (67 %)", "Beratungen1 (50 %)", "Abschlüsse1 (100 %)",
-  ]);
   await expect(yAxis(page, "Termine im Verlauf")).toHaveText(["0", "1", "2", "3"]);
+});
+
+test("Eigene Begriffe: Quoten, Kennzahlen und Verlauf nennen deine Felder", async ({ page }) => {
+  await seed(page, "/cockpit/auswertung", {
+    days: {
+      "2026-12-01": { counts: { online: 10 }, appointments: { online: 2 }, clients: 1, extra: { xpolicen0001: 3 } },
+      "2026-12-02": { counts: { online: 10 }, appointments: { online: 2 }, extra: { xpolicen0001: 1 } },
+    },
+    closing: { names: { clients: "Kunden", partners: "Partner" }, extra: [{ id: "xpolicen0001", name: "Policen" }], removed: [] },
+  });
+  await expect(card(page, "Abschlussquote")).toContainText("Kunden: 1 aus 4 Terminen");
+  const kette = card(page, "Leistungskette");
+  await expect(kette).toContainText("Abschlüsse in der Kette: Kunden. Außerdem im Zeitraum: Partner 0 · Policen 4");
+  const verlauf = card(page, "Verlauf");
+  await verlauf.getByRole("group", { name: "Kennzahl im Verlauf" }).getByRole("button", { name: "Policen" }).click();
+  await expect(verlauf.getByRole("status")).toContainText("4 Policen bis heute");
 });
 
 test("Der Zeitraum gilt für Analyse und Dashboard gemeinsam", async ({ page }) => {
@@ -114,25 +117,13 @@ test("Drill-down: vom Monat über die Woche bis zum einzelnen Tag", async ({ pag
   await expect(page.getByLabel("Tag wählen")).toHaveValue("2026-12-02");
 });
 
-test("Premium: Konversion nennt den Engpass, Kanal-Erfolg rechnet je 100 Versuche", async ({ page }) => {
+test("Premium: Kanal-Erfolg rechnet je 100 Versuche, die Jahresaktivität führt zum Tag", async ({ page }) => {
   await seed(page, "/cockpit/auswertung", {
     days: {
       "2026-12-01": { counts: { online: 10, calls: 5 }, appointments: { online: 2, calls: 1 } },
       "2026-12-02": { counts: { online: 10 }, appointments: { online: 1 } },
     },
-    contacts: [
-      contact("A", { status: "gewonnen", maxStage: 5 }), contact("B", { status: "termin", maxStage: 3 }),
-      contact("C", { status: "gespraech", maxStage: 2 }), contact("D", { status: "kontaktiert", maxStage: 1 }),
-      contact("E", { status: "kontaktiert", maxStage: 1 }), contact("F", { status: "nein", maxStage: 1 }),
-      contact("G"), contact("H"), contact("I"), contact("J"),
-    ],
   });
-  const conv = card(page, "Konversion über alle Stufen");
-  const steps = conv.getByRole("list", { name: "Konversion über alle Stufen" }).getByRole("listitem");
-  await expect(steps.nth(1)).toContainText("60 % von Kontakte · 60 % vom Start · 4 nicht weiter");
-  await expect(steps.nth(2)).toContainText("Engpass");
-  await expect(conv).toContainText("Engpass: Kontaktiert → Gespräche. Hier kommen anteilig die wenigsten weiter (50 %).");
-
   const succ = card(page, "Kanal-Erfolg").getByRole("listitem");
   await expect(succ.nth(0)).toContainText("Online");
   await expect(succ.nth(0).locator("b")).toHaveText("15");
@@ -240,7 +231,7 @@ test("Umsatzentwicklung: zwölf Monate mit Zielmarken, seit Jahresbeginn gegen d
     "Seit Jahresbeginn6.200 €▲ 675 %Vorjahr bis 6. Dez: 800 €, erfasst erst ab 10. Mär",
     "Jahresziel 2026138 %6.200 € von 4.500 €, Summe aus 2 Monatszielen",
     "Ø je voller Monat455 €aus 11 vollen Monaten",
-    "Umsatz je Mandant1.550 €6.200 € aus 4 Mandanten",
+    "Umsatz je Abschluss1.550 €6.200 € Umsatz, Mandanten: 4",
     "Bester Monat3.000 €Juni 2026",
   ]);
   const chart = u.getByRole("img", { name: "Umsatz je Monat" });
@@ -276,7 +267,7 @@ test("Kompaktansicht: Leistungskette und Diagramme sofort, Einzelkennzahlen und 
   await page.goto("/cockpit/auswertung");
   await expect(card(page, "Leistungskette")).toBeVisible();
   await expect(card(page, "Verlauf")).toBeVisible();
-  await expect(card(page, "Konversion über alle Stufen")).toBeVisible();
+  await expect(card(page, "Kanal-Erfolg")).toBeVisible();
   // Quoten bleiben sichtbar, ihr Rechenweg und die einzelnen Zählerkacheln nicht.
   await expect(card(page, "Terminierungsquote")).toBeVisible();
   await expect(card(page, "Terminierungsquote").getByText("So wird gerechnet")).toBeHidden();

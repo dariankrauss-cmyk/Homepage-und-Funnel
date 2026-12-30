@@ -10,6 +10,7 @@
  * angezeigt als „–“, nie als 0 (Fehler 6 im Briefing).
  */
 import type { ChannelId } from "./catalog";
+import type { ClosingSetup } from "./closing";
 import { addDays, type DateStr } from "./dates";
 import { targetOf, tasksOn, type Task, type TaskVersion } from "./tasks";
 
@@ -18,12 +19,16 @@ export interface DayRecord {
   counts: Record<string, number>;
   note?: string;
   rest?: boolean;
+  /** Rückmeldungen: Kontakte, die auf einen Versuch geantwortet haben. */
+  responses?: number;
   /** Vereinbarte Termine je Akquisekanal. */
   appointments?: Partial<Record<ChannelId, number>>;
-  /** Gewonnene Mandanten */
+  /** Abschluss: erstes festes Feld, ab Werk „Mandanten“ (siehe closing.ts) */
   clients?: number;
-  /** Gewonnene Vertriebspartner */
+  /** Abschluss: zweites festes Feld, ab Werk „Vertriebspartner“ */
   partners?: number;
+  /** Abschluss: eigene Felder, Wert je Kennung */
+  extra?: Record<string, number>;
   /** Umsatz in Euro */
   revenue?: number;
 }
@@ -33,6 +38,8 @@ export type Days = Record<DateStr, DayRecord>;
 export interface Ledger {
   versions: readonly TaskVersion[];
   days: Days;
+  /** Namen der Abschlussfelder; fehlt es, gelten die Namen ab Werk. */
+  closing?: ClosingSetup;
 }
 
 export type TaskFilter = (t: Task) => boolean;
@@ -123,21 +130,29 @@ export function sumActivity(days: Days, dates: readonly DateStr[]): ActivitySum 
 }
 
 export interface DayOutcome {
+  responses: number;
   appointments: Record<ChannelId, number>;
   clients: number;
   partners: number;
+  /** Eigene Abschlussfelder, nur Werte über 0 */
+  extra: Record<string, number>;
   revenue: number;
 }
+
+const pos = (v: unknown) => Math.max(0, Number(v) || 0);
 
 export function outcomeOf(days: Days, date: DateStr): DayOutcome {
   const r = days[date];
   const a = r?.appointments ?? {};
-  const n = (v: unknown) => Math.max(0, Number(v) || 0);
+  const extra: Record<string, number> = {};
+  for (const [k, v] of Object.entries(r?.extra ?? {})) if (pos(v) > 0) extra[k] = pos(v);
   return {
-    appointments: { online: n(a.online), offline: n(a.offline), ttv: n(a.ttv), calls: n(a.calls) },
-    clients: n(r?.clients),
-    partners: n(r?.partners),
-    revenue: n(r?.revenue),
+    responses: pos(r?.responses),
+    appointments: { online: pos(a.online), offline: pos(a.offline), ttv: pos(a.ttv), calls: pos(a.calls) },
+    clients: pos(r?.clients),
+    partners: pos(r?.partners),
+    extra,
+    revenue: pos(r?.revenue),
   };
 }
 
@@ -145,25 +160,38 @@ export const appointmentTotal = (o: DayOutcome): number =>
   o.appointments.online + o.appointments.offline + o.appointments.ttv + o.appointments.calls;
 
 export interface OutcomeSum {
+  responses: number;
   appointments: number;
   clients: number;
   partners: number;
+  /** Summen der eigenen Abschlussfelder je Kennung; fehlt eine, ist sie 0 */
+  extra: Record<string, number>;
   revenue: number;
   byChannel: Record<ChannelId, number>;
 }
 
 export function sumOutcome(days: Days, dates: readonly DateStr[]): OutcomeSum {
-  const o: OutcomeSum = { appointments: 0, clients: 0, partners: 0, revenue: 0, byChannel: { online: 0, offline: 0, ttv: 0, calls: 0 } };
+  const o: OutcomeSum = {
+    responses: 0, appointments: 0, clients: 0, partners: 0, extra: {}, revenue: 0, byChannel: { online: 0, offline: 0, ttv: 0, calls: 0 },
+  };
   for (const d of dates) {
     const x = outcomeOf(days, d);
+    o.responses += x.responses;
     o.appointments += appointmentTotal(x);
     o.clients += x.clients;
     o.partners += x.partners;
     o.revenue += x.revenue;
+    for (const [k, v] of Object.entries(x.extra)) o.extra[k] = (o.extra[k] ?? 0) + v;
     for (const ch of Object.keys(o.byChannel) as ChannelId[]) o.byChannel[ch] += x.appointments[ch];
   }
   return o;
 }
+
+/**
+ * Werden Rückmeldungen gezählt? Erst wenn an einem Tag welche eingetragen
+ * sind. Bis dahin steht „nicht erfasst“ statt einer 0.
+ */
+export const tracksResponses = (days: Days): boolean => Object.values(days).some((d) => pos(d?.responses) > 0);
 
 /** Ab diesem Erfüllungsgrad zählt ein Tag für die Erfolgsserie. */
 export const STREAK_THRESHOLD = 0.8;
