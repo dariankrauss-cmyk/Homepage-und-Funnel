@@ -17,6 +17,7 @@ Platzhalter und steht nur in `src/lib/brand.ts`.
 | --- | --- |
 | Tagesplanung, Dashboard (anpassbar), Daten (Übernahme und Sicherung) | fertig, Daten auf diesem Gerät |
 | Tagesplanung „Ergebnisse des Tages“ in der Reihenfolge der Leistungskette: Rückmeldungen als Zähler, Termine je Kanal, „Abschluss“ mit eigenen Begriffen (die zwei festen Felder umbenennen, bis zu vier eigene Felder anlegen, umbenennen, entfernen mit Rückgängig, mit gleichem Namen samt Werten zurückholen), Umsatz. Die Namen gelten überall: Dashboard, Analyse, Ziele, Zielrechner, Berichte, CSV. Erreichbar über „Begriffe anpassen“, „+ Eigenes Feld“, Einstellungen → Begriffe und die Befehlspalette | fertig und getestet, Daten auf diesem Gerät |
+| Tagesplanung: „+ Eigenes Feld“ unter „Gesundheit“ und „Entwicklung“. Name frei wählbar, auf Wunsch mit Tagesziel (dann hochzählen statt abhaken), Vorschläge, doppelte Namen abgelehnt, Rückgängig, eine archivierte Aufgabe gleichen Namens kommt mit ihrem Verlauf zurück. Gilt ab heute und zählt ab heute zu den Tageszielen; vergangene Tage bleiben, wie sie waren. Danach eine Aufgabe wie jede andere unter „Aufgaben verwalten“. Dieselbe Tarifgrenze wie dort (FREE: 10 aktive Aufgaben) | fertig und getestet, Daten auf diesem Gerät |
 | Namensliste (NPL) entfernt: keine Seite, kein Menüpunkt, kein Kürzel mehr; `/cockpit/npl` leitet dauerhaft aufs Dashboard. Gespeicherte Kontakte bleiben im Speicher und in jeder Sicherung und lassen sich unter „Daten“ als CSV mitnehmen | fertig und getestet |
 | Dashboard als Widget-Raster wie auf dem Handy-Startbildschirm: „Bearbeiten“ oben rechts oder ein Widget lange drücken; verschieben (ziehen oder Pfeiltasten), drei Größen, entfernen mit Rückgängig, hinzufügen aus einer Galerie. Klein und mittel zeigen eine Kurzansicht mit Ring, Linie, Punkten oder Balken, Details erst beim Anklicken; groß die ganze Karte. „Sonstiges“ mit eigenen Feldern (Symbol, Bewertung 0 bis 10, Notiz) und eigener Überschrift. Alles sofort gespeichert, in jedem Tarif | fertig und getestet, Einstellung und Felder auf diesem Gerät |
 | Informationsdesign: Kompakt- und Expertenansicht (Schalter oben, Taste E), Lagebild mit Stand, Kurs, Potenzial und „Heute tun“, Leistungskette Kontaktversuche → Rückmeldungen → Termine → Abschlüsse → Umsatz mit Engpass, Erkenntnisse mit Kennzeichnung „Beleg“ oder „Vermutung“ | fertig und getestet |
@@ -152,6 +153,11 @@ er, dafür sorgt `scripts/check-build.mjs`.
   deshalb alle Zahlen. Entfernte Felder behalten ihre Werte und kommen mit
   gleichem Namen zurück. Das erste feste Feld zählt in der Leistungskette als
   Abschluss, die anderen für sich.
+- **Eigene Felder unter Gesundheit und Entwicklung sind Aufgaben.** Kein
+  neues Datenformat: Sie laufen über die Fassungen der Aufgaben, gelten ab
+  heute und stehen damit schon in jeder Sicherung. An vergangenen Tagen gibt
+  es kein „+ Eigenes Feld“, weil ein neues Feld die Quote eines vergangenen
+  Tages nachträglich senken würde.
 - **Allgemeine Wörter bleiben:** „Abschlüsse“, „Abschlussquote“ und „Umsatz
   je Abschluss“ stehen dort, wo ein eigener Name in Einzahl oder Mehrzahl
   passen müsste. Eigene Namen stehen vor der Zahl („Kunden: 1“), weil ihre

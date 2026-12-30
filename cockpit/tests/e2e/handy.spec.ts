@@ -23,6 +23,16 @@ for (const path of PAGES) {
   });
 }
 
+test("Eigene Felder: Das offene Formular hat große Tippflächen und passt auf 390 px", async ({ page }) => {
+  await openPlanner(page);
+  const health = page.getByRole("group", { name: "Gesundheit", exact: true });
+  await health.getByRole("button", { name: "Eigenes Feld unter Gesundheit hinzufügen" }).click();
+  await health.getByRole("button", { name: "Meditation unter Gesundheit hinzufügen" }).click();
+  await expect(health.getByRole("button", { name: "Rückgängig" })).toBeVisible();
+  expect(await smallTargets(page)).toEqual([]);
+  expect(await overflowPx(page)).toBeLessThanOrEqual(0);
+});
+
 test("Fehler 4: Kopfzeile und untere Leiste verdecken keine Schaltfläche", async ({ page }) => {
   await openPlanner(page);
   const covered = await page.evaluate(async () => {

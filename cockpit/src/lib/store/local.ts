@@ -25,7 +25,8 @@ import type { DayRecord } from "../domain/performance";
 import { normalizeProfile, withField, withPermits, type ProfileFieldId } from "../domain/profile";
 import { normalizeMisc, withMiscField, withMiscTitle, withoutMiscField, type MiscField } from "../domain/misc";
 import { EMPTY_GOAL, type Goal } from "../domain/quotas";
-import { DEFAULT_TASKS, initialVersions, reviseTasks, targetOf, tasksOnAll, type Task } from "../domain/tasks";
+import { newTaskId, withOwnTask, type OwnTaskInput } from "../domain/own-tasks";
+import { DEFAULT_TASKS, currentTaskList, initialVersions, reviseTasks, targetOf, tasksOnAll, type Task, type TaskVersion } from "../domain/tasks";
 
 export const STORAGE_KEY = "cockpit-v1";
 
@@ -268,6 +269,56 @@ export function setNote(date: DateStr, note: string) {
 /** Aufgabenliste speichern. Gilt ab heute, die Vergangenheit bleibt, wie sie war. */
 export function saveTasks(list: Task[], today: DateStr) {
   update(["tasks"], (data) => ({ ...data, versions: reviseTasks(data.versions, list, today) }));
+}
+
+export type OwnTaskAdded = { ok: true; id: string; name: string; revived: boolean; before: TaskVersion[] };
+export type OwnTaskRefused = { ok: false; reason: "empty" } | { ok: false; reason: "taken"; existing: Task };
+
+/**
+ * Eigenes Feld unter Gesundheit oder Entwicklung (own-tasks.ts). Gilt ab heute
+ * wie jede andere Änderung an den Aufgaben. `before` sind die Fassungen dieser
+ * Aufgabe von vorher, für „Rückgängig“; bei einem neuen Feld keine.
+ */
+export function addOwnTask(input: OwnTaskInput, today: DateStr): OwnTaskAdded | OwnTaskRefused {
+  let out: OwnTaskAdded | OwnTaskRefused = { ok: false, reason: "empty" };
+  update(
+    () => (out.ok ? ["tasks"] : []),
+    (data) => {
+      const r = withOwnTask(currentTaskList(data.versions, today), input, newTaskId());
+      if (!r.ok) {
+        out = r;
+        return data;
+      }
+      out = { ok: true, id: r.id, name: r.name, revived: r.revived, before: data.versions.filter((v) => v.id === r.id) };
+      return { ...data, versions: reviseTasks(data.versions, r.next, today) };
+    },
+  );
+  return out;
+}
+
+/**
+ * Nimmt das Anlegen zurück: Die Aufgabe bekommt genau ihre Fassungen von
+ * vorher, andere Aufgaben bleiben unberührt. War sie neu, verschwinden mit ihr
+ * auch die Werte, die seitdem für sie gezählt wurden.
+ */
+export function undoOwnTask(id: string, before: readonly TaskVersion[]) {
+  const days: string[] = [];
+  update(
+    () => ["tasks", ...days.map((d) => `day:${d}`)],
+    (data) => {
+      const versions = [...data.versions.filter((v) => v.id !== id), ...before];
+      if (before.length) return { ...data, versions };
+      const next = { ...data.days };
+      for (const [d, rec] of Object.entries(data.days)) {
+        if (!rec.counts || !(id in rec.counts)) continue;
+        const counts = { ...rec.counts };
+        delete counts[id];
+        next[d] = { ...rec, counts };
+        days.push(d);
+      }
+      return { ...data, versions, days: next };
+    },
+  );
 }
 
 // ---------- Abschluss: eigene Begriffe und Felder ----------

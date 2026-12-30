@@ -216,6 +216,67 @@ describe("Speicher auf dem Gerät", () => {
     });
   });
 
+  describe("Eigene Felder unter Gesundheit und Entwicklung", () => {
+    const T = "2026-12-30";
+    const ids = (store: Awaited<ReturnType<typeof freshStore>>, day: string) =>
+      store.getSnapshot()!.state.data.versions.filter((v) => v.validFrom <= day).map((v) => v.id);
+
+    it("legt ein Feld ab heute an, lehnt Doppeltes ab und nimmt es mit Rückgängig samt Werten zurück", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const r = store.addOwnTask({ name: " Meditation ", category: "gesundheit" }, T);
+      if (!r.ok) throw new Error("nicht angelegt");
+      expect(r).toMatchObject({ name: "Meditation", revived: false, before: [] });
+      let s = store.getSnapshot()!.state;
+      expect(s.data.versions.filter((v) => v.id === r.id)).toEqual([
+        expect.objectContaining({ name: "Meditation", kind: "check", category: "gesundheit", validFrom: T, archived: false }),
+      ]);
+      expect(ids(store, "2026-12-29")).not.toContain(r.id);
+      expect(s.outbox).toContain("tasks");
+      const stamp = s.stamps.tasks;
+
+      // Doppelt oder leer: nichts gespeichert, kein neuer Stempel.
+      const later = vi.spyOn(Date, "now").mockReturnValue(stamp.updatedAt + 60_000);
+      expect(store.addOwnTask({ name: "MEDITATION", category: "entwicklung" }, T)).toMatchObject({ ok: false, reason: "taken", existing: { id: r.id } });
+      expect(store.addOwnTask({ name: "  ", category: "gesundheit" }, T)).toEqual({ ok: false, reason: "empty" });
+      expect(store.getSnapshot()!.state.stamps.tasks.updatedAt).toBe(stamp.updatedAt);
+      later.mockRestore();
+
+      // Heute abgehakt, dann Rückgängig: Feld und Haken sind weg, die anderen Werte bleiben.
+      store.toggleCheck(T, r.id);
+      store.bump(T, "online", 2);
+      store.undoOwnTask(r.id, r.before);
+      s = store.getSnapshot()!.state;
+      expect(s.data.versions.some((v) => v.id === r.id)).toBe(false);
+      expect(s.data.days[T].counts).toEqual({ online: 2 });
+      expect(s.outbox).toContain(`day:${T}`);
+    });
+
+    it("holt eine archivierte Aufgabe gleichen Namens zurück; Rückgängig stellt den alten Stand wieder her", async () => {
+      fakeBrowser();
+      const store = await freshStore();
+      const list = store.getSnapshot()!.state.data.versions.map(({ validFrom: _v, position: _p, ...t }) => t);
+      store.saveTasks(list.filter((t) => t.id !== "lernen"), "2026-12-01");
+      store.toggleCheck("2026-11-30", "lernen");
+      const archived = store.getSnapshot()!.state.data.versions.filter((v) => v.id === "lernen");
+      expect(archived.at(-1)).toMatchObject({ archived: true, validFrom: "2026-12-01" });
+
+      const r = store.addOwnTask({ name: "weiterbildung", category: "entwicklung", target: 2 }, T);
+      if (!r.ok) throw new Error("nicht zurückgeholt");
+      expect(r).toMatchObject({ id: "lernen", revived: true, before: archived });
+      const now = store.getSnapshot()!.state;
+      expect(now.data.versions.filter((v) => v.id === "lernen").at(-1)).toMatchObject({
+        name: "weiterbildung", kind: "count", target: 2, archived: false, validFrom: T,
+      });
+
+      // Rückgängig: wieder archiviert, der frühere Haken bleibt.
+      store.undoOwnTask(r.id, r.before);
+      const back = store.getSnapshot()!.state;
+      expect(back.data.versions.filter((v) => v.id === "lernen")).toEqual(archived);
+      expect(back.data.days["2026-11-30"].counts.lernen).toBe(1);
+    });
+  });
+
   describe("Umstellung von der früheren Namensliste", () => {
     const old = (migrated?: string[]) => ({
       schema: 1, deviceId: "dev-alt", stamps: {}, outbox: [], ...(migrated ? { migrated } : {}),

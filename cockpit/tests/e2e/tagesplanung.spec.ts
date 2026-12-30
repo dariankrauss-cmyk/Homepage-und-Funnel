@@ -269,6 +269,116 @@ test("Begriffe: aus der Befehlspalette und in den Einstellungen", async ({ page 
   await expect(page.getByRole("region", { name: "Abschluss" }).locator(".ctile-l")).toHaveText(["Neukunden", "Vertriebspartner"]);
 });
 
+test("Gesundheit und Entwicklung: eigene Felder direkt in der Planung anlegen, zählen und zurücknehmen", async ({ page }) => {
+  const health = page.getByRole("group", { name: "Gesundheit", exact: true });
+  const dev = page.getByRole("group", { name: "Entwicklung", exact: true });
+  const addHealth = health.getByRole("button", { name: "Eigenes Feld unter Gesundheit hinzufügen" });
+  await addHealth.click();
+  const form = health.getByRole("form", { name: "Eigenes Feld unter Gesundheit" });
+  const name = form.getByRole("textbox", { name: "Name" });
+  const hint = form.locator(".own-hint");
+  await expect(name).toBeFocused();
+
+  // Doppelte Namen lehnt das Formular ab, gleich in welcher Schreibweise, und sagt, wo es den Namen gibt.
+  await name.fill("sport");
+  await expect(hint).toHaveText("„Sport“ steht schon unter Gesundheit.");
+  await expect(form.getByRole("button", { name: "Hinzufügen", exact: true })).toBeDisabled();
+
+  // Zum Abhaken: Name und Enter. Das Feld zählt ab heute zu den Tageszielen.
+  await name.fill("Meditation");
+  await expect(hint).toHaveText("Zum Abhaken, einmal am Tag.");
+  await name.press("Enter");
+  await expect(health.getByRole("status")).toContainText("„Meditation“ steht jetzt unter Gesundheit und zählt ab heute zu deinen Tageszielen.");
+  await expect(health.getByRole("button", { name: "Meditation, offen" })).toBeVisible();
+  await expect(page.getByText("0 von 9 Zielen")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");
+
+  // Zum Hochzählen: mit Tagesziel.
+  await name.fill("Wasser (Gläser)");
+  await form.getByRole("spinbutton", { name: "Tagesziel" }).fill("8");
+  await expect(hint).toHaveText("Zum Hochzählen, Ziel 8 am Tag.");
+  await form.getByRole("button", { name: "Hinzufügen", exact: true }).click();
+  await expect(counter(page, "Wasser (Gläser)")).toHaveText(/^0\s*\/\s*8$/);
+  await plus(page, "Wasser (Gläser)").click();
+  await expect(counter(page, "Wasser (Gläser)")).toHaveText(/^1\s*\/\s*8$/);
+
+  // Rückgängig nimmt das Feld samt seinem Wert zurück.
+  await health.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(health.getByRole("status")).toHaveText("„Wasser (Gläser)“ ist wieder entfernt.");
+  await expect(page.locator(".trow", { hasText: "Wasser (Gläser)" })).toHaveCount(0);
+  await expect(page.getByText("0 von 9 Zielen")).toBeVisible();
+
+  // Vorschläge nennen nur freie Namen; Escape schließt und führt zurück zu „+ Eigenes Feld“.
+  await expect(form.getByRole("button", { name: "Spaziergang unter Gesundheit hinzufügen" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "Meditation unter Gesundheit hinzufügen" })).toHaveCount(0);
+  await name.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(addHealth).toBeFocused();
+
+  // Unter Entwicklung per Vorschlag.
+  await dev.getByRole("button", { name: "Eigenes Feld unter Entwicklung hinzufügen" }).click();
+  await dev.getByRole("button", { name: "Lesen unter Entwicklung hinzufügen" }).click();
+  await expect(dev.getByRole("button", { name: "Lesen, offen" })).toBeVisible();
+  await dev.getByRole("button", { name: "Fertig" }).click();
+  await expect(dev.getByRole("form")).toHaveCount(0);
+
+  await health.getByRole("button", { name: "Meditation, offen" }).click();
+  await page.reload();
+  await expect(health.getByRole("button", { name: "Meditation, erledigt" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dev.getByRole("button", { name: "Lesen, offen" })).toBeVisible();
+  await expect(page.getByText("1 von 10 Zielen")).toBeVisible();
+
+  // Neue Felder gelten ab heute: Der Vortag bleibt, wie er war, und bekommt kein „+ Eigenes Feld“.
+  await page.getByRole("button", { name: "‹ Vortag" }).click();
+  await expect(page.getByText("0 von 8 Zielen")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Meditation|Lesen),/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Eigenes Feld unter/ })).toHaveCount(0);
+
+  // Danach eine Aufgabe wie jede andere: unter „Aufgaben verwalten“ umbenennen.
+  await page.getByRole("button", { name: "Heute" }).click();
+  await page.getByRole("button", { name: "Aufgaben verwalten" }).click();
+  const dlg = page.getByRole("dialog", { name: "Aufgaben verwalten" });
+  const rename = dlg.getByRole("textbox", { name: "Name der Aufgabe Meditation" });
+  await rename.fill("Achtsamkeit");
+  await rename.press("Tab");
+  await dlg.getByRole("button", { name: "Schließen" }).click();
+  await expect(health.getByRole("button", { name: "Achtsamkeit, erledigt" })).toBeVisible();
+});
+
+test("Eigene Felder: Eine archivierte Aufgabe gleichen Namens kommt mit ihrem Verlauf zurück", async ({ page }) => {
+  // Am Vortag erledigt, heute archiviert.
+  await page.getByRole("button", { name: "‹ Vortag" }).click();
+  await page.getByRole("button", { name: "Weiterbildung, offen" }).click();
+  await page.getByRole("button", { name: "Heute" }).click();
+  await page.getByRole("button", { name: "Aufgaben verwalten" }).click();
+  const dlg = page.getByRole("dialog", { name: "Aufgaben verwalten" });
+  await dlg.getByRole("button", { name: "Weiterbildung archivieren" }).click();
+  await dlg.getByRole("button", { name: "Schließen" }).click();
+  const dev = page.getByRole("group", { name: "Entwicklung", exact: true });
+  await expect(dev.getByRole("button", { name: /^Weiterbildung,/ })).toHaveCount(0);
+
+  await dev.getByRole("button", { name: "Eigenes Feld unter Entwicklung hinzufügen" }).click();
+  const name = dev.getByRole("textbox", { name: "Name" });
+  await name.fill("weiterbildung");
+  await name.press("Enter");
+  await expect(dev.getByRole("status")).toContainText(
+    "„weiterbildung“ ist wieder da und zählt ab heute zu deinen Tageszielen. Der frühere Verlauf bleibt erhalten.",
+  );
+  await expect(dev.getByRole("button", { name: "weiterbildung, offen" })).toBeVisible();
+  // Rückgängig archiviert sie wieder.
+  await dev.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(dev.getByRole("status")).toHaveText("„weiterbildung“ ist wieder archiviert.");
+  await expect(dev.getByRole("button", { name: /^weiterbildung,/i })).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await name.fill("Weiterbildung");
+  await name.press("Enter");
+  await expect(dev.getByRole("button", { name: "Weiterbildung, offen" })).toBeVisible();
+  // Der Haken vom Vortag gehört weiter zu ihr.
+  await page.getByRole("button", { name: "‹ Vortag" }).click();
+  await expect(page.getByRole("button", { name: "Weiterbildung, erledigt" })).toBeVisible();
+});
+
 test("Ein anderer Tag lässt sich direkt wählen", async ({ page }) => {
   await openDay(page, "2026-11-23");
   await expect(page.getByText(/23\. November 2026/)).toBeVisible();

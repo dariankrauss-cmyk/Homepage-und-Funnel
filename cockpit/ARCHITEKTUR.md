@@ -22,7 +22,7 @@ zu tun ist, steht in [VEROEFFENTLICHUNG.md](VEROEFFENTLICHUNG.md).
 
 | Schicht | Ordner | Inhalt |
 | --- | --- | --- |
-| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, Tagesleistung, Quoten, Leistungskette, eigene Begriffe für Abschlüsse (`closing.ts`), Kontakte der früheren Namensliste (nur Aufbewahrung und CSV), Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
+| Fachlogik | `src/lib/domain` | Aufgaben mit Fassungen, eigene Felder unter Gesundheit und Entwicklung (`own-tasks.ts`), Tagesleistung, Quoten, Leistungskette, eigene Begriffe für Abschlüsse (`closing.ts`), Kontakte der früheren Namensliste (nur Aufbewahrung und CSV), Scores, Prognose, Zielrechner, Analyse (`analysis.ts`: Verlauf, Soll und Ist, Leistungsprofil, Umsatzentwicklung), Drill-down, Berichte, Vorlagen, Erfolge |
 | Dashboard | `src/lib/dashboard` | Widget-Katalog, Größen, Anordnung und lückenloses Raster (`tiles.ts`), Kurzansichten der Widgets (`glance.ts`) |
 | Tarife | `src/lib/plans` | `config.ts` (Tarife, Funktionen, Grenzen, Preise), `entitlements.ts` (`getEntitlements`, `hasFeature`, `getPlanLimit`, `canCreateResource`, `getUpgradePlan`, `limitState`), `history.ts` (Verlaufsgrenze), `client.ts` (Freischaltung im Browser), `token.ts` (Signatur) |
 | Speicher | `src/lib/store` | Gerätespeicher `cockpit-v1`, Zeitstempel je Datensatz, Warteschlange, Einstellungen (`prefs`, `look`, `brand`) |
@@ -350,6 +350,16 @@ Grenz-Trigger, Verwaltungsfunktionen nur für `service_role`.
   `partners` und Umsatz die Rückmeldungen (`responses`) und die Werte der
   eigenen Abschlussfelder (`extra`, Kennung → Zahl). Fehlt ein Wert, ist er 0;
   ungültige Kennungen fallen beim Laden weg.
+- Eigene Felder unter Gesundheit und Entwicklung (`src/lib/domain/own-tasks.ts`)
+  sind gewöhnliche Aufgaben im Datensatz `tasks`: Bereich `personal`,
+  Tagesziel 1 heißt abhaken, mehr heißt hochzählen. Neue Fassung ab heute
+  über `reviseTasks`, also kein neues Format, keine eigene Umstellung, nichts
+  Neues für den Abgleich in M3. Namen höchstens 40 Zeichen, eindeutig unter
+  den aktiven Aufgaben ohne Rücksicht auf Groß- und Kleinschreibung. Eine
+  archivierte Aufgabe gleichen Namens wird wieder aktiv statt doppelt
+  angelegt; archivierte Akquise-Kanäle bleiben davon ausgenommen. Rückgängig
+  stellt genau die Fassungen dieser Aufgabe von vorher her; war sie neu,
+  verschwinden auch ihre seitdem gezählten Werte.
 - Die Begriffe sind ein Datensatz `closing` (`src/lib/domain/closing.ts`):
   `names` für die zwei festen Felder (leer heißt Name ab Werk: Mandanten,
   Vertriebspartner), `extra` für bis zu vier eigene Felder mit fester

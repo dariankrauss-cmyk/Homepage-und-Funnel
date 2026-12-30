@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_ORDER, CHANNELS, AREAS, type AreaId, type CategoryId, type TaskKind } from "@/lib/domain/catalog";
 import { CLOSING_LIMITS, closingFields } from "@/lib/domain/closing";
 import { addDays, fmtLong, isoWeek, monday, pad, parseDate, range, weekdayShort, type DateStr } from "@/lib/domain/dates";
 import { pct } from "@/lib/domain/format";
+import { isOwnCategory, newTaskId } from "@/lib/domain/own-tasks";
 import {
   appointmentTotal, countOf, dayDone, dayGoalCount, isRest, outcomeOf, perfOver, shownDayPerf, type Ledger,
 } from "@/lib/domain/performance";
@@ -16,6 +17,7 @@ import { dropQueryParams, useQueryParam } from "@/lib/url";
 import { ClosingDialog } from "../closing/ClosingTerms";
 import { RingWithValue } from "../charts";
 import { LimitMeter, useLimit } from "../plan/Gate";
+import { OwnTaskAdd } from "../planner/OwnTaskAdd";
 import { Card, CHECK_ICON, NoteField, NumberField, Stepper } from "../ui";
 import { Skeleton } from "../Skeleton";
 
@@ -24,6 +26,7 @@ export default function DayPlanner() {
   const today = useToday();
   const sel = useSelectedDay();
   const [managing, setManaging] = useState(false);
+  const gid = useId();
   // Begriffe für Abschlüsse: aus „Begriffe anpassen“, „+ Eigenes Feld“ oder über /cockpit/tag?begriffe=1 (Befehlspalette).
   const [terms, setTerms] = useState<null | "edit" | "add">(null);
   const asked = useQueryParam("begriffe");
@@ -42,6 +45,9 @@ export default function DayPlanner() {
   const list = tasksOn(L.versions, day);
   const p = shownDayPerf(L, day, today);
   const kw = pad(isoWeek(parseDate(day)).w);
+  // Neue Felder gelten ab heute; an vergangenen Tagen gibt es deshalb kein „+ Eigenes Feld“.
+  const canAdd = day >= today;
+  const current = currentTaskList(L.versions, today);
 
   return (
     <>
@@ -76,20 +82,22 @@ export default function DayPlanner() {
           </div>
           {CATEGORY_ORDER.map((cat) => {
             const inCat = list.filter((t) => t.category === cat);
-            if (!inCat.length) return null;
+            const own = canAdd && isOwnCategory(cat);
+            if (!inCat.length && !own) return null;
             return (
-              <div key={cat}>
-                <div className="secthd">
+              <div key={cat} role="group" aria-labelledby={`${gid}-${cat}`}>
+                <div className="secthd" id={`${gid}-${cat}`}>
                   <span className="catdot" style={{ background: CATEGORIES[cat].color }} />
                   {CATEGORIES[cat].name}
                 </div>
                 {inCat.map((t) => (
                   <TaskRow key={t.id} task={t} value={countOf(L.days, day, t.id)} rest={rest} day={day} />
                 ))}
+                {own && <OwnTaskAdd category={cat} today={today} tasks={current} onManage={() => setManaging(true)} />}
               </div>
             );
           })}
-          {!list.length && <p className="empty">An diesem Tag galten noch keine Aufgaben.</p>}
+          {!list.length && !canAdd && <p className="empty">An diesem Tag galten noch keine Aufgaben.</p>}
           <button type="button" className="btn sec sm" style={{ margin: "12px 14px 14px" }} onClick={() => setManaging(true)}>
             Aufgaben verwalten
           </button>
@@ -112,7 +120,7 @@ export default function DayPlanner() {
       </div>
 
       <Week day={day} today={today} L={L} />
-      {managing && <TaskManager today={today} tasks={currentTaskList(L.versions, today)} onClose={() => setManaging(false)} />}
+      {managing && <TaskManager today={today} tasks={current} onClose={() => setManaging(false)} />}
       {terms && <ClosingDialog focusAdd={terms === "add"} onClose={() => setTerms(null)} />}
     </>
   );
@@ -320,7 +328,7 @@ function TaskManager({ today, tasks, onClose }: { today: DateStr; tasks: Task[];
   const add = () =>
     save([...tasks, {
       // Zufällig statt nur nach Uhrzeit: Zwei Aufgaben mit gleicher Kennung teilten sich sonst ihre Zähler.
-      id: `t${globalThis.crypto.randomUUID().slice(0, 8)}`, name: "Neue Aufgabe", kind: "check", target: 1,
+      id: newTaskId(), name: "Neue Aufgabe", kind: "check", target: 1,
       category: "business", area: "input", weight: 1, archived: false,
     }]);
 

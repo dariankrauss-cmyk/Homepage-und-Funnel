@@ -248,6 +248,27 @@ tr.cur td { background: var(--teal-soft) }
 .minus { flex: 0 0 auto; width: 25px; height: 25px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; font-size: calc(16px * var(--fs)); line-height: 1; display: grid; place-items: center }
 .minus:hover { color: var(--ink); border-color: var(--faint) }
 .minus:disabled { opacity: .3; cursor: default }
+/* Eigene Felder unter Gesundheit und Entwicklung: „+ Eigenes Feld“ und das Formular direkt darunter */
+.own-add { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; background: none; border: 0; cursor: pointer; font: inherit; font-size: calc(13.5px * var(--fs)); font-weight: 600; color: var(--muted); text-align: left; transition: color .15s var(--ease) }
+.own-add:hover { color: var(--teal-ink) }
+.own-plus { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; border: 1.5px dashed var(--line); display: grid; place-items: center; color: var(--teal-ink); font-size: calc(14px * var(--fs)); line-height: 1; transition: border-color .15s var(--ease) }
+.own-add:hover .own-plus { border-color: var(--teal) }
+.own-form { display: grid; gap: 10px; margin: 4px 12px 10px; padding: 12px; border-radius: 12px; background: var(--sf2); border: 1px solid var(--line2) }
+.own-line { display: flex; gap: 10px; align-items: flex-end }
+.own-line .fl { margin: 0 }
+.own-name { flex: 1 1 auto; min-width: 0 }
+.own-goal { flex: 0 0 6.6em }
+.own-goal input { font-variant-numeric: tabular-nums }
+.own-hint { margin: -4px 0 0; font-size: calc(12px * var(--fs)); color: var(--muted); line-height: 1.4 }
+.own-hint.bad { color: var(--crit); font-weight: 600 }
+.own-sug { display: flex; flex-wrap: wrap; gap: 6px }
+.own-sug .chip { box-shadow: none }
+.own-btns { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center }
+.own-note { margin: 0; font-size: calc(12px * var(--fs)); color: var(--muted); line-height: 1.4 }
+.own-btns .own-note { flex: 1 1 220px }
+.own-limit { margin: 0 }
+.own-msg { margin: 0 12px 10px; font-size: calc(12.8px * var(--fs)); line-height: 1.45; color: var(--teal-ink); font-weight: 600 }
+.own-msg:empty { margin: 0 }
 
 /* ---------- Ergebnisse des Tages: Abschnitte in Reihenfolge der Leistungskette ---------- */
 .oc-sec { padding: calc(13px * var(--d)) 0; border-top: 1px solid var(--line2) }
@@ -1331,6 +1352,9 @@ button.wyear-t:hover { box-shadow: inset 0 0 0 1px var(--faint) }
   .cbox { width: 26px; height: 26px; border-radius: 7px }
   .trow { padding: 4px 10px; gap: 8px }
   .tmain.one { padding: 14px 10px; min-height: 44px }
+  .own-add { min-height: 48px; padding: 10px 20px; font-size: calc(14.5px * var(--fs)) }
+  .own-plus { width: 26px; height: 26px; border-radius: 7px }
+  .own-msg .linkbtn { min-height: 44px }
   .tmain { padding: 10px 0; min-height: 44px }
   .tn { font-size: calc(15.5px * var(--fs)) }
   .tcnt { font-size: calc(18px * var(--fs)); min-width: 52px }

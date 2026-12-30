@@ -41,6 +41,34 @@ test("FREE: Tagesplanung erlaubt 10 aktive Aufgaben; Archivieren macht Platz", a
   await expect(add).toBeEnabled();
 });
 
+test("FREE: Eigene Felder in der Planung halten sich an dieselbe Grenze von 10 Aufgaben", async ({ page }) => {
+  await asPlan(page, "free");
+  await openPlanner(page);
+  const health = page.getByRole("group", { name: "Gesundheit", exact: true });
+  await health.getByRole("button", { name: "Eigenes Feld unter Gesundheit hinzufügen" }).click();
+  const form = health.getByRole("form", { name: "Eigenes Feld unter Gesundheit" });
+  await expect(form.locator(".own-limit")).toContainText("8 von 10");
+  await form.getByRole("button", { name: "Meditation unter Gesundheit hinzufügen" }).click();
+  await form.getByRole("button", { name: "Spaziergang unter Gesundheit hinzufügen" }).click();
+  // Grenze erreicht: kein Eingabefeld mehr, dafür ein ruhiger Hinweis und der Weg zum Archivieren. Kein Pop-up.
+  const full = health.getByRole("group", { name: "Eigenes Feld unter Gesundheit" });
+  await expect(full.locator(".own-limit")).toContainText("10 von 10");
+  await expect(full).toContainText("Grenze erreicht.");
+  await expect(health.getByRole("textbox", { name: "Name" })).toHaveCount(0);
+  await expect(health.getByRole("button", { name: "Rückgängig" })).toBeFocused();
+  // Unter Entwicklung gilt dieselbe Grenze.
+  await page.getByRole("button", { name: "Eigenes Feld unter Entwicklung hinzufügen" }).click();
+  await expect(page.getByRole("group", { name: "Eigenes Feld unter Entwicklung" }).getByRole("button", { name: "Aufgaben verwalten" })).toBeFocused();
+  // Archivieren macht Platz; danach geht es im Namensfeld weiter.
+  await full.getByRole("button", { name: "Aufgaben verwalten" }).click();
+  const dlg = page.getByRole("dialog", { name: "Aufgaben verwalten" });
+  await expect(dlg.locator(".tm-limit")).toContainText("10 von 10");
+  await dlg.getByRole("button", { name: "Sport archivieren" }).click();
+  await dlg.getByRole("button", { name: "Schließen" }).click();
+  await expect(health.getByRole("form", { name: "Eigenes Feld unter Gesundheit" }).locator(".own-limit")).toContainText("9 von 10");
+  await expect(health.getByRole("textbox", { name: "Name" })).toBeFocused();
+});
+
 test("FREE: Die Analyse bleibt nutzbar; mehr gibt es als ruhiger Hinweis", async ({ page }) => {
   await asPlan(page, "free");
   await seed(page, "/cockpit/auswertung", {
